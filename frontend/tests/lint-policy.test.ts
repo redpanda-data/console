@@ -666,7 +666,7 @@ export async function filterTopics(topics: string[]) {
 
 const arrays: Fixture[] = [
   {
-    file: 'array-misuse.ts',
+    file: 'src/array-misuse.test.ts',
     reports: ['no-array-delete', 'no-for-in-array'],
     source: `
 export function removeTopic(topics: string[], index: number) {
@@ -679,7 +679,36 @@ export function removeTopic(topics: string[], index: number) {
   },
 ];
 
-const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers, promises, arrays };
+const stockRules: Fixture[] = [
+  {
+    file: 'replace-all.ts',
+    reports: ['oxc(bad-replace-all-arg)'],
+    source: `export const normalize = (text: string) => text.replaceAll(/x/, 'y');`,
+  },
+  {
+    file: 'replace-all-valid.ts',
+    reports: [],
+    source: `export const normalize = (text: string) => text.replaceAll(/x/g, 'y');`,
+  },
+  {
+    file: 'src/type-aware.ts',
+    reports: ['await-thenable'],
+    source: 'export async function invalidAwait() { await 42; }',
+  },
+  {
+    file: 'src/type-aware-excluded.test.ts',
+    reports: [],
+    source: 'export async function runnerSpecificTypes() { await 42; }',
+  },
+  {
+    file: 'src/type-aware-valid.ts',
+    reports: [],
+    source: `
+export async function complete() { await Promise.resolve(); }
+`,
+  },
+];
+const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers, promises, arrays, stockRules };
 const fixtures = [...Object.values(clusters).flat(), scopeControl];
 let project = '';
 let mixed: PolicyRun;
