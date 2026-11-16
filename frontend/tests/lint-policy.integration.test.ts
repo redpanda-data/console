@@ -1,18 +1,17 @@
-import { spawnSync } from 'bun';
+import { afterAll, beforeAll, expect, test } from '@rstest/core';
 
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 // Each fixture is linted through `bun run lint:policy` in an OS-temp project whose
 // config extends the checked-in one, so the real script, config and plugin run.
 type Fixture = { file: string; source: string; reports: string[] };
 type Diagnostic = { code?: string; message: string; severity: string; filename: string };
-type PolicyRun = { exitCode: number; stderr: string; files: number; diagnostics: Diagnostic[] };
+type PolicyRun = { exitCode: number | null; stderr: string; files: number; diagnostics: Diagnostic[] };
 
-const frontendRoot = fileURLToPath(new URL('../', import.meta.url));
+const frontendRoot = process.cwd();
 const H = 'no-hookless-use-function';
 const W = 'no-real-time-wait-in-tests';
 const P = 'no-polling-loop-in-tests';
@@ -27,10 +26,12 @@ const times = (rule: string, count: number) => Array.from({ length: count }, () 
 const suppressions: Fixture[] = [
   {
     file: 'suppression-missing.tsx',
-    reports: times(S, 7),
+    reports: times(S, 8),
     source: `
 // biome-ignore lint/suspicious/noExplicitAny:
 export type Loose = any;
+// biome-ignore lint/style/noRestrictedImports(${'🌐'.repeat(6)}/x/y): todo
+export const other = 1;
 // biome-ignore lint/style/useConst: <explanation>
 export let mutable = 1;
 /* biome-ignore-all lint/complexity/noVoid: todo */
@@ -666,7 +667,7 @@ export async function filterTopics(topics: string[]) {
 
 const arrays: Fixture[] = [
   {
-    file: 'array-misuse.ts',
+    file: 'src/array-misuse.test.ts',
     reports: ['no-array-delete', 'no-for-in-array'],
     source: `
 export function removeTopic(topics: string[], index: number) {
@@ -679,11 +680,132 @@ export function removeTopic(topics: string[], index: number) {
   },
 ];
 
-const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers, promises, arrays };
+const stockRules: Fixture[] = [
+  {
+    file: 'headers.ts',
+    reports: ['oxc(const-comparisons)'],
+    source: 'export const keep = (h: { key: string; value: string }) => h.value || h.value;',
+  },
+  {
+    file: 'headers-valid.ts',
+    reports: [],
+    source: 'export const keep = (h: { key: string; value: string }) => h.key || h.value;',
+  },
+  {
+    file: 'tooling.ts',
+    reports: ['no-implied-eval', 'no-misused-spread', 'no-unsafe-unary-minus'],
+    source: `
+export function defer() { setTimeout('save()', 0); }
+export const chars = (text: string) => [...text];
+export const negate = (text: string) => -text;
+`,
+  },
+  {
+    file: 'tooling-valid.ts',
+    reports: [],
+    source: `
+export function defer(save: () => void) { setTimeout(save, 0); }
+export const chars = (text: string) => Array.from(text);
+export const negate = (value: number) => -value;
+`,
+  },
+  {
+    file: 'src/sorting.test.ts',
+    reports: ['require-array-sort-compare'],
+    source: 'export const sorted = [1, 21, 3].sort();',
+  },
+  {
+    file: 'src/sorting-valid.test.ts',
+    reports: [],
+    source: 'export const sorted = [1, 21, 3].sort((a, b) => a - b);',
+  },
+  {
+    file: 'src/model.ts',
+    reports: [
+      'no-unsafe-class-instance-assignment',
+      'no-generated-empty-object-type',
+      'related-getter-setter-pairs',
+      'restrict-plus-operands',
+    ],
+    source: `
+class Broker { id = 0; }
+export const broker: Broker = { id: 2 };
+export type Empty = Pick<Broker, never>;
+export class Counter { get value(): number { return 5; } set value(x: string) {} }
+export const add = (n: number, enabled: boolean) => n + enabled;
+`,
+  },
+  {
+    file: 'src/model-valid.ts',
+    reports: [],
+    source: `
+class Broker { id = 0; }
+export const broker: Broker = new Broker();
+export type Identifier = Pick<Broker, 'id'>;
+export class Counter { get value(): number { return 5; } set value(x: number) {} }
+export const add = (n: number, enabled: boolean) => n + Number(enabled);
+`,
+  },
+  {
+    file: 'load.ts',
+    reports: ['unicorn(no-await-in-promise-methods)'],
+    source: 'export async function load(a: Promise<number>, b: Promise<number>) { return Promise.all([await a, b]); }',
+  },
+  {
+    file: 'load-valid.ts',
+    reports: [],
+    source: 'export async function load(a: Promise<number>, b: Promise<number>) { return Promise.all([a, b]); }',
+  },
+  {
+    file: 'loops.ts',
+    reports: ['eslint(no-unreachable-loop)', 'eslint(no-unmodified-loop-condition)'],
+    source: `
+export function first(xs: string[]) { for (const x of xs) { return x; } }
+export function retry(count: number) { while (count > 0) { start(); } }
+declare function start(): void;
+`,
+  },
+  {
+    file: 'loops-valid.ts',
+    reports: [],
+    source: `
+export function first(xs: string[]) { return xs[0]; }
+export function retry(count: number) { while (count > 0) { start(); count -= 1; } }
+declare function start(): void;
+`,
+  },
+  {
+    file: 'replace-all.ts',
+    reports: ['oxc(bad-replace-all-arg)'],
+    source: `export const normalize = (text: string) => text.replaceAll(/x/, 'y');`,
+  },
+  {
+    file: 'replace-all-valid.ts',
+    reports: [],
+    source: `export const normalize = (text: string) => text.replaceAll(/x/g, 'y');`,
+  },
+  {
+    file: 'src/type-aware.ts',
+    reports: ['await-thenable'],
+    source: 'export async function invalidAwait() { await 42; }',
+  },
+  {
+    file: 'src/type-aware-excluded.test.ts',
+    reports: [],
+    source: 'export async function runnerSpecificTypes() { await 42; }',
+  },
+  {
+    file: 'src/type-aware-valid.ts',
+    reports: [],
+    source: `
+export async function complete() { await Promise.resolve(); }
+`,
+  },
+];
+const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers, promises, arrays, stockRules };
 const fixtures = [...Object.values(clusters).flat(), scopeControl];
 let project = '';
 let mixed: PolicyRun;
-let clean: PolicyRun;
 
 function copyTsconfigs(directory: string) {
   for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
@@ -706,15 +828,20 @@ function createProject() {
 }
 
 function runPolicy(files: string[]): PolicyRun {
-  const result = spawnSync([process.execPath, 'run', 'lint:policy', '--', '--format', 'json', ...files], {
+  const result = spawnSync('bun', ['run', 'lint:policy', '--', '--format', 'json', ...files], {
     cwd: project,
-    stdout: 'pipe',
-    stderr: 'pipe',
+    encoding: 'utf8',
   });
-  const stderr = result.stderr.toString();
-  const output = result.stdout.toString();
-  const report = JSON.parse(output.slice(output.indexOf('{')));
-  return { exitCode: result.exitCode, stderr, files: report.number_of_files, diagnostics: report.diagnostics };
+  if (result.error) {
+    throw result.error;
+  }
+  const report = JSON.parse(result.stdout);
+  return {
+    exitCode: result.status,
+    stderr: result.stderr,
+    files: report.number_of_files,
+    diagnostics: report.diagnostics,
+  };
 }
 
 function reportsFor(run: PolicyRun, file: string) {
@@ -727,7 +854,6 @@ function reportsFor(run: PolicyRun, file: string) {
 beforeAll(() => {
   project = createProject();
   mixed = runPolicy(fixtures.map((fixture) => fixture.file));
-  clean = runPolicy(fixtures.filter((fixture) => fixture.reports.length === 0).map((fixture) => fixture.file));
 });
 
 afterAll(() => {
@@ -748,6 +874,7 @@ test('fails the script with error-severity diagnostics after linting every fixtu
 });
 
 test('keeps test-only rules out of product code and passes the negative controls cleanly', () => {
+  const clean = runPolicy(fixtures.filter((fixture) => fixture.reports.length === 0).map((fixture) => fixture.file));
   expect(reportsFor(mixed, scopeControl.file)).toEqual([]);
   expect(clean.diagnostics).toEqual([]);
   expect(clean.files).toBe(fixtures.filter((fixture) => fixture.reports.length === 0).length);

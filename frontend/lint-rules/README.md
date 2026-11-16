@@ -3,11 +3,12 @@
 Focused Oxlint checks: a small [JS plugin](https://oxc.rs/docs/guide/usage/linter/js-plugins)
 (`console/*`) plus type-aware rules backed by the pinned `tsrs-lint`. Biome stays the general
 linter and formatter; stock Oxlint categories are off and enabled rules are errors.
+Both this check and the separate changed-file React Doctor scan fail on warnings.
 The custom rule ideas come from [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 
 ```bash
 bun run lint:policy        # read-only; `bun run lint` and `lint:fix` also run it
-bun run test:file:unit tests/lint-policy.test.ts
+bun run test:file:integration tests/lint-policy.integration.test.ts
 ```
 
 The test drives `bun run lint:policy` in an OS-temp project whose config extends the
@@ -22,10 +23,22 @@ React Doctor does not adopt this config (`adoptExistingLintConfig: false` in
 - `typescript/no-for-in-array` and `typescript/no-array-delete`: reject iterating arrays by
   enumerable key or deleting an array element and leaving a hole.
 
+The recommended `oxc/*` rules and additional correctness checks are enabled explicitly.
+They catch repeated conditions, lossy spreads, implied eval, unsafe class assignments and
+numeric sorts without a comparator in the app, tests and tooling. TypeScript also rejects
+unsafe `+` operands; untyped JavaScript tooling cannot reliably distinguish them.
+`await-thenable` runs on `src` TypeScript except `src/**/*.test.{ts,tsx}` because runner
+types can describe awaitable assertions and React `act` as returning `void`.
+
 The root `tsconfig.json` gives these rules type information for the app, tests, policy
 plugin and tooling. Files outside its scope can only use inferred types. Full compiler
 diagnostics still use the separate app and test type-check commands.
 The lint script selects Bun's platform-specific `tsrs-lint` shim and fails if it is missing.
+For editors that need an explicit backend, point `OXLINT_TSGOLINT_PATH` at the same shim.
+`TSRS_FAST=1` opts lint and compiler scripts into the [fast preset](https://github.com/oxc-project/tsrs/blob/v7.1.0-rc.3/docs/USAGE.md#performance-options).
+App checks retain incremental caches; test checks store checker-cost estimates under
+`node_modules/.cache/tsrs/`. Fast scheduling can affect order-sensitive diagnostics;
+experimental switches stay off. Keep the `tsrs` compiler target aligned with `typescript`.
 
 ## Rules
 
