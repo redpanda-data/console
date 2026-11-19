@@ -14,6 +14,7 @@ import { FormDescription, FormField, FormItem, FormLabel, FormMessage } from 'co
 import {
   MultiSelect,
   MultiSelectContent,
+  MultiSelectControl,
   MultiSelectEmpty,
   MultiSelectItem,
   MultiSelectList,
@@ -124,9 +125,13 @@ export function EgressGatewayField({ readonly }: { readonly?: boolean }) {
           <FormItem>
             <FormLabel>{label}</FormLabel>
             <MultiSelect onValueChange={field.onChange} value={field.value ?? []}>
-              <MultiSelectTrigger className="w-full">
-                <MultiSelectValue placeholder={isLoading ? `Loading ${noun}...` : `Select ${noun}...`} />
-              </MultiSelectTrigger>
+              <MultiSelectControl className="w-full">
+                <MultiSelectValue />
+                <MultiSelectTrigger
+                  aria-label={label}
+                  placeholder={isLoading ? `Loading ${noun}...` : `Select ${noun}...`}
+                />
+              </MultiSelectControl>
               <MultiSelectContent>
                 <MultiSelectList>
                   {options.map((option) => (
