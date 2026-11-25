@@ -57,7 +57,13 @@ import {
   isNamedContext,
   parseSubjectContext,
 } from './schema-context-utils';
-import { subjectsInContext, subjectsMatchingSearch } from './schema-list-filters';
+import {
+  listContextForSearch,
+  schemaGuidFromSearch,
+  schemaIdFromSearch,
+  subjectsInContext,
+  subjectsMatchingSearch,
+} from './schema-list-filters';
 import { SchemaNotConfiguredPage } from './schema-not-configured';
 import { useQueryStateWithCallback } from '../../../hooks/use-query-state-with-callback';
 import {
@@ -67,6 +73,7 @@ import {
   useSchemaDetailsByNameQuery,
   useSchemaModeQuery,
   useSchemaRegistryContextsQuery,
+  useSchemaUsagesByGuidQuery,
   useSchemaUsagesByIdQuery,
 } from '../../../react-query/api/schema-registry';
 import { appGlobal } from '../../../state/app-global';
@@ -236,7 +243,6 @@ function useSelectedSchemaContext({
     derivedContexts,
     displayMode,
     displayCompat,
-    isAllContext: schemaRegistryContextsSupported && selectedContext === ALL_CONTEXT_ID,
   };
 }
 
@@ -308,6 +314,21 @@ function useSchemaListTableState() {
   };
 }
 
+// The subjects that use the schema that the search query names: a number
+// searches by schema ID and a GUID by schema GUID.
+function useSchemaSearchUsages(quickSearch: string) {
+  const schemaIdSearch = useMemo(() => schemaIdFromSearch(quickSearch), [quickSearch]);
+  const schemaGuidSearch = useMemo(() => schemaGuidFromSearch(quickSearch), [quickSearch]);
+
+  const usagesById = useSchemaUsagesByIdQuery(schemaIdSearch);
+  const usagesByGuid = useSchemaUsagesByGuidQuery(schemaGuidSearch);
+
+  return {
+    schemaUsages: schemaGuidSearch === null ? usagesById.data : usagesByGuid.data,
+    isLoadingSchemaVersionMatches: usagesById.isLoading || usagesByGuid.isLoading,
+  };
+}
+
 // The subjects to list: the selected context, soft-deleted toggle and search
 // applied, each enriched with its details so type and compatibility can be
 // filtered list-wide.
@@ -324,23 +345,19 @@ function useVisibleSubjects({
   schemaRegistryContextsSupported: boolean;
   selectedContext: string;
 }) {
-  // Parse schema ID from search query
-  const schemaIdSearch = useMemo(() => {
-    const trimmedValue = quickSearch.trim();
-    const searchAsNum = Number(trimmedValue);
-    return trimmedValue.length && !Number.isNaN(searchAsNum) ? searchAsNum : null;
-  }, [quickSearch]);
-
-  const { data: schemaUsages, isLoading: isLoadingSchemaVersionMatches } = useSchemaUsagesByIdQuery(schemaIdSearch);
+  const { schemaUsages, isLoadingSchemaVersionMatches } = useSchemaSearchUsages(quickSearch);
 
   const subjectNames = useMemo(() => (schemaSubjects ?? []).map((s) => s.name), [schemaSubjects]);
   const detailsByName = useSchemaDetailsByNameQuery(subjectNames);
 
+  // A GUID search lists all contexts. The context selector keeps its value.
+  const listContext = listContextForSearch(quickSearch, selectedContext);
+
   const filteredSubjects = useMemo(() => {
-    const inContext = subjectsInContext(schemaSubjects ?? [], schemaRegistryContextsSupported, selectedContext);
+    const inContext = subjectsInContext(schemaSubjects ?? [], schemaRegistryContextsSupported, listContext);
     const visible = showSoftDeleted ? inContext : inContext.filter((x) => !x.isSoftDeleted);
     return subjectsMatchingSearch(visible, quickSearch, schemaUsages);
-  }, [schemaSubjects, quickSearch, showSoftDeleted, schemaUsages, schemaRegistryContextsSupported, selectedContext]);
+  }, [schemaSubjects, quickSearch, showSoftDeleted, schemaUsages, schemaRegistryContextsSupported, listContext]);
 
   const enrichedSubjects = useMemo<EnrichedSubject[]>(
     () =>
@@ -352,7 +369,7 @@ function useVisibleSubjects({
     [filteredSubjects, detailsByName]
   );
 
-  return { enrichedSubjects, isLoadingSchemaVersionMatches };
+  return { enrichedSubjects, isLoadingSchemaVersionMatches, listContext };
 }
 
 function useSchemaListColumns(
@@ -667,17 +684,18 @@ const SchemaList: FC = () => {
     manageFencedReason,
     createFencedReason,
   } = useSchemaRegistryOverview();
-  const { selectedContext, setSelectedContext, derivedContexts, displayMode, displayCompat, isAllContext } =
-    useSelectedSchemaContext({
+  const { selectedContext, setSelectedContext, derivedContexts, displayMode, displayCompat } = useSelectedSchemaContext(
+    {
       schemaRegistryContextsSupported,
       contexts,
       schemaSubjects,
       schemaMode,
       schemaCompatibility,
-    });
+    }
+  );
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const tableState = useSchemaListTableState();
-  const { enrichedSubjects, isLoadingSchemaVersionMatches } = useVisibleSubjects({
+  const { enrichedSubjects, isLoadingSchemaVersionMatches, listContext } = useVisibleSubjects({
     schemaSubjects,
     quickSearch,
     showSoftDeleted,
@@ -686,8 +704,8 @@ const SchemaList: FC = () => {
   });
   const { table, columns } = useSchemaListTable({
     enrichedSubjects,
-    isAllContext,
-    selectedContext,
+    isAllContext: schemaRegistryContextsSupported && listContext === ALL_CONTEXT_ID,
+    selectedContext: listContext,
     setDeleteTarget,
     tableState,
   });
@@ -826,10 +844,11 @@ const SchemaList: FC = () => {
               <div className="space-y-4 pl-4">
                 <section aria-labelledby="schema-id-heading" className="space-y-2">
                   <h3 className="text-heading-sm text-foreground" id="schema-id-heading">
-                    Schema ID
+                    Schema ID or GUID
                   </h3>
                   <p className="text-body text-muted-foreground">
-                    If a number matches a schema ID, the results include all subjects referencing that schema.
+                    If a number matches a schema ID, the results include all subjects referencing that schema. A schema
+                    GUID works the same way, and finds the schema in every context.
                   </p>
                 </section>
 
@@ -878,12 +897,12 @@ const SchemaList: FC = () => {
           >
             <div data-testid="schema-list-search-field">
               <ListLayoutSearchInput
-                aria-label="Filter by subject name or schema ID"
+                aria-label="Filter by subject name, schema ID or GUID"
                 onChange={(e) => {
                   setQuickSearch(e.target.value);
                   tableState.setPageIndex(0);
                 }}
-                placeholder="Filter by subject name or schema ID..."
+                placeholder="Filter by subject name, schema ID or GUID..."
                 value={quickSearch ?? ''}
               >
                 <InputStart>

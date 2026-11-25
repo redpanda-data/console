@@ -29,8 +29,29 @@ function subjectsMatchingName<T extends SchemaRegistrySubject>(subjects: T[], se
   }
 }
 
-// The search box matches a number as a schema ID (the subjects that use that
-// schema) and anything else against subject names.
+const SCHEMA_GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The schema ID that a search query stands for, or null.
+export function schemaIdFromSearch(searchQuery: string): number | null {
+  const trimmed = searchQuery.trim();
+  const asNumber = Number(trimmed);
+  return trimmed.length > 0 && !Number.isNaN(asNumber) ? asNumber : null;
+}
+
+// The schema GUID that a search query stands for, in lowercase, or null.
+export function schemaGuidFromSearch(searchQuery: string): string | null {
+  const trimmed = searchQuery.trim();
+  return SCHEMA_GUID_RE.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+// The context to list subjects from. A schema GUID is the same in every
+// context, so a GUID search lists all contexts.
+export function listContextForSearch(searchQuery: string, selectedContext: string): string {
+  return schemaGuidFromSearch(searchQuery) === null ? selectedContext : ALL_CONTEXT_ID;
+}
+
+// The search box matches a number as a schema ID and a GUID as a schema GUID
+// (the subjects that use that schema), and anything else against subject names.
 export function subjectsMatchingSearch<T extends SchemaRegistrySubject>(
   subjects: T[],
   searchQuery: string,
@@ -39,7 +60,7 @@ export function subjectsMatchingSearch<T extends SchemaRegistrySubject>(
   if (!searchQuery) {
     return subjects;
   }
-  if (Number.isNaN(Number(searchQuery.trim()))) {
+  if (schemaIdFromSearch(searchQuery) === null && schemaGuidFromSearch(searchQuery) === null) {
     return subjectsMatchingName(subjects, searchQuery);
   }
   const matchingSubjectNames = new Set(schemaUsages?.map((s) => s.subject) ?? []);
