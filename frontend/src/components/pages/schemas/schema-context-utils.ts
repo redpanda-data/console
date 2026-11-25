@@ -45,20 +45,10 @@ export function subjectSchemaContext(name: string): string {
   return match ? `.${match[1]}` : '.';
 }
 
-// Schema Registry context a topic is bound to via redpanda.schema.registry.context,
-// "." (default) if none.
-export function topicSchemaContext(configEntries?: ReadonlyArray<{ name: string; value?: string | null }>): string {
-  const raw = configEntries?.find((e) => e.name === 'redpanda.schema.registry.context')?.value?.trim() ?? '';
-  const name = raw.replace(/^:|:$/g, '');
-  if (name === '' || name === '.') {
-    return '.';
-  }
-  return name.startsWith('.') ? name : `.${name}`;
-}
-
-// Schema IDs are context-local: prefer the subject that lives in the given context.
+// Schema IDs are context-local: the same ID in another context is another schema,
+// so only a subject of the given context counts.
 export function pickSubjectForContext(subjects: SchemaVersion[], schemaContext: string): SchemaVersion | undefined {
-  return subjects.find((s) => subjectSchemaContext(s.subject) === schemaContext) ?? subjects[0];
+  return subjects.find((s) => subjectSchemaContext(s.subject) === schemaContext);
 }
 
 export const ALL_CONTEXT_ID = '__all__';
