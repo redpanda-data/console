@@ -63,6 +63,8 @@ type Expectation = {
   showsGuid: boolean;
   /** Locator text in the schema table. */
   carries: string;
+  /** Locator text in the new message view. */
+  location: string;
   decoded: string;
 };
 
@@ -108,17 +110,23 @@ function expectationFor(name: CaseName): Expectation {
   const order = { subject: ORDER_SUBJECT_TEXT, schema: registeredSchema('order'), decoded: 'order-77' };
   switch (name) {
     case 'payload-id':
-      return { ...order, showsGuid: false, carries: 'ID in payload' };
+      return { ...order, showsGuid: false, carries: 'ID in payload', location: 'in the payload' };
     case 'header-id':
-      return { ...order, showsGuid: false, carries: 'ID in header' };
+      return { ...order, showsGuid: false, carries: 'ID in header', location: 'in the record header' };
     case 'header-guid':
-      return { ...order, showsGuid: true, carries: 'GUID in header' };
+      return {
+        ...order,
+        showsGuid: true,
+        carries: 'GUID in header',
+        location: 'from the GUID in the record header',
+      };
     default:
       return {
         subject: SHIPMENT_SUBJECT_TEXT,
         schema: registeredSchema('shipment'),
         showsGuid: true,
         carries: 'GUID in payload',
+        location: 'from the GUID in the payload',
         decoded: 'Lima',
       };
   }
@@ -138,6 +146,16 @@ async function expectSchemaRow(row: Locator, want: Expectation) {
   }
 }
 
+async function expectSchemaInfo(info: Locator, want: Expectation) {
+  await expect(info.getByRole('link')).toHaveText(new RegExp(`${want.subject} \\(version 1\\)`));
+  await expect(info).toContainText(`ID ${want.schema.id}, ${want.location}`);
+  if (want.showsGuid) {
+    await expect(info).toContainText(want.schema.guid);
+  } else {
+    await expect(info).not.toContainText('GUID');
+  }
+}
+
 /** Expands the message in the legacy view and returns its table row. */
 async function openLegacyMessage(page: Page, name: CaseName) {
   await page.goto(`/topics/${TOPIC_NAME}`);
@@ -145,6 +163,16 @@ async function openLegacyMessage(page: Page, name: CaseName) {
   await row.getByLabel('Expand row').click();
   return row;
 }
+
+async function openNewViewMessage(page: Page, name: CaseName) {
+  await page.goto(`/topics/${TOPIC_NAME}`);
+  await page
+    .getByTestId('messages-table-row')
+    .filter({ hasText: recordKey(name) })
+    .click();
+}
+
+const newViewTest = test.extend({ featureFlags: { enableNewTopicMessagesPage: true } });
 
 test.describe('topic Messages - Schema locators', () => {
   test.beforeAll(async () => {
@@ -173,6 +201,18 @@ test.describe('topic Messages - Schema locators', () => {
 
         await expect(row).toContainText(want.decoded);
         await expectSchemaRow(page.getByTestId('message-value-schema'), want);
+      });
+    }
+  });
+
+  test.describe('new message view', () => {
+    for (const name of CASES) {
+      newViewTest(`should show the schema of a ${name} record`, async ({ page }) => {
+        const want = expectationFor(name);
+        await openNewViewMessage(page, name);
+
+        await expect(page.getByTestId('detail-value-section')).toContainText(want.decoded);
+        await expectSchemaInfo(page.getByTestId('detail-value-schema'), want);
       });
     }
   });
