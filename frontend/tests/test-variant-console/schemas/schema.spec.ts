@@ -1,9 +1,29 @@
 /** biome-ignore-all lint/performance/useTopLevelRegex: e2e test */
 import type { Locator, Page } from '../../shared/e2e';
 import { appURL, expect, test } from '../../shared/e2e';
+import { execRpk, execRpkWithStdin } from '../../shared/rpk.utils';
 import { SchemaPage } from '../utils/schema-page';
 
 const SCHEMA_REGISTRY_TABLE_NAME_TESTID = 'schema-registry-table-name';
+const SCHEMA_GUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+
+/** Registers one Avro schema in a context of its own and returns its GUID. */
+async function registerSchemaInNewContext() {
+  const runId = crypto.randomUUID().slice(0, 8);
+  const schemaContext = `.e2e-guid-${runId}`;
+  const subject = `e2e-guid-${runId}-value`;
+  const schema = JSON.stringify({
+    type: 'record',
+    name: `E2EGuid_${runId}`,
+    fields: [{ name: 'id', type: 'string' }],
+  });
+  const created = await execRpkWithStdin(
+    `registry schema create ${subject} --schema /dev/stdin --type avro --format json --schema-context ${schemaContext}`,
+    schema
+  );
+  const { guid } = JSON.parse(created) as { guid: string };
+  return { guid, schemaContext, subject };
+}
 
 /**
  * Helper function to select an option from a custom Select component (react-select based)
@@ -97,13 +117,45 @@ function describeSubjectListSuites() {
   test.describe('schema - Filtering (OwlShop dependent)', () => {
     test('should filter on schema ID', async ({ page }) => {
       await page.goto('/schema-registry');
-      await page.getByPlaceholder('Filter by subject name or schema ID...').fill('7');
+      await page.getByPlaceholder('Filter by subject name, schema ID or GUID...').fill('7');
       await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).getByText('com.shop.v1.avro.Address').waitFor();
       expect(await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).count()).toEqual(1);
 
-      await page.getByPlaceholder('Filter by subject name or schema ID...').fill('1');
+      await page.getByPlaceholder('Filter by subject name, schema ID or GUID...').fill('1');
       await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).getByText('shop/v1/customer.proto').waitFor();
       expect(await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).count()).toEqual(1);
+    });
+
+    test('should filter on schema GUID', async ({ page }) => {
+      await page.goto('/schema-registry');
+      await page.getByPlaceholder('Filter by subject name, schema ID or GUID...').fill('7');
+      await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).getByText('com.shop.v1.avro.Address').click();
+
+      const guidText = await page.getByTestId('schema-definition-schema-guid').textContent();
+      const guid = guidText?.match(SCHEMA_GUID_RE)?.[0];
+      expect(guid).toBeDefined();
+
+      await page.goto('/schema-registry');
+      await page.getByPlaceholder('Filter by subject name, schema ID or GUID...').fill(guid ?? '');
+      await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).getByText('com.shop.v1.avro.Address').waitFor();
+      expect(await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).count()).toEqual(1);
+    });
+
+    test('should find a schema GUID in another context', async ({ page }) => {
+      const schema = await registerSchemaInNewContext();
+
+      try {
+        // The page opens on the default context, which does not have the schema.
+        await page.goto('/schema-registry');
+        await page.getByPlaceholder('Filter by subject name, schema ID or GUID...').fill(schema.guid);
+
+        const names = page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID);
+        await expect(names).toHaveCount(1);
+        await expect(names).toContainText(schema.subject);
+        await expect(names).toContainText(schema.schemaContext);
+      } finally {
+        await execRpk(`registry subject delete ${schema.subject} --schema-context ${schema.schemaContext}`);
+      }
     });
 
     test("should show 'Schema search help'", async ({ page }) => {
@@ -115,7 +167,7 @@ function describeSubjectListSuites() {
 
     test('should filter on schema name', async ({ page }) => {
       await page.goto('/schema-registry');
-      await page.getByPlaceholder('Filter by subject name or schema ID...').fill('com.shop.v1.avro.Address');
+      await page.getByPlaceholder('Filter by subject name, schema ID or GUID...').fill('com.shop.v1.avro.Address');
       await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).getByText('com.shop.v1.avro.Address').waitFor({
         timeout: 1000,
       });
@@ -124,7 +176,7 @@ function describeSubjectListSuites() {
 
     test('should filter on schema name by regexp', async ({ page }) => {
       await page.goto('/schema-registry');
-      await page.getByPlaceholder('Filter by subject name or schema ID...').fill('com.shop.v[1-8].avro');
+      await page.getByPlaceholder('Filter by subject name, schema ID or GUID...').fill('com.shop.v[1-8].avro');
       await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).getByText('com.shop.v1.avro.Address').waitFor({
         timeout: 1000,
       });
@@ -190,7 +242,7 @@ function describeSubjectListSuites() {
     test('should clear search filter', async ({ page }) => {
       await page.goto('/schema-registry');
 
-      const searchInput = page.getByPlaceholder('Filter by subject name or schema ID...');
+      const searchInput = page.getByPlaceholder('Filter by subject name, schema ID or GUID...');
       await searchInput.fill('test-search-term');
 
       const initialCount = await page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).count();
@@ -207,7 +259,7 @@ function describeSubjectListSuites() {
     test('should show no results message for non-existent schema', async ({ page }) => {
       await page.goto('/schema-registry');
 
-      const searchInput = page.getByPlaceholder('Filter by subject name or schema ID...');
+      const searchInput = page.getByPlaceholder('Filter by subject name, schema ID or GUID...');
       await searchInput.fill('non-existent-schema-12345-xyz');
 
       // Wait for the table to show no results
@@ -344,6 +396,15 @@ function describeSchemaWorkflowSuites() {
 
       const schemaId = page.getByTestId('schema-definition-schema-id');
       await expect(schemaId).toBeVisible();
+    });
+
+    test('should display schema GUID', async ({ page }) => {
+      await page.goto('/schema-registry');
+
+      const firstSchema = page.getByTestId(SCHEMA_REGISTRY_TABLE_NAME_TESTID).first();
+      await firstSchema.click();
+
+      await expect(page.getByTestId('schema-definition-schema-guid')).toContainText(SCHEMA_GUID_RE);
     });
 
     test('should display schema code block', async ({ page }) => {

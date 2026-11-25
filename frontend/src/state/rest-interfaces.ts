@@ -1294,6 +1294,8 @@ export type SchemaRegistryVersionedSchema = {
   schema: string;
   references: SchemaReference[];
   metadata?: SchemaMetadata;
+  // Identifies the schema in every context. Absent on a registry without schema GUIDs.
+  guid?: string;
 };
 
 export type SchemaReference = {
