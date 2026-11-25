@@ -656,6 +656,40 @@ async function fetchSchemaUsagesById(schemaId: number): Promise<SchemaVersion[]>
   return data;
 }
 
+async function fetchSchemaUsagesByGuid(guid: string): Promise<SchemaVersion[]> {
+  const response = await config.fetch(`${config.restBasePath}/schema-registry/schemas/guids/${guid}/versions`, {
+    method: 'GET',
+    headers: {
+      ...(config.jwt && { Authorization: `Bearer ${config.jwt}` }),
+    },
+  });
+
+  if (!response.ok) {
+    // 404 means the schema registry has no schema GUIDs, so nothing matches
+    if (response.status === 404) {
+      return [];
+    }
+    throw new Error(`Failed to fetch schema usages for schema GUID ${guid}`);
+  }
+
+  const data = await response.json();
+
+  // Handle "not configured" response
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  return data;
+}
+
+export const useSchemaUsagesByGuidQuery = (guid: string | null) =>
+  useTanstackQuery<SchemaVersion[]>({
+    queryKey: ['schemaRegistry', 'schemas', 'guids', guid, 'versions'],
+    queryFn: async () => (guid === null ? [] : await fetchSchemaUsagesByGuid(guid)),
+    staleTime: STALE_TIME_MEDIUM,
+    enabled: guid !== null,
+  });
+
 export const useSchemaUsagesByIdQuery = (schemaId: number | null) =>
   useTanstackQuery<SchemaVersion[]>({
     queryKey: ['schemaRegistry', 'schemas', 'ids', schemaId, 'versions'],

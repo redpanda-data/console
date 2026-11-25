@@ -45,3 +45,15 @@ export async function produceToPartition(topic: string, partition: number, value
   );
   return stdout;
 }
+
+/**
+ * Execute RPK command in the Redpanda container with `stdin` as its input.
+ * @param command - The RPK command to execute (without 'rpk' prefix)
+ */
+export async function execRpkWithStdin(command: string, stdin: string, variantName = 'console'): Promise<string> {
+  const containerId = getRedpandaContainerId(variantName);
+  const run = execAsync(`docker exec -i ${containerId} rpk ${command} ${SASL_FLAGS}`);
+  run.child.stdin?.end(stdin);
+  const { stdout } = await run;
+  return stdout;
+}
