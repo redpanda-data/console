@@ -16,7 +16,10 @@ import {
   PayloadEncodingSchema,
   CompressionType as ProtoCompressionType,
 } from '../protogen/redpanda/api/console/v1alpha1/common_pb';
-import type { ListMessagesResponse_DataMessage } from '../protogen/redpanda/api/console/v1alpha1/list_messages_pb';
+import {
+  type ListMessagesResponse_DataMessage,
+  SchemaIdLocation,
+} from '../protogen/redpanda/api/console/v1alpha1/list_messages_pb';
 import { CompressionType, type Payload, type TopicMessage } from '../state/rest-interfaces';
 
 const JSONBigInt = jsonBigIntFactory({ storeAsString: true });
@@ -118,6 +121,26 @@ function parseNormalizedPayload(payload: string): unknown {
   }
 }
 
+// The backend reports the default context as "". The schema pages name it ".".
+function schemaLocatorFields(
+  source: ListMessagesResponse_DataMessage['key']
+): Pick<Payload, 'schemaGuid' | 'schemaContext' | 'schemaIdLocation'> {
+  if (!source?.schemaId) {
+    return {};
+  }
+  let schemaIdLocation: Payload['schemaIdLocation'];
+  if (source.schemaIdLocation === SchemaIdLocation.HEADER) {
+    schemaIdLocation = 'header';
+  } else if (source.schemaIdLocation === SchemaIdLocation.PAYLOAD) {
+    schemaIdLocation = 'payload';
+  }
+  return {
+    schemaGuid: source.schemaGuid,
+    schemaContext: source.schemaContext === '' ? '.' : source.schemaContext,
+    schemaIdLocation,
+  };
+}
+
 function convertPayload(
   source: ListMessagesResponse_DataMessage['key'],
   normalizedText: string,
@@ -138,6 +161,7 @@ function convertPayload(
     rawBytes: source?.originalPayload,
     ...(encoding ? { encoding } : {}),
     schemaId: source?.schemaId ?? 0,
+    ...schemaLocatorFields(source),
     troubleshootReport: source?.troubleshootReport,
     isPayloadNull: source?.encoding === PayloadEncoding.NULL,
     isPayloadTooLarge: source?.isPayloadTooLarge,
