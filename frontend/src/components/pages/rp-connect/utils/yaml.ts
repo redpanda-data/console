@@ -15,6 +15,7 @@ import {
   stringify as yamlStringify,
 } from 'yaml';
 
+import { isSelfHostedPipelines } from './pipeline-experience';
 import { schemaToConfig } from './schema';
 import {
   CLOUD_SERVICE_ACCOUNT_SASL_MECHANISM,
@@ -904,6 +905,10 @@ function setGeneratedSeedBrokers(doc: Document.Parsed, component: YAMLMap): void
 // Cloud's TLS default for generated brokers: enabled unless the component already decides. Returns
 // whether a `tls` key was added.
 function ensureTlsDefault(doc: Document.Parsed, component: YAMLMap, resolved: unknown): boolean {
+  // The Redpanda Operator sets TLS for the cluster the pipeline is bound to; a `tls` key would override it.
+  if (isSelfHostedPipelines()) {
+    return false;
+  }
   const resolvedTls = (resolved as { tls?: unknown } | undefined)?.tls;
   if (resolvedTls === undefined || resolvedTls === null) {
     component.set('tls', doc.createNode({ enabled: true }));

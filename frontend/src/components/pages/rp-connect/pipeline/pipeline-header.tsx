@@ -45,10 +45,9 @@ import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { Controller, useWatch } from 'react-hook-form';
-import { docsLinks } from 'utils/docs-links';
 
 import { UNSAVED_CHANGES_PILL_TOOLTIP } from './changes-summary';
-import { DRAFT_BADGE_TOOLTIP, draftIssueSummary, isDraft, relativeAgeLabel, timestampToMillis } from './draft-copy';
+import { draftBadgeTooltip, draftIssueSummary, isDraft, relativeAgeLabel, timestampToMillis } from './draft-copy';
 import { PipelineEndMeta } from './pipeline-end-chip';
 import { PipelineRunButton, PipelineStateBadge } from './pipeline-run-controls';
 import {
@@ -61,10 +60,9 @@ import {
 import { useStartDraftConfirm } from './start-draft-dialog';
 import { cpuToTasks } from '../tasks';
 import { type PipelineEndSummary, summarizePipelineEndYaml } from '../utils/input-end-behavior';
+import { pipelineDocsLinks } from '../utils/pipeline-experience';
 import { extractAllTopics } from '../utils/yaml';
 import type { PipelineFormValues } from '.';
-
-const DOCS_URL = docsLinks.cloud.connectQuickstart;
 
 type TagEntry = { key: string; value: string };
 
@@ -340,7 +338,7 @@ export function PipelineViewHeader({
           </ElementTooltip>
           <PipelineStateBadge
             state={pipeline.state}
-            tooltip={viewingDraft ? DRAFT_BADGE_TOOLTIP : pipeline.status?.error || undefined}
+            tooltip={viewingDraft ? draftBadgeTooltip() : pipeline.status?.error || undefined}
           />
           <Button
             aria-label="View pipeline details"
@@ -351,7 +349,14 @@ export function PipelineViewHeader({
           />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button as="a" href={DOCS_URL} icon={<BookOpen />} rel="noopener noreferrer" target="_blank" variant="ghost">
+          <Button
+            as="a"
+            href={pipelineDocsLinks().gettingStarted}
+            icon={<BookOpen />}
+            rel="noopener noreferrer"
+            target="_blank"
+            variant="ghost"
+          >
             Docs
           </Button>
           <Button
@@ -472,7 +477,7 @@ export function PipelineEditHeader({
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <BackButton onClick={onBack} />
             <EditableTitle form={form} placeholder={mode === 'create' ? 'New pipeline' : 'Untitled pipeline'} />
-            {editingDraft ? <PipelineStateBadge state={pipelineState} tooltip={DRAFT_BADGE_TOOLTIP} /> : null}
+            {editingDraft ? <PipelineStateBadge state={pipelineState} tooltip={draftBadgeTooltip()} /> : null}
             <Button className="shrink-0" icon={<Settings />} onClick={onEditSettings} size="sm" variant="outline">
               Edit settings
             </Button>
@@ -482,7 +487,7 @@ export function PipelineEditHeader({
           <div className="relative flex shrink-0 items-center gap-2">
             <Button
               as="a"
-              href={DOCS_URL}
+              href={pipelineDocsLinks().gettingStarted}
               icon={<BookOpen />}
               rel="noopener noreferrer"
               target="_blank"

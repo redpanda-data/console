@@ -74,6 +74,7 @@ import {
   type CreatableSelectionType,
   type ServiceAccountSubmissionData,
 } from '../types/wizard';
+import { isSelfHostedPipelines } from '../utils/pipeline-experience';
 import {
   checkUserHasConsumerGroupPermissions,
   checkUserHasTopicPermissions,
@@ -573,6 +574,9 @@ async function triggerUserStepSubmit({
 }
 
 // ── Form sections ──────────────────────────────────────────────────────────────
+
+/** Service accounts are Redpanda Cloud IAM identities; self-hosted pipelines authenticate as SASL users. */
+const areServiceAccountsAvailable = (): boolean => !isSelfHostedPipelines();
 
 function AuthMethodField({
   authMethod,
@@ -1116,11 +1120,13 @@ function AddUserFormBody({
   return (
     <Form {...form}>
       <div className={inline ? 'flex flex-col gap-6' : 'mt-4 max-w-2xl space-y-8'}>
-        <AuthMethodField
-          authMethod={authMethod}
-          disabled={isPending || serviceAccount.isServiceAccountPending}
-          onAuthMethodChange={onAuthMethodChange}
-        />
+        {areServiceAccountsAvailable() ? (
+          <AuthMethodField
+            authMethod={authMethod}
+            disabled={isPending || serviceAccount.isServiceAccountPending}
+            onAuthMethodChange={onAuthMethodChange}
+          />
+        ) : null}
         {authMethod === AuthenticationMethod.SASL && <SaslUserFields {...saslProps} />}
 
         {isServiceAccount && hasServiceAccount ? <ExistingServiceAccountNotice /> : null}
@@ -1167,7 +1173,7 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
     });
     const { createUserWithSecrets, isPending } = useCreateUserWithSecretsMutation();
     const [authMethod, setAuthMethod] = useState<AuthenticationMethodType>(
-      defaultAuthMethod || AuthenticationMethod.SASL
+      (areServiceAccountsAvailable() && defaultAuthMethod) || AuthenticationMethod.SASL
     );
     const serviceAccount = useServiceAccountDraft({ defaultServiceAccountName, pipelineName, topicName });
 

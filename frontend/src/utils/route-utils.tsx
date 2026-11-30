@@ -296,7 +296,12 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
     title: 'Secrets Store',
     icon: KeyIcon,
     group: SidebarSection.PLATFORM,
-    visibilityCheck: routeVisibility(() => isEmbedded(), [Feature.PipelineService]),
+    // Self-hosted Console has a secret store for pipelines when they run on Kubernetes. Not
+    // isSelfHostedPipelines(): config imports this module, so it must not import config's dependents.
+    visibilityCheck: routeVisibility(
+      () => isEmbedded() || (AppFeatures.REDPANDA_CONNECT_KUBERNETES && isSupported(Feature.SecretService)),
+      [Feature.PipelineService]
+    ),
   },
 ];
 

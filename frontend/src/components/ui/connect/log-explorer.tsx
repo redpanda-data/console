@@ -28,6 +28,7 @@ import { cn } from 'components/redpanda-ui/lib/utils';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLogSearch } from '../../../react-query/api/logs';
+import { usePipelinePodLogs } from '../../../react-query/api/pipeline-pod-logs';
 import { type Pipeline, Pipeline_State } from '../../../protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import type { TopicMessage } from '../../../state/rest-interfaces';
 import { TimestampDisplay } from '../../../utils/tsx-utils';
@@ -48,8 +49,15 @@ type LogPayload = {
   pipeline_id?: string;
   path?: string;
   label?: string;
+  /** Pod logs only: the container that wrote the line. */
+  container?: string;
+  /** Pod logs only: written by a run of the container that has since terminated. */
+  previous_run?: boolean;
   [key: string]: unknown;
 };
+
+/** Pod log lines have no partition or offset. */
+const isTopicMessage = (msg: TopicMessage) => msg.partitionID >= 0;
 
 function getLogPayload(msg: TopicMessage): LogPayload | null {
   const payload = msg.value?.payload;
@@ -136,16 +144,30 @@ function LogDetailSheet({
                 </>
               )}
 
-              <span className="text-label">Partition</span>
-              <span className="text-body">{message.partitionID}</span>
+              {isTopicMessage(message) ? (
+                <>
+                  <span className="text-label">Partition</span>
+                  <span className="text-body">{message.partitionID}</span>
 
-              <span className="text-label">Offset</span>
-              <span className="text-body">{message.offset}</span>
+                  <span className="text-label">Offset</span>
+                  <span className="text-body">{message.offset}</span>
+                </>
+              ) : null}
 
               {logPayload?.instance_id && (
                 <>
-                  <span className="text-label">Instance</span>
+                  <span className="text-label">{isTopicMessage(message) ? 'Instance' : 'Pod'}</span>
                   <span className="text-body">{logPayload.instance_id}</span>
+                </>
+              )}
+
+              {logPayload?.container && (
+                <>
+                  <span className="text-label">Container</span>
+                  <span className="text-body">
+                    {logPayload.container}
+                    {logPayload.previous_run ? ' (previous run)' : ''}
+                  </span>
                 </>
               )}
             </div>
@@ -194,9 +216,14 @@ interface LogExplorerProps {
   serverless?: boolean;
   enableLiveView?: boolean;
   title?: ReactNode;
+  /**
+   * Where the logs come from: the Redpanda Cloud logs topic, or the pods of a pipeline that runs on Kubernetes
+   * (self-hosted). Pod logs only exist while the pipeline has pods.
+   */
+  source?: 'topic' | 'pods';
 }
 
-export function LogExplorer({ pipeline, serverless, enableLiveView = false, title }: LogExplorerProps) {
+export function LogExplorer({ pipeline, serverless, enableLiveView = false, title, source = 'topic' }: LogExplorerProps) {
   const [liveViewEnabled, setLiveViewEnabled] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -221,12 +248,29 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
     mountedRef.current = true;
   }, [enableLiveView]);
 
-  const { messages, phase, error, progress, refresh } = useLogSearch({
+  const topicLogs = useLogSearch({
     pipelineId: pipeline.id,
     live: liveViewEnabled,
-    enabled: true,
+    enabled: source === 'topic',
     serverless,
   });
+  const podLogs = usePipelinePodLogs({
+    pipelineId: pipeline.id,
+    live: liveViewEnabled,
+    enabled: source === 'pods',
+  });
+  const { messages, phase, error, progress, refresh } = source === 'pods' ? podLogs : topicLogs;
+
+  // A pipeline that starts, stops or restarts gets new pods, which the recent logs read from. A live stream
+  // follows new pods by itself.
+  const { refresh: refreshPodLogs } = podLogs;
+  const lastStateRef = useRef(pipeline.state);
+  useEffect(() => {
+    if (source === 'pods' && !liveViewEnabled && lastStateRef.current !== pipeline.state) {
+      refreshPodLogs();
+    }
+    lastStateRef.current = pipeline.state;
+  }, [source, liveViewEnabled, pipeline.state, refreshPodLogs]);
 
 
   const filterColumns = useMemo<FilterColumnConfig[]>(() => {
@@ -417,6 +461,17 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
           />
         </div>
       </div>
+      {source === 'pods' && error && messages.length > 0 ? (
+        <Alert data-testid="pod-logs-error" variant="destructive">
+          <AlertTitle>{liveViewEnabled ? 'Live logs interrupted' : 'Failed to load logs'}</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            {error}
+            <Button onClick={refresh} size="sm" variant="outline">
+              Reconnect
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <div className="relative overflow-x-auto">
         <Table className="table-fixed" variant="simple">
           <TableHeader>
@@ -471,7 +526,9 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
                   </TableRow>
                 );
               }
-              if (liveViewEnabled && pipelineNotRunning && messages.length === 0) {
+              // Pod logs can be followed while a pipeline starts or fails, not only while it runs.
+              const cannotFollow = source === 'pods' ? !enableLiveView : pipelineNotRunning;
+              if (liveViewEnabled && cannotFollow && messages.length === 0) {
                 return (
                   <TableRow>
                     <TableCell className="p-4" colSpan={table.getVisibleFlatColumns().length}>
@@ -494,6 +551,8 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
                   emptyText = 'No messages match the current filters';
                 } else if (liveViewEnabled) {
                   emptyText = 'No recent logs. Listening for new log messages…';
+                } else if (pipelineNotRunning && source === 'pods') {
+                  emptyText = 'No logs. Logs are read from the pipeline\'s pods, so they appear once it is running.';
                 } else if (pipelineNotRunning) {
                   emptyText = 'No recent logs. Logs appear here once the pipeline is running.';
                 } else {
