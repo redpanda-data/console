@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package redpanda.api.console.v1alpha1;
 
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 import "redpanda/api/auth/v1/authorization.proto";
 import "redpanda/api/dataplane/v1/pipeline.proto";
 
@@ -85,6 +87,48 @@ message GetPipelinesBySecretsResponse {
   redpanda.api.dataplane.v1.GetPipelinesBySecretsResponse response = 1;
 }
 
+message StreamPipelineLogsRequest {
+  string pipeline_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.pattern = "^[A-Za-z0-9-_/]+$"
+  ];
+  // Number of recent lines to send for each container before following.
+  // Defaults to 1000.
+  int32 tail_lines = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+  // Keeps the stream open and sends lines as they are written, including the
+  // lines of pods that start later.
+  bool follow = 3;
+}
+
+message StreamPipelineLogsResponse {
+  repeated PipelineLogEntry entries = 1;
+}
+
+// PipelineLogEntry is a log line written by a pipeline's workload.
+message PipelineLogEntry {
+  google.protobuf.Timestamp time = 1;
+  string level = 2;
+  string message = 3;
+  // Config path of the component that logged the line, for example
+  // root.output.
+  string path = 4;
+  // Label of the component that logged the line.
+  string label = 5;
+  // Name of the pod that wrote the line.
+  string instance_id = 6;
+  // Container that wrote the line: "connect" for the pipeline, "lint" for the
+  // configuration check that runs before it.
+  string container = 7;
+  // Whether the line was written by a previous, terminated run of the
+  // container, for example before a crash.
+  bool previous = 8;
+  // Any other fields of a structured log line.
+  map<string, string> attributes = 9;
+}
+
 service PipelineService {
   rpc CreatePipeline(CreatePipelineRequest) returns (CreatePipelineResponse) {
     option (redpanda.api.auth.v1.authorization) = {
@@ -150,6 +194,15 @@ service PipelineService {
   }
 
   rpc GetPipelinesBySecrets(GetPipelinesBySecretsRequest) returns (GetPipelinesBySecretsResponse) {
+    option (redpanda.api.auth.v1.authorization) = {
+      required_permission: PERMISSION_VIEW
+      api: API_REDPANDA_CONNECT
+    };
+  }
+
+  // StreamPipelineLogs streams the log lines of a pipeline's pods. Only
+  // pipelines that run on Kubernetes support it.
+  rpc StreamPipelineLogs(StreamPipelineLogsRequest) returns (stream StreamPipelineLogsResponse) {
     option (redpanda.api.auth.v1.authorization) = {
       required_permission: PERMISSION_VIEW
       api: API_REDPANDA_CONNECT
