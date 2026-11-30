@@ -237,18 +237,15 @@ describe('the PipelineListPage', () => {
         outputs: ['s3'],
         statusError: 'scaling capacity for the pipeline',
       };
+      const user = userEvent.setup();
       renderWithFileRoutes(<PipelineListPage />, { transport: buildTransport({ pipelines: [...FIXTURES, starting] }) });
 
       await waitFor(() => {
         expect(screen.getByText('starting-export')).toBeInTheDocument();
       });
 
-      const badge = (name: string) =>
-        within(rowFor(name))
-          .getByText(/^(Starting|Running)$/)
-          .closest('[data-slot="status-badge"]');
-      expect(badge('starting-export')).toHaveAttribute('title', 'scaling capacity for the pipeline');
-      expect(badge('orders-enrichment')).not.toHaveAttribute('title');
+      await user.hover(within(rowFor('starting-export')).getByText('Starting'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('scaling capacity for the pipeline');
     });
 
     it('collapses repeated connectors into a single badge with a multiplier', async () => {

@@ -12,10 +12,16 @@ package rpconnect
 
 import (
 	_ "embed"
+	"fmt"
+	"sync"
+
+	"github.com/redpanda-data/benthos/v4/public/service"
 )
 
-// This schema is generated with the command:
-// benthos list --format json-full-scrubbed > ./data/schema.json
+// This schema is generated from the Redpanda Connect image the Redpanda
+// Operator deploys by default, with the command:
+//
+//	docker run --rm docker.redpanda.com/redpandadata/connect:<version> list --format json-full | jq --sort-keys 'del(.date)' > ./data/schema.json
 //
 //go:embed data/schema.json
 var schemaBytes []byte
@@ -23,4 +29,30 @@ var schemaBytes []byte
 // GetConfigSchema returns the static config schema for Redpanda Connect.
 func GetConfigSchema() []byte {
 	return schemaBytes
+}
+
+var parsedSchema = sync.OnceValues(func() (*service.ConfigSchema, error) {
+	schema, err := service.ConfigSchemaFromJSONV0(schemaBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse schema: %w", err)
+	}
+	return schema, nil
+})
+
+var jsonSchema = sync.OnceValues(func() ([]byte, error) {
+	schema, err := parsedSchema()
+	if err != nil {
+		return nil, err
+	}
+	out, err := schema.MarshalJSONSchema()
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal JSON schema: %w", err)
+	}
+	return out, nil
+})
+
+// GetJSONSchema returns the embedded schema as a JSON Schema document, which is
+// what the GetPipelineServiceConfigSchema endpoint serves.
+func GetJSONSchema() ([]byte, error) {
+	return jsonSchema()
 }
