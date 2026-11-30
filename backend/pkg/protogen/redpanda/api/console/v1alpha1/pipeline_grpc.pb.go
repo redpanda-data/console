@@ -30,6 +30,7 @@ const (
 	PipelineService_GetPipelineServiceConfigSchema_FullMethodName = "/redpanda.api.console.v1alpha1.PipelineService/GetPipelineServiceConfigSchema"
 	PipelineService_GetPipelinesForSecret_FullMethodName          = "/redpanda.api.console.v1alpha1.PipelineService/GetPipelinesForSecret"
 	PipelineService_GetPipelinesBySecrets_FullMethodName          = "/redpanda.api.console.v1alpha1.PipelineService/GetPipelinesBySecrets"
+	PipelineService_StreamPipelineLogs_FullMethodName             = "/redpanda.api.console.v1alpha1.PipelineService/StreamPipelineLogs"
 )
 
 // PipelineServiceClient is the client API for PipelineService service.
@@ -46,6 +47,9 @@ type PipelineServiceClient interface {
 	GetPipelineServiceConfigSchema(ctx context.Context, in *GetPipelineServiceConfigSchemaRequest, opts ...grpc.CallOption) (*GetPipelineServiceConfigSchemaResponse, error)
 	GetPipelinesForSecret(ctx context.Context, in *GetPipelinesForSecretRequest, opts ...grpc.CallOption) (*GetPipelinesForSecretResponse, error)
 	GetPipelinesBySecrets(ctx context.Context, in *GetPipelinesBySecretsRequest, opts ...grpc.CallOption) (*GetPipelinesBySecretsResponse, error)
+	// StreamPipelineLogs streams the log lines of a pipeline's pods. Only
+	// pipelines that run on Kubernetes support it.
+	StreamPipelineLogs(ctx context.Context, in *StreamPipelineLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[StreamPipelineLogsResponse], error)
 }
 
 type pipelineServiceClient struct {
@@ -156,6 +160,25 @@ func (c *pipelineServiceClient) GetPipelinesBySecrets(ctx context.Context, in *G
 	return out, nil
 }
 
+func (c *pipelineServiceClient) StreamPipelineLogs(ctx context.Context, in *StreamPipelineLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[StreamPipelineLogsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &PipelineService_ServiceDesc.Streams[0], PipelineService_StreamPipelineLogs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[StreamPipelineLogsRequest, StreamPipelineLogsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type PipelineService_StreamPipelineLogsClient = grpc.ServerStreamingClient[StreamPipelineLogsResponse]
+
 // PipelineServiceServer is the server API for PipelineService service.
 // All implementations must embed UnimplementedPipelineServiceServer
 // for forward compatibility.
@@ -170,6 +193,9 @@ type PipelineServiceServer interface {
 	GetPipelineServiceConfigSchema(context.Context, *GetPipelineServiceConfigSchemaRequest) (*GetPipelineServiceConfigSchemaResponse, error)
 	GetPipelinesForSecret(context.Context, *GetPipelinesForSecretRequest) (*GetPipelinesForSecretResponse, error)
 	GetPipelinesBySecrets(context.Context, *GetPipelinesBySecretsRequest) (*GetPipelinesBySecretsResponse, error)
+	// StreamPipelineLogs streams the log lines of a pipeline's pods. Only
+	// pipelines that run on Kubernetes support it.
+	StreamPipelineLogs(*StreamPipelineLogsRequest, grpc.ServerStreamingServer[StreamPipelineLogsResponse]) error
 	mustEmbedUnimplementedPipelineServiceServer()
 }
 
@@ -209,6 +235,9 @@ func (UnimplementedPipelineServiceServer) GetPipelinesForSecret(context.Context,
 }
 func (UnimplementedPipelineServiceServer) GetPipelinesBySecrets(context.Context, *GetPipelinesBySecretsRequest) (*GetPipelinesBySecretsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetPipelinesBySecrets not implemented")
+}
+func (UnimplementedPipelineServiceServer) StreamPipelineLogs(*StreamPipelineLogsRequest, grpc.ServerStreamingServer[StreamPipelineLogsResponse]) error {
+	return status.Errorf(codes.Unimplemented, "method StreamPipelineLogs not implemented")
 }
 func (UnimplementedPipelineServiceServer) mustEmbedUnimplementedPipelineServiceServer() {}
 func (UnimplementedPipelineServiceServer) testEmbeddedByValue()                         {}
@@ -411,6 +440,17 @@ func _PipelineService_GetPipelinesBySecrets_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PipelineService_StreamPipelineLogs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(StreamPipelineLogsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(PipelineServiceServer).StreamPipelineLogs(m, &grpc.GenericServerStream[StreamPipelineLogsRequest, StreamPipelineLogsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type PipelineService_StreamPipelineLogsServer = grpc.ServerStreamingServer[StreamPipelineLogsResponse]
+
 // PipelineService_ServiceDesc is the grpc.ServiceDesc for PipelineService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -459,6 +499,12 @@ var PipelineService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _PipelineService_GetPipelinesBySecrets_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "StreamPipelineLogs",
+			Handler:       _PipelineService_StreamPipelineLogs_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "redpanda/api/console/v1alpha1/pipeline.proto",
 }
