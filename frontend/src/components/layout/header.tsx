@@ -16,11 +16,12 @@ import { Fragment } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { ThemeModeSwitch } from './theme-mode-switch';
-import { isEmbedded, isFeatureFlagEnabled } from '../../config';
+import { isEmbedded } from '../../config';
 import { api, useApiStoreHook } from '../../state/backend-api';
 import { type BreadcrumbEntry, useUIStateStore } from '../../state/ui-state';
 import { isDarkModeAvailable } from '../../theme-init';
 import DataRefreshButton from '../misc/buttons/data-refresh/component';
+import { isPipelineDiagramsEnabled } from '../pages/rp-connect/utils/pipeline-experience';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -227,11 +228,7 @@ function useShouldHideHeader() {
     matchRoute({ to: '/rp-connect/$pipelineId/edit' }) ||
     matchRoute({ to: '/rp-connect/create' });
 
-  /**
-   * Flag is cloud-only (schema requires embedded mode).
-   * enablePipelineDiagrams: full new pipeline layout with diagrams.
-   */
-  if (isPipelineRoute && isEmbedded() && isFeatureFlagEnabled('enablePipelineDiagrams')) {
+  if (isPipelineRoute && isPipelineDiagramsEnabled()) {
     return true;
   }
 

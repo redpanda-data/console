@@ -14,8 +14,15 @@ let mockReturn: {
   refresh: () => void;
 };
 
+let mockPodReturn: typeof mockReturn;
+const mockUsePodLogs = rs.fn((_opts: { pipelineId: string; live: boolean; enabled: boolean }) => mockPodReturn);
+const mockUseLogSearch = rs.fn((_opts: { enabled: boolean }) => mockReturn);
+
 rs.mock('../../../react-query/api/logs', () => ({
-  useLogSearch: () => mockReturn,
+  useLogSearch: (opts: { enabled: boolean }) => mockUseLogSearch(opts),
+}));
+rs.mock('../../../react-query/api/pipeline-pod-logs', () => ({
+  usePipelinePodLogs: (opts: { pipelineId: string; live: boolean; enabled: boolean }) => mockUsePodLogs(opts),
 }));
 
 import { LogExplorer } from './log-explorer';
@@ -60,6 +67,7 @@ describe('LogExplorer', () => {
       progress: { bytesConsumed: 0, messagesConsumed: 0 },
       refresh: mockRefresh,
     };
+    mockPodReturn = { ...mockReturn, messages: [] };
   });
 
   test('shows spinner while searching with no progress data', () => {
@@ -270,5 +278,88 @@ describe('LogExplorer', () => {
 
     // Live mode should be auto-disabled
     expect(liveSwitch).not.toBeChecked();
+  });
+
+  describe('with pod logs', () => {
+    test('reads the pods instead of the logs topic', () => {
+      renderExplorer({ source: 'pods' });
+      expect(mockUsePodLogs).toHaveBeenLastCalledWith({ pipelineId: 'pipeline-1', live: false, enabled: true });
+      expect(mockUseLogSearch).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+    });
+
+    test('explains that a pipeline without pods has no logs', () => {
+      renderExplorer({ source: 'pods', pipeline: { ...pipeline, state: Pipeline_State.STOPPED } as Pipeline });
+      expect(
+        screen.getByText("No logs. Logs are read from the pipeline's pods, so they appear once it is running.")
+      ).toBeInTheDocument();
+    });
+
+    test('reads the pods again when the pipeline restarts', () => {
+      const podRefresh = rs.fn();
+      mockPodReturn.refresh = podRefresh;
+      const starting = { ...pipeline, state: Pipeline_State.STARTING } as Pipeline;
+      const { rerender } = render(
+        <TooltipProvider delayDuration={0}>
+          <LogExplorer pipeline={starting} source="pods" />
+        </TooltipProvider>
+      );
+      expect(podRefresh).not.toHaveBeenCalled();
+
+      rerender(
+        <TooltipProvider delayDuration={0}>
+          <LogExplorer pipeline={pipeline} source="pods" />
+        </TooltipProvider>
+      );
+      expect(podRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps following a pipeline that is starting instead of calling it stopped', async () => {
+      const user = userEvent.setup();
+      renderExplorer({
+        source: 'pods',
+        enableLiveView: true,
+        pipeline: { ...pipeline, state: Pipeline_State.STARTING } as Pipeline,
+      });
+      await user.click(screen.getByTestId('log-live-toggle'));
+
+      expect(screen.queryByTestId('pipeline-stopped-banner')).not.toBeInTheDocument();
+      expect(screen.getByText('No recent logs. Listening for new log messages\u2026')).toBeInTheDocument();
+    });
+
+    test('says when the stream fails after showing lines, with a way to reconnect', async () => {
+      const user = userEvent.setup();
+      const podRefresh = rs.fn();
+      mockPodReturn = { ...mockPodReturn, refresh: podRefresh, error: 'Live logs stopped.', messages: [makeMessage({})] };
+      renderExplorer({ source: 'pods' });
+
+      expect(screen.getByTestId('pod-logs-error')).toHaveTextContent('Live logs stopped.');
+      await user.click(screen.getByRole('button', { name: 'Reconnect' }));
+      expect(podRefresh).toHaveBeenCalled();
+    });
+
+    test('shows the pod and container of a line instead of a partition and offset', async () => {
+      const user = userEvent.setup();
+      mockPodReturn.messages = [
+        makeMessage({
+          partitionID: -1,
+          offset: -1,
+          valuePayload: {
+            message: 'field nope not recognised',
+            level: 'ERROR',
+            instance_id: 'orders-abcde-7d9f-x2',
+            container: 'lint',
+            previous_run: true,
+          },
+        }),
+      ];
+      renderExplorer({ source: 'pods' });
+
+      await user.click(screen.getByText('field nope not recognised'));
+      expect(await screen.findByText('orders-abcde-7d9f-x2')).toBeInTheDocument();
+      expect(screen.getByText('Pod')).toBeInTheDocument();
+      expect(screen.getByText('lint (previous run)')).toBeInTheDocument();
+      expect(screen.queryByText('Partition')).not.toBeInTheDocument();
+      expect(screen.queryByText('Offset')).not.toBeInTheDocument();
+    });
   });
 });

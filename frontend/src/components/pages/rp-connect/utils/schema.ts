@@ -7,6 +7,7 @@ import {
 import { rpcnWizardStore } from 'state/rpcn-wizard-store';
 import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
+import { isSelfHostedPipelines } from './pipeline-experience';
 import { isConsumerGroupField, isPasswordField, isSchemaRegistryUrlField, isTopicField, isUserField } from './wizard';
 import {
   getContextualVariableSyntax,
@@ -305,9 +306,10 @@ function populateConnectionDefaults(
     return;
   }
 
-  // { enabled: true } bypasses child generation, so no client_certs/password leak.
+  // { enabled: true } bypasses child generation, so no client_certs/password leak. The Redpanda Operator
+  // sets TLS itself, including the cluster's CA, unless the config already decides.
   if (spec.name === 'tls' && spec.type === 'object') {
-    return { enabled: true };
+    return isSelfHostedPipelines() ? undefined : { enabled: true };
   }
 
   const isMechanismField = spec.name.toLowerCase() === 'mechanism' && parentName?.toLowerCase() === 'sasl';

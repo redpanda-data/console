@@ -32,7 +32,10 @@ export const docsLinks = {
   /** Platform-agnostic Redpanda Connect reference (`/connect`). */
   connect: {
     home: `${DOCS_ROOT}/connect/home/`,
+    configuration: `${DOCS_ROOT}/connect/configuration/about/`,
     componentCatalog: `${DOCS_ROOT}/connect/components/about/`,
+    /** Base for per-component reference pages (no trailing slash), e.g. `${components}/inputs/kafka/`. */
+    components: `${DOCS_ROOT}/connect/components`,
     cookbookCustomMetrics: `${DOCS_ROOT}/connect/cookbooks/custom_metrics/`,
     outputKafkaFranz: `${DOCS_ROOT}/connect/components/outputs/kafka_franz/`,
     redpandaComponent: `${DOCS_ROOT}/connect/components/redpanda/about/`,
@@ -43,6 +46,7 @@ export const docsLinks = {
     rpkInstall: `${DOCS_ROOT}/streaming/current/get-started/rpk-install/`,
     console: `${DOCS_ROOT}/streaming/current/manage/console/`,
     consoleConfig: `${DOCS_ROOT}/streaming/current/console/config/configure-console/`,
+    kafkaConnect: `${DOCS_ROOT}/streaming/current/deploy/kafka-connect/`,
     enterpriseEdition: `${DOCS_ROOT}/streaming/current/get-started/licensing/overview/#enterprise-edition`,
     rbac: `${DOCS_ROOT}/streaming/current/manage/security/authorization/rbac/`,
     acl: `${DOCS_ROOT}/streaming/current/manage/security/authorization/acl/`,

@@ -9,11 +9,9 @@
  * by the Apache License, Version 2.0
  */
 
-import { docsLinks } from 'utils/docs-links';
-
+import { pipelineDocsLinks } from './pipeline-experience';
 import type { PipelineFlowNode } from './pipeline-flow-parser';
 
-const DOCS_BASE = docsLinks.cloud.connectComponents;
 // Sections whose docs path is the naive plural (`${section}s`); metrics/tracer don't follow that rule.
 const DOCS_SECTIONS = new Set(['input', 'output', 'processor', 'cache', 'rate_limit']);
 // `cache_resources` → the `cache` section its entries belong to.
@@ -24,7 +22,7 @@ export function getConnectorDocsUrl(section: string, connectorName: string): str
   if (!DOCS_SECTIONS.has(section)) {
     return;
   }
-  return `${DOCS_BASE}/${section}s/${connectorName}/`;
+  return `${pipelineDocsLinks().components}/${section}s/${connectorName}/`;
 }
 
 /**

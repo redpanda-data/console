@@ -11,7 +11,7 @@
 
 import { createFileRoute, useParams } from '@tanstack/react-router';
 import { DEFAULT_TABLE_PAGE_SIZE } from 'components/constants';
-import { isEmbedded, isFeatureFlagEnabled } from 'config';
+import { isPipelineDiagramsEnabled } from 'components/pages/rp-connect/utils/pipeline-experience';
 import { lazy } from 'react';
 import { z } from 'zod';
 
@@ -34,9 +34,8 @@ export const Route = createFileRoute('/rp-connect/$pipelineId/')({
 
 function PipelineDetailsRoute() {
   const { pipelineId } = useParams({ from: '/rp-connect/$pipelineId/' });
-  // Tier 1: enablePipelineDiagrams → new pipeline page directly
-  // Tier 2: legacy form
-  if (isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded()) {
+  // New pipeline page (Cloud behind enablePipelineDiagrams, self-hosted on Kubernetes), else the legacy form.
+  if (isPipelineDiagramsEnabled()) {
     return <PipelinePage />;
   }
   return <RpConnectPipelinesDetails matchedPath={`/rp-connect/${pipelineId}`} pipelineId={pipelineId} />;
