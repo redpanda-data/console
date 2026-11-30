@@ -47,7 +47,6 @@ import {
 } from 'react-query/api/pipeline';
 import { appGlobal } from 'state/app-global';
 import { useResetRpcnWizardStore } from 'state/rpcn-wizard-store';
-import { docsLinks } from 'utils/docs-links';
 import { isModifiedClick } from 'utils/mouse-events';
 import { showToast } from 'utils/toast.utils';
 
@@ -72,6 +71,7 @@ import {
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
 import { TabKafkaConnect } from '../../connect/overview';
+import { pipelineDocsLinks } from '../utils/pipeline-experience';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
 // flag gates making drafts, not seeing the ones already made — turning it back off must not strand a
@@ -568,7 +568,7 @@ const RedpandaConnectContent = () => (
       Redpanda Connect is a data streaming service for building scalable, high-performance data pipelines that drive
       real-time analytics and actionable business insights. Integrate data across systems with hundreds of prebuilt
       connectors, change data capture (CDC) capabilities, and YAML-configurable pipelines.{' '}
-      <Link href={docsLinks.cloud.connectAbout} rel="noopener noreferrer" target="_blank">
+      <Link href={pipelineDocsLinks().about} rel="noopener noreferrer" target="_blank">
         Learn more
       </Link>
     </div>
@@ -623,7 +623,7 @@ export const PipelineListPage = () => {
                 <div className="text-body">
                   Kafka Connect is our set of managed connectors. These provide a way to integrate your Redpanda data
                   with different data systems.{' '}
-                  <Link href={docsLinks.cloud.managedConnectors} rel="noopener noreferrer" target="_blank">
+                  <Link href={pipelineDocsLinks().kafkaConnect} rel="noopener noreferrer" target="_blank">
                     Learn more
                   </Link>
                 </div>

@@ -50,6 +50,7 @@ import { PageComponent, type PageInitHelper } from '../page';
 import { PipelineListPage } from '../rp-connect/pipeline/list';
 import RpConnectPipelinesList from '../rp-connect/pipelines-list';
 import { RedpandaConnectIntro } from '../rp-connect/redpanda-connect-intro';
+import { isSelfHostedPipelines } from '../rp-connect/utils/pipeline-experience';
 
 // Legacy table parity: 50 rows a page, pager only past that. No column-visibility UI, so hiding is off.
 const TABLE_OPTIONS = {
@@ -133,8 +134,8 @@ class KafkaConnectOverview extends PageComponent<{
   }
 
   render() {
-    // Cloud gets the new list; self-hosted keeps the tabs below.
-    if (isEmbedded()) {
+    // Cloud and self-hosted pipelines on Kubernetes get the new list; other self-hosted setups keep the tabs below.
+    if (isEmbedded() || isSelfHostedPipelines()) {
       return <PipelineListPage />;
     }
     if (this.props.isLoadingKafkaConnectors) {

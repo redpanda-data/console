@@ -53,6 +53,7 @@ import type {
   UserStepSubmissionData,
   UserStepSubmissionResult,
 } from '../types/wizard';
+import { isSelfHostedPipelines } from '../utils/pipeline-experience';
 import { extractAllTopics } from '../utils/yaml';
 
 /**
@@ -141,7 +142,11 @@ type FilterValue = 'all' | 'variables' | 'secrets' | 'topics' | 'users';
 /** The create flow the menu hands off to; it closes itself first. */
 type SubDialog = 'secrets' | 'topic' | 'user';
 
-const CONTEXTUAL_VARIABLES = Object.values(REDPANDA_CONTEXTUAL_VARIABLES);
+// Self-hosted pipelines have no cloud region.
+const contextualVariables = () =>
+  Object.values(REDPANDA_CONTEXTUAL_VARIABLES).filter(
+    (v) => !(isSelfHostedPipelines() && v.name === REDPANDA_CONTEXTUAL_VARIABLES.REDPANDA_REGION.name)
+  );
 
 type SharedProps = {
   open: boolean;
@@ -709,7 +714,7 @@ export const PipelineCommandMenu = (props: PipelineCommandMenuProps) => {
     <CommandMenuContent
       activeFilter={activeFilter}
       allTopics={allTopics}
-      contextualVariables={CONTEXTUAL_VARIABLES}
+      contextualVariables={contextualVariables()}
       onFilterChange={setActiveFilter}
       onOpenSubDialog={(dialog) => {
         onOpenChange(false);

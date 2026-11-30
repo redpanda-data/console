@@ -58,6 +58,7 @@ import {
   useRpcnEditorAutosaveStore,
 } from 'state/rpcn-editor-autosave';
 import { useRpcnWizardStore } from 'state/rpcn-wizard-store';
+import { Feature, isSupported } from 'state/supported-features';
 import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
 import { useShallow } from 'zustand/react/shallow';
@@ -114,6 +115,11 @@ import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema
 import type { AddTopicFormData, BaseStepRef, UserStepRef, UserStepSubmissionData } from '../types/wizard';
 import { navigateToConnectClusters } from '../utils/navigation';
 import { changedNodeIds } from '../utils/pipeline-diff';
+import {
+  isPipelineDiagramsEnabled,
+  isPipelineFeatureEnabled,
+  isSelfHostedPipelines,
+} from '../utils/pipeline-experience';
 import { parsePipelineFlowTree, shouldOfferTemplate } from '../utils/pipeline-flow-parser';
 import { enclosingNodeId, mapLintHintsToNodes, nodeLineRanges } from '../utils/pipeline-lint';
 import { useCreateModeInitialYaml } from '../utils/use-create-mode-initial-yaml';
@@ -400,6 +406,11 @@ function YamlViewPanel({
   );
 }
 
+// Pod logs also cover a pipeline that is starting or failing, which is when they explain what goes wrong.
+const canFollowLogs = (state: Pipeline_State): boolean =>
+  state === Pipeline_State.RUNNING ||
+  (isSelfHostedPipelines() && (state === Pipeline_State.STARTING || state === Pipeline_State.ERROR));
+
 function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
   if (!pipeline) {
     return (
@@ -408,11 +419,13 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
       </div>
     );
   }
-  const showThroughput =
-    isEmbedded() &&
-    (isServerless()
-      ? isFeatureFlagEnabled('enableDataplaneObservabilityServerless')
-      : isFeatureFlagEnabled('enableDataplaneObservability'));
+  // Self-hosted Console has throughput when its observability service is configured with Prometheus.
+  const showThroughput = isSelfHostedPipelines()
+    ? isSupported(Feature.ObservabilityService)
+    : isEmbedded() &&
+      (isServerless()
+        ? isFeatureFlagEnabled('enableDataplaneObservabilityServerless')
+        : isFeatureFlagEnabled('enableDataplaneObservability'));
   return (
     // Natural height on purpose: this lane scrolls with the page, so logs pagination sits right below
     // the table.
@@ -424,12 +437,13 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
         </>
       ) : null}
       <section className="flex flex-col gap-4">
-        {isFeatureFlagEnabled('enableNewPipelineLogs') ? (
+        {isPipelineFeatureEnabled('enableNewPipelineLogs') ? (
           // Title renders inline in the explorer's control row to line up with the table.
           <LogExplorer
-            enableLiveView={pipeline.state === Pipeline_State.RUNNING}
+            enableLiveView={canFollowLogs(pipeline.state)}
             pipeline={pipeline}
             serverless={isServerless()}
+            source={isSelfHostedPipelines() ? 'pods' : 'topic'}
             title="Logs"
           />
         ) : (
@@ -781,10 +795,9 @@ type LaneTab = {
   disabled?: boolean;
 };
 
-// The visual editor builds on the diagram parsing, so it also requires the diagrams flag and the
-// embedded Cloud UI.
+// The visual editor builds on the diagram parsing, so it also requires the diagram pages.
 const isVisualEditorFeatureEnabled = (): boolean =>
-  isFeatureFlagEnabled('enableRpcnVisualEditor') && isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded();
+  isPipelineFeatureEnabled('enableRpcnVisualEditor') && isPipelineDiagramsEnabled();
 
 export default function PipelinePage() {
   const { pipelineId } = usePipelineMode();
@@ -807,10 +820,10 @@ function usePipelinePageConfig() {
     mode,
     pipelineId,
     isServerlessMode: search.serverless === 'true',
-    isSlashMenuEnabled: isFeatureFlagEnabled('enableConnectSlashMenu'),
-    isPipelineDiagramsEnabled: isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded(),
+    isSlashMenuEnabled: isPipelineFeatureEnabled('enableConnectSlashMenu'),
+    isPipelineDiagramsEnabled: isPipelineDiagramsEnabled(),
     isVisualEditorEnabled: isVisualEditorFeatureEnabled(),
-    isTemplateGalleryEnabled: isFeatureFlagEnabled('enableRpcnTemplateGallery'),
+    isTemplateGalleryEnabled: isPipelineFeatureEnabled('enableRpcnTemplateGallery'),
   };
 }
 
