@@ -173,35 +173,36 @@ export function usePipelinePodLogs({
   enabled: boolean;
 }): PodLogsReturn {
   const [messages, setMessages] = useState<TopicMessage[]>([]);
-  const [phase, setPhase] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
+  // The read that last finished; the current one is loading until it does.
+  const [settledRead, setSettledRead] = useState<string | null>(null);
+  const read = `${pipelineId}:${String(live)}:${generation}`;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: generation is the refresh trigger
   useEffect(() => {
     setMessages([]);
     setError(null);
-    // A live stream has nothing to report until a line is written, so it does not count as loading.
-    setPhase(enabled && !live ? 'Loading logs...' : null);
     if (!enabled) {
       return;
     }
 
     const controller = new AbortController();
     const buffer = new PodLogBuffer(setMessages);
-    const interval = live ? setInterval(buffer.flush, FLUSH_INTERVAL_MS) : undefined;
+    const interval = setInterval(buffer.flush, FLUSH_INTERVAL_MS);
     // readPodLogs reports its own failures through the error state.
     void readPodLogs(pipelineId, live, controller.signal, buffer, {
       onError: setError,
-      onDone: () => setPhase(null),
+      onDone: () => setSettledRead(read),
     });
 
     return () => {
       controller.abort();
       clearInterval(interval);
     };
-  }, [enabled, live, pipelineId, generation]);
+  }, [enabled, live, pipelineId, read]);
 
   const refresh = useCallback(() => setGeneration((g) => g + 1), []);
+  // A live stream has nothing to report until a line is written, so it does not count as loading.
+  const phase = enabled && !live && settledRead !== read ? 'Loading logs...' : null;
   return { messages, phase, error, progress: NO_PROGRESS, refresh };
 }

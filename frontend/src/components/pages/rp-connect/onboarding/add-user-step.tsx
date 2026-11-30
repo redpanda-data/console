@@ -1173,7 +1173,7 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
     });
     const { createUserWithSecrets, isPending } = useCreateUserWithSecretsMutation();
     const [authMethod, setAuthMethod] = useState<AuthenticationMethodType>(
-      (areServiceAccountsAvailable() && defaultAuthMethod) || AuthenticationMethod.SASL
+      () => (areServiceAccountsAvailable() && defaultAuthMethod) || AuthenticationMethod.SASL
     );
     const serviceAccount = useServiceAccountDraft({ defaultServiceAccountName, pipelineName, topicName });
 
