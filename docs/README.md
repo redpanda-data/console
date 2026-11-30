@@ -15,6 +15,7 @@ If there are still open questions after reading this documentation don't hesitat
 - Features
     - [Hosting](./features/hosting.md)
     - [Kafka Connect](./features/kafka-connect.md)
+    - [Redpanda Connect on Kubernetes](./features/redpanda-connect.md)
     - [Topic Documentation](./features/topic-documentation.md)
     - [Protobuf](./features/protobuf.md)
 - Reference Config
