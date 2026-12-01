@@ -10,6 +10,7 @@
  */
 
 import { type FeatureFlagKey, isEmbedded, isFeatureFlagEnabled } from 'config';
+import { useSupportedFeaturesStore } from 'state/supported-features';
 import { docsLinks } from 'utils/docs-links';
 import { AppFeatures } from 'utils/env';
 
@@ -42,6 +43,15 @@ export const isPipelineDiagramsEnabled = (): boolean =>
   isSelfHostedPipelines() || (isEmbedded() && isFeatureFlagEnabled('enablePipelineDiagrams'));
 
 /**
+ * Whether pipelines can use `${secrets.NAME}`: Cloud always has a secret store, self-hosted Console only
+ * when `secretStore` is configured.
+ */
+export const usePipelineSecretsAvailable = (): boolean => {
+  const secretStore = useSupportedFeaturesStore((s) => s.rpcnSecretsApi);
+  return !isSelfHostedPipelines() || secretStore;
+};
+
+/**
  * Docs for the pipeline pages. Self-hosted Redpanda Connect runs the full component set, much of which
  * the Redpanda Cloud docs do not cover, so it links the platform-agnostic Connect docs.
  */
@@ -59,3 +69,15 @@ export const pipelineDocsLinks = () =>
         components: docsLinks.cloud.connectComponents,
         kafkaConnect: docsLinks.cloud.managedConnectors,
       };
+
+/**
+ * TLS for a component the Redpanda Operator does not merge the bound cluster's TLS into, from the variables
+ * it sets on the pod. It merges only into a top-level `input.redpanda`, `output.redpanda` and the shared
+ * `redpanda:` client.
+ */
+export const operatorTlsConfig = () => ({
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: Connect interpolation syntax, not a JS template
+  enabled: '${RPK_TLS_ENABLED:false}',
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: Connect interpolation syntax, not a JS template
+  root_cas_file: '${RPK_TLS_ROOT_CAS_FILE:}',
+});

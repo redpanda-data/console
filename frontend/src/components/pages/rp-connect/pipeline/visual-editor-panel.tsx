@@ -51,6 +51,7 @@ import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema
 import { deprecationMessage, findDeprecatedUsages } from '../utils/deprecation';
 import { pipelineEndStatus } from '../utils/input-end-behavior';
 import { changedNodeIds, changedNodeIdsFromBaseline, nodeConfigSignatures } from '../utils/pipeline-diff';
+import { usePipelineSecretsAvailable } from '../utils/pipeline-experience';
 import type { FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import {
   inputEndRows,
@@ -757,7 +758,8 @@ type FlowOverview = ReturnType<typeof useFlowOverview>;
 
 // Secrets referenced as ${secrets.X} that don't exist yet — surfaced with a quick-add flow.
 function useMissingSecrets(yamlContent: string, isEditing: boolean, onYamlChange: (yaml: string) => void) {
-  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: isEditing });
+  const secretsAvailable = usePipelineSecretsAvailable();
+  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: isEditing && secretsAvailable });
   const [isSecretsDialogOpen, setIsSecretsDialogOpen] = useState(false);
   const existingSecrets = useMemo(
     () => (secretsResponse?.secrets ? secretsResponse.secrets.map((s) => s?.id || '').filter(Boolean) : []),

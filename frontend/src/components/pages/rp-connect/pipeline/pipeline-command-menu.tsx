@@ -54,7 +54,7 @@ import type {
   UserStepSubmissionData,
   UserStepSubmissionResult,
 } from '../types/wizard';
-import { isSelfHostedPipelines } from '../utils/pipeline-experience';
+import { isSelfHostedPipelines, usePipelineSecretsAvailable } from '../utils/pipeline-experience';
 import { extractAllTopics } from '../utils/yaml';
 
 /**
@@ -384,7 +384,8 @@ function useFilterResetOnOpen(open: boolean, initialFilter: FilterValue | undefi
 }
 
 function useCommandMenuSecrets(open: boolean, yamlContent: string) {
-  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: open });
+  const secretsAvailable = usePipelineSecretsAvailable();
+  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: open && secretsAvailable });
   const secrets = useMemo(
     () => (secretsResponse?.secrets ? secretsResponse.secrets.map((s) => s?.id || '').filter(Boolean) : []),
     [secretsResponse]

@@ -24,6 +24,7 @@ import type { Control, FieldValues } from 'react-hook-form';
 import { useListSecretsQuery } from 'react-query/api/secret';
 
 import { AddSecretsDialog } from '../../onboarding/add-secrets-dialog';
+import { usePipelineSecretsAvailable } from '../../utils/pipeline-experience';
 import type { SecretSlot } from '../pipeline-template-types';
 
 export type SecretSlotFieldProps = {
@@ -37,7 +38,8 @@ export type SecretSlotFieldProps = {
 };
 
 export const SecretSlotField = ({ slot, control, onSecretCreated, onRequestCreateSecret }: SecretSlotFieldProps) => {
-  const { data: secretsResponse, refetch } = useListSecretsQuery({}, { enabled: true });
+  const secretsAvailable = usePipelineSecretsAvailable();
+  const { data: secretsResponse, refetch } = useListSecretsQuery({}, { enabled: secretsAvailable });
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const existingSecrets = useMemo(

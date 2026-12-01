@@ -37,6 +37,7 @@ import {
 import { TemplateGalleryGrid } from './template-gallery-grid';
 import { AddTopicStep } from '../onboarding/add-topic-step';
 import type { AddTopicFormData, BaseStepRef, StepSubmissionResult } from '../types/wizard';
+import { usePipelineSecretsAvailable } from '../utils/pipeline-experience';
 
 export type TemplateGalleryDialogProps = {
   open: boolean;
@@ -156,7 +157,8 @@ const useTemplateDialogSteps = (open: boolean) => {
 };
 
 const useExistingSecretIds = (open: boolean) => {
-  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: open });
+  const secretsAvailable = usePipelineSecretsAvailable();
+  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: open && secretsAvailable });
   return useMemo(() => (secretsResponse?.secrets ?? []).map((s) => s?.id ?? '').filter(Boolean), [secretsResponse]);
 };
 

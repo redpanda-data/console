@@ -73,7 +73,7 @@ import {
   type CreatableSelectionType,
   type ServiceAccountSubmissionData,
 } from '../types/wizard';
-import { isSelfHostedPipelines } from '../utils/pipeline-experience';
+import { isSelfHostedPipelines, usePipelineSecretsAvailable } from '../utils/pipeline-experience';
 import {
   checkUserHasConsumerGroupPermissions,
   checkUserHasTopicPermissions,
@@ -290,7 +290,8 @@ function useConsumerGroupAccess({
 
 // The pipeline reads a user's credentials from secrets, which only exist for users created here.
 function useMissingUserSecrets(existingUserSelected?: User) {
-  const { data: secretsData } = useListSecretsQuery({}, { enabled: Boolean(existingUserSelected) });
+  const secretsAvailable = usePipelineSecretsAvailable();
+  const { data: secretsData } = useListSecretsQuery({}, { enabled: secretsAvailable && Boolean(existingUserSelected) });
   return useMemo(() => {
     if (!(existingUserSelected && secretsData)) {
       return [];
@@ -476,6 +477,9 @@ function submitServiceAccount({
   return createPipelineServiceAccount(selector, serviceAccountLabel, serviceAccountName);
 }
 
+const ADD_USER_NEEDS_STORE =
+  "Pipelines read a user's credentials from secrets. Enable Console's secret store to add a user here.";
+
 function useAddUserSubmit({
   form,
   authMethod,
@@ -500,10 +504,16 @@ function useAddUserSubmit({
   showConsumerGroupFields: boolean;
 }) {
   const queryClient = useQueryClient();
+  const secretsAvailable = usePipelineSecretsAvailable();
   const { serviceAccountName, serviceAccountSelectorRef } = serviceAccount;
 
   return useCallback<SubmitUser>(
     async (userData) => {
+      // Stops before the user is created: the pipeline could not read its password.
+      if (!secretsAvailable) {
+        toast.error(ADD_USER_NEEDS_STORE);
+        return { success: false };
+      }
       if (authMethod === AuthenticationMethod.SERVICE_ACCOUNT) {
         return submitServiceAccount({
           hasServiceAccount,
@@ -529,6 +539,7 @@ function useAddUserSubmit({
       return result;
     },
     [
+      secretsAvailable,
       authMethod,
       hasServiceAccount,
       serviceAccountName,
@@ -1148,6 +1159,18 @@ function AddUserFormBody({
 
 // ── Step ───────────────────────────────────────────────────────────────────────
 
+function SecretStoreRequiredNotice() {
+  if (usePipelineSecretsAvailable()) {
+    return null;
+  }
+  return (
+    <Alert data-testid="add-user-needs-secret-store" variant="warning">
+      <AlertTitle>A secret store is required</AlertTitle>
+      <AlertDescription>{ADD_USER_NEEDS_STORE}</AlertDescription>
+    </Alert>
+  );
+}
+
 export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProps>(
   (
     {
@@ -1221,6 +1244,7 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
         inline={inline}
         title="Configure a user with permissions"
       >
+        <SecretStoreRequiredNotice />
         <AddUserFormBody
           access={access}
           authMethod={authMethod}
