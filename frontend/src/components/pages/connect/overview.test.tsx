@@ -17,7 +17,7 @@ import { ListPipelinesResponseSchema } from 'protogen/redpanda/api/console/v1alp
 import { listPipelines } from 'protogen/redpanda/api/console/v1alpha1/pipeline-PipelineService_connectquery';
 import { SecretService } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
 import { toast } from 'sonner';
-import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
+import { cleanup, renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 rs.mock('config', () => ({
   ...rs.requireActual<typeof import('config')>('config'),
@@ -54,6 +54,8 @@ describe('connect overview mount', () => {
     });
   });
   afterEach(() => {
+    // Unmount first: resetting the feature store re-renders the page, which would fetch past the mocks.
+    cleanup();
     rs.restoreAllMocks();
     useApiStore.setState(initialState, true);
     useSupportedFeaturesStore.setState(initialFeatures, true);
@@ -66,7 +68,14 @@ describe('connect overview mount', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: NEW_LIST_CTA })).toBeInTheDocument());
   });
 
-  it('keeps the legacy path when not embedded', async () => {
+  it('renders the new pipelines list standalone when the backend has pipelines', async () => {
+    useSupportedFeaturesStore.setState({ pipelinesApi: true });
+    renderPage(false);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: NEW_LIST_CTA })).toBeInTheDocument());
+  });
+
+  it('shows the Redpanda Connect intro standalone without pipelines', async () => {
     useSupportedFeaturesStore.setState({ pipelinesApi: false });
     renderPage(false);
     await waitFor(() => expect(screen.getByText('Using Redpanda Connect')).toBeInTheDocument());

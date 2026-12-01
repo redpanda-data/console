@@ -38,7 +38,7 @@ import { isEmbedded, isServerless } from '../../../config';
 import { appGlobal } from '../../../state/app-global';
 import { api } from '../../../state/backend-api';
 import type { ClusterConnectorInfo, ClusterConnectors, ClusterConnectorTaskInfo } from '../../../state/rest-interfaces';
-import { Features, useSupportedFeaturesStore } from '../../../state/supported-features';
+import { useSupportedFeaturesStore } from '../../../state/supported-features';
 import { uiSettings } from '../../../state/ui';
 import { DefaultSkeleton } from '../../../utils/tsx-utils';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
@@ -48,9 +48,7 @@ import Section from '../../misc/section';
 import Tabs, { type Tab } from '../../misc/tabs/tabs';
 import { PageComponent, type PageInitHelper } from '../page';
 import { PipelineListPage } from '../rp-connect/pipeline/list';
-import RpConnectPipelinesList from '../rp-connect/pipelines-list';
 import { RedpandaConnectIntro } from '../rp-connect/redpanda-connect-intro';
-import { isSelfHostedPipelines } from '../rp-connect/utils/pipeline-experience';
 
 // Legacy table parity: 50 rows a page, pager only past that. No column-visibility UI, so hiding is off.
 const TABLE_OPTIONS = {
@@ -97,10 +95,12 @@ const WrapKafkaConnectOverview: FunctionComponent<{
   const { data: kafkaConnectors, isLoading: isLoadingKafkaConnectors } = useKafkaConnectConnectorsQuery();
 
   const isKafkaConnectEnabled = kafkaConnectors?.isConfigured === true;
+  const hasPipelinesApi = useSupportedFeaturesStore((s) => s.pipelinesApi);
 
   return (
     <KafkaConnectOverview
       defaultView={props.defaultTab ?? ''}
+      hasPipelinesApi={hasPipelinesApi}
       isKafkaConnectEnabled={isKafkaConnectEnabled}
       isLoadingKafkaConnectors={isLoadingKafkaConnectors}
       matchedPath={props.matchedPath}
@@ -108,13 +108,9 @@ const WrapKafkaConnectOverview: FunctionComponent<{
   );
 };
 
-const RpConnectTabContent = () => {
-  const featurePipelinesApi = useSupportedFeaturesStore((s) => s.pipelinesApi);
-  return featurePipelinesApi ? <RpConnectPipelinesList matchedPath="/rp-connect" /> : <RedpandaConnectIntro />;
-};
-
 class KafkaConnectOverview extends PageComponent<{
   defaultView: string;
+  hasPipelinesApi: boolean;
   isKafkaConnectEnabled: boolean;
   isLoadingKafkaConnectors: boolean;
 }> {
@@ -134,8 +130,8 @@ class KafkaConnectOverview extends PageComponent<{
   }
 
   render() {
-    // Cloud and self-hosted pipelines on Kubernetes get the new list; other self-hosted setups keep the tabs below.
-    if (isEmbedded() || isSelfHostedPipelines()) {
+    // Wherever pipelines exist, the new list; without them, the Redpanda Connect intro and Kafka Connect tabs.
+    if (isEmbedded() || this.props.hasPipelinesApi) {
       return <PipelineListPage />;
     }
     if (this.props.isLoadingKafkaConnectors) {
@@ -158,15 +154,11 @@ class KafkaConnectOverview extends PageComponent<{
               {this.props.isKafkaConnectEnabled
                 ? 'Redpanda Connect is an alternative to Kafka Connect. Choose from a growing ecosystem of readily available connectors.'
                 : 'Redpanda Connect is a data streaming service for building scalable, high-performance data pipelines that drive real-time analytics and actionable business insights. Integrate data across systems with hundreds of prebuilt connectors, change data capture (CDC) capabilities, and YAML-configurable pipelines.'}{' '}
-              <Link
-                href={Features.pipelinesApi ? docsLinks.cloud.connectAbout : docsLinks.connect.home}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
+              <Link href={docsLinks.connect.home} rel="noopener noreferrer" target="_blank">
                 Learn more
               </Link>
             </div>
-            <RpConnectTabContent />
+            <RedpandaConnectIntro />
           </div>
         ),
       },

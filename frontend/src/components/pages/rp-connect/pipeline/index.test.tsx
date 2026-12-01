@@ -614,10 +614,10 @@ function resetToastAndRouterMocks() {
   mockBlocker.mockReturnValue({ status: 'idle', proceed: undefined, reset: undefined });
 }
 
-/** Back to a create page with every flag off, outside the embedded shell, with no editor listeners. */
+/** Back to a create page in the embedded shell with every Cloud flag off, with no editor listeners. */
 function resetPageEnvironment() {
   mockIsFeatureFlagEnabled.mockImplementation(() => false);
-  mockIsEmbedded.mockReturnValue(false);
+  mockIsEmbedded.mockReturnValue(true);
   mockUsePipelineMode.mockReturnValue({ mode: 'create' });
   contentChangeListeners.length = 0;
   cursorPositionListeners.length = 0;
@@ -1115,6 +1115,16 @@ describe('the PipelinePage', () => {
       await waitFor(() => expect(screen.getByText('stdin')).toBeInTheDocument());
       expect(screen.getByText('stdout')).toBeInTheDocument();
       expect(screen.getAllByRole('tree').length).toBeGreaterThan(0);
+    });
+
+    it('shows the structure tree and the Visual lane standalone without any flag', async () => {
+      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+      mockIsEmbedded.mockReturnValue(false);
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      await waitFor(() => expect(screen.getAllByRole('tree').length).toBeGreaterThan(0));
+      expect(await screen.findByRole('tab', { name: 'Visual' })).toBeInTheDocument();
     });
 
     it('shows the structure-tree side-lane even when the visual editor flag is off', async () => {
