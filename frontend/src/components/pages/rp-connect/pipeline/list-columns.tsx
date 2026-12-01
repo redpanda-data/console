@@ -215,13 +215,11 @@ export const createColumns = ({
     // Label from the state, not the variant: COMPLETED and RUNNING share `success`, whose default
     // copy is "Running".
     cell: ({ row }) => (
-      <StatusBadge
-        size="sm"
-        title={row.original.isDraft ? draftBadgeTooltip() : undefined}
-        variant={PIPELINE_STATE_STATUS_VARIANT[row.original.state] ?? 'disabled'}
-      >
-        {PIPELINE_STATE_LABELS[row.original.state] ?? 'Unknown'}
-      </StatusBadge>
+      <ElementTooltip content={row.original.isDraft ? draftBadgeTooltip() : undefined}>
+        <StatusBadge size="sm" variant={PIPELINE_STATE_STATUS_VARIANT[row.original.state] ?? 'disabled'}>
+          {PIPELINE_STATE_LABELS[row.original.state] ?? 'Unknown'}
+        </StatusBadge>
+      </ElementTooltip>
     ),
   },
   {

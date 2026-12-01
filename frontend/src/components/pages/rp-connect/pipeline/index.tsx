@@ -58,7 +58,8 @@ import {
   useRpcnEditorAutosaveStore,
 } from 'state/rpcn-editor-autosave';
 import { useRpcnWizardStore } from 'state/rpcn-wizard-store';
-import { Feature, isSupported } from 'state/supported-features';
+import { Feature, isSupported, useSupportedFeaturesStore } from 'state/supported-features';
+import { type BreadcrumbEntry, useUIStateStore } from 'state/ui-state';
 import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
 import { useShallow } from 'zustand/react/shallow';
@@ -412,6 +413,8 @@ const canFollowLogs = (state: Pipeline_State): boolean =>
   (isSelfHostedPipelines() && (state === Pipeline_State.STARTING || state === Pipeline_State.ERROR));
 
 function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
+  // Subscribed so the throughput card appears once endpoint compatibility has loaded.
+  const endpointsLoaded = useSupportedFeaturesStore((s) => s.endpointCompatibility !== null);
   if (!pipeline) {
     return (
       <div className="flex min-h-96 items-center justify-center text-body text-muted-foreground">
@@ -421,7 +424,7 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
   }
   // Self-hosted Console has throughput when its observability service is configured with Prometheus.
   const showThroughput = isSelfHostedPipelines()
-    ? isSupported(Feature.ObservabilityService)
+    ? endpointsLoaded && isSupported(Feature.ObservabilityService)
     : isEmbedded() &&
       (isServerless()
         ? isFeatureFlagEnabled('enableDataplaneObservabilityServerless')
@@ -2218,8 +2221,33 @@ function PipelineConnectorDialogs({ page }: { page: PipelinePageModel }) {
   );
 }
 
+const CONNECT_BREADCRUMB: BreadcrumbEntry = { title: 'Redpanda Connect', linkTo: '/connect-clusters' };
+
+/** Standalone Console shows its breadcrumb row above the page; embedded, the Cloud host names the page. */
+function usePipelineBreadcrumbs(name: string | undefined) {
+  const { mode, pipelineId } = usePipelineMode();
+  useEffect(() => {
+    if (isEmbedded()) {
+      return;
+    }
+    if (mode === 'create' || !pipelineId) {
+      useUIStateStore
+        .getState()
+        .setPageState('Create pipeline', [CONNECT_BREADCRUMB, { title: 'Create pipeline', linkTo: '' }]);
+      return;
+    }
+    const title = name || pipelineId;
+    const breadcrumbs = [CONNECT_BREADCRUMB, { title, linkTo: `/rp-connect/${pipelineId}` }];
+    if (mode === 'edit') {
+      breadcrumbs.push({ title: 'Edit', linkTo: `/rp-connect/${pipelineId}/edit` });
+    }
+    useUIStateStore.getState().setPageState(title, breadcrumbs);
+  }, [mode, pipelineId, name]);
+}
+
 function PipelinePageContent() {
   const page = usePipelinePageModel();
+  usePipelineBreadcrumbs(page.server.pipeline?.displayName);
   const {
     expanded,
     toggleExpanded,
