@@ -92,6 +92,11 @@ The `console.redpanda.com/managed-value-sources` annotation lists what Console m
 pipeline reverses exactly those rewrites and leaves values you declared yourself alone.
 `${REDPANDA_REGION}` has no self-hosted value.
 
+Saving or starting a pipeline rejects the variables its pod will not have: a `${secrets.NAME}` with no
+secret (pipelines read secrets only from the Kubernetes secret store), a contextual variable Console
+cannot provide, and the operator's `RPK_*` variables on a pipeline with no cluster binding. Other
+variables, such as `${HOSTNAME}`, are left to the pod.
+
 The operator merges the cluster's TLS settings only into a top-level `input.redpanda`, `output.redpanda`
 and the shared `redpanda:` block. For other components, such as `kafka_franz`, Console generates
 `tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
