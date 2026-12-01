@@ -10,9 +10,11 @@
  */
 
 import { ConnectError } from '@connectrpc/connect';
-import { Link } from '@tanstack/react-router';
-import { AlertIcon, ChevronDownIcon, ChevronRightIcon } from 'components/icons';
-import { Alert, AlertDescription } from 'components/redpanda-ui/components/alert';
+import { ChevronDownIcon, ChevronRightIcon } from 'components/icons';
+import { SearchInput } from 'components/misc/search-input';
+import Section from 'components/misc/section';
+import { ExpandedMessage } from 'components/pages/topics/Tab.Messages/message-display/expanded-message';
+import { MessagePreview } from 'components/pages/topics/Tab.Messages/message-display/message-preview';
 import { Button } from 'components/redpanda-ui/components/button';
 import {
   DataTable,
@@ -20,242 +22,20 @@ import {
   DataTableColumnHeader,
 } from 'components/redpanda-ui/components/data-table';
 import { RefreshCcw } from 'lucide-react';
+import { PayloadEncoding } from 'protogen/redpanda/api/console/v1alpha1/common_pb';
+import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast as sonnerToast } from 'sonner';
-import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
+import { api, createMessageSearch, type MessageSearch, type MessageSearchRequest } from 'state/backend-api';
+import type { TopicMessage } from 'state/rest-interfaces';
+import { PartitionOffsetOrigin } from 'state/ui';
+import { sanitizeString } from 'utils/filter-helper';
+import { isFilterMatch } from 'utils/message-table-helpers';
+import { formatToastErrorMessageGRPC } from 'utils/toast.utils';
+import { TimestampDisplay } from 'utils/tsx-utils';
+import { encodeBase64 } from 'utils/utils';
 
-import { openDeleteModal } from './modals';
-import { PipelineStatus } from './pipelines-list';
-import { cpuToTasks } from './tasks';
-import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
-import {
-  type Pipeline,
-  type Pipeline_Resources,
-  Pipeline_State,
-} from '../../../protogen/redpanda/api/dataplane/v1/pipeline_pb';
-import { appGlobal } from '../../../state/app-global';
-import {
-  api,
-  createMessageSearch,
-  type MessageSearch,
-  type MessageSearchRequest,
-  pipelinesApi,
-} from '../../../state/backend-api';
-import type { TopicMessage } from '../../../state/rest-interfaces';
-import { PartitionOffsetOrigin } from '../../../state/ui';
-import { sanitizeString } from '../../../utils/filter-helper';
-import { isFilterMatch } from '../../../utils/message-table-helpers';
-import { DefaultSkeleton, quickTable, TimestampDisplay } from '../../../utils/tsx-utils';
-import { decodeURIComponentPercents, delay, encodeBase64 } from '../../../utils/utils';
-import PageContent from '../../misc/page-content';
-import PipelinesYamlEditor from '../../misc/pipelines-yaml-editor';
-import { SearchInput } from '../../misc/search-input';
-import Section from '../../misc/section';
-import Tabs from '../../misc/tabs/tabs';
-import { PageComponent, type PageInitHelper } from '../page';
-import { ExpandedMessage } from '../topics/Tab.Messages/message-display/expanded-message';
-import { MessagePreview } from '../topics/Tab.Messages/message-display/message-preview';
-
-class RpConnectPipelinesDetails extends PageComponent<{ pipelineId: string }> {
-  initPage(p: PageInitHelper): void {
-    const pipelineId = decodeURIComponentPercents(this.props.pipelineId);
-    const pipeline = pipelinesApi.pipelines?.first((x) => x.id === pipelineId);
-    p.title = pipeline?.displayName ?? pipelineId;
-    p.addBreadcrumb('Redpanda Connect', '/connect-clusters');
-    p.addBreadcrumb(pipelineId, `/rp-connect/${pipelineId}`);
-
-    this.refreshData(true);
-    appGlobal.onRefresh = () => this.refreshData(true);
-  }
-
-  refreshData(_force: boolean) {
-    pipelinesApi.refreshPipelines(_force);
-  }
-
-  render() {
-    if (!pipelinesApi.pipelines) {
-      return DefaultSkeleton;
-    }
-    const pipelineId = decodeURIComponentPercents(this.props.pipelineId);
-    const pipeline = pipelinesApi.pipelines.first((x) => x.id === pipelineId);
-
-    if (!pipeline) {
-      return DefaultSkeleton;
-    }
-
-    return <RpConnectPipelinesDetailsContent pipeline={pipeline} pipelineId={pipelineId} />;
-  }
-}
-
-export default RpConnectPipelinesDetails;
-
-const RpConnectPipelinesDetailsContent = ({ pipeline, pipelineId }: { pipeline: Pipeline; pipelineId: string }) => {
-  const [isChangingPauseState, setIsChangingPauseState] = useState(false);
-
-  const isStopped = pipeline.state === Pipeline_State.STOPPED;
-  const isTransitioningState = pipeline.state === Pipeline_State.STARTING || pipeline.state === Pipeline_State.STOPPING;
-
-  const error = pipeline.status?.error;
-
-  return (
-    <PageContent>
-      <div className="my-4">
-        {quickTable(
-          [
-            { key: 'ID', value: pipeline.id },
-            { key: 'Name', value: pipeline.displayName },
-            { key: 'Description', value: pipeline.description ?? '' },
-            { key: 'Status', value: <PipelineStatus status={pipeline.state} /> },
-            { key: 'Resources', value: <PipelineResources resources={pipeline.resources} /> },
-            ...(pipeline.url ? [{ key: 'URL', value: pipeline.url }] : []),
-          ],
-          { gapHeight: '.5rem', keyStyle: { fontWeight: 600 } }
-        )}
-      </div>
-
-      <div className="mb-4 flex gap-4">
-        <Link params={{ pipelineId }} to="/rp-connect/$pipelineId/edit">
-          <Button variant="primary">Edit</Button>
-        </Link>
-
-        <Button
-          // `isLoading` hides the label, so the button needs its own name.
-          aria-label={isStopped ? 'Start' : 'Stop'}
-          disabled={isChangingPauseState || isTransitioningState}
-          isLoading={isChangingPauseState}
-          onClick={() => {
-            setIsChangingPauseState(true);
-
-            const changePromise = isStopped
-              ? pipelinesApi.startPipeline(pipeline.id)
-              : pipelinesApi.stopPipeline(pipeline.id);
-
-            changePromise
-              .then(() => {
-                showToast({
-                  status: 'success',
-                  duration: 4000,
-                  title: `Pipeline ${isStopped ? 'started' : 'stopped'}`,
-                });
-
-                // biome-ignore lint/suspicious/noConsole: error logging for unhandled promise rejections
-                watchPipelineUpdates(pipeline.id).catch(console.error);
-              })
-              .catch((err) => {
-                showToast({
-                  status: 'error',
-                  title: `Failed to ${isStopped ? 'start' : 'stop'} pipeline`,
-                  description: String(err),
-                });
-              })
-              .finally(() => {
-                setIsChangingPauseState(false);
-              });
-          }}
-          variant="outline"
-        >
-          {isStopped ? 'Start' : 'Stop'}
-        </Button>
-        <Button
-          onClick={() => {
-            openDeleteModal(pipeline.displayName, () => {
-              pipelinesApi
-                .deletePipeline(pipeline.id)
-                .then(() => {
-                  showToast({
-                    status: 'success',
-                    duration: 4000,
-                    title: 'Pipeline deleted',
-                  });
-                  pipelinesApi.refreshPipelines(true);
-                  appGlobal.historyPush('/connect-clusters');
-                })
-                .catch((err) => {
-                  showToast({
-                    status: 'error',
-                    title: 'Failed to delete pipeline',
-                    description: String(err),
-                  });
-                });
-            });
-          }}
-          variant="destructive-outline"
-        >
-          Delete
-        </Button>
-      </div>
-
-      {/* The Registry Alert renders its own icon; AlertDescription is a grid. */}
-      {Boolean(error) && (
-        <Alert icon={<AlertIcon />} variant="destructive">
-          <AlertDescription>
-            <div>{error}</div>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <Tabs
-        tabs={[
-          {
-            key: 'config',
-            title: 'Configuration',
-            content: <PipelineEditor pipeline={pipeline} />,
-          },
-          {
-            key: 'logs',
-            title: 'Logs',
-            content: <LogsTab pipeline={pipeline} />,
-          },
-        ]}
-      />
-    </PageContent>
-  );
-};
-
-// Back-off between polls while a started or stopped pipeline settles.
-const PIPELINE_TRANSITION_POLL_DELAYS = [200, 400, 1000, 1000, 1000, 5000];
-
-/**
- * Refreshes the pipeline list until the pipeline leaves its starting/stopping state, or is gone. Each
- * poll backs off from the previous one and reads the list it refreshed, so attempts recurse in order.
- */
-async function watchPipelineUpdates(pipelineId: string, attempt = 0): Promise<void> {
-  await delay(PIPELINE_TRANSITION_POLL_DELAYS[Math.min(PIPELINE_TRANSITION_POLL_DELAYS.length - 1, attempt)]);
-
-  await pipelinesApi.refreshPipelines(true);
-  // if we can't find the pipeline we're checking anymore it got deleted
-  const p = pipelinesApi.pipelines?.first((x) => x.id === pipelineId);
-  if (!p) {
-    return;
-  }
-
-  // if its no longer in a transition state, we're done
-  if (p.state !== Pipeline_State.STARTING && p.state !== Pipeline_State.STOPPING) {
-    return;
-  }
-  return watchPipelineUpdates(pipelineId, attempt + 1);
-}
-
-const PipelineEditor = (p: { pipeline: Pipeline }) => {
-  const { pipeline } = p;
-
-  return (
-    <div>
-      <div className="mt-4 flex h-[400px]">
-        <PipelinesYamlEditor
-          defaultPath="config.yaml"
-          language="yaml"
-          options={{
-            readOnly: true,
-          }}
-          path="config.yaml"
-          value={pipeline.configYaml}
-        />
-      </div>
-    </div>
-  );
-};
-
+// The pipeline logs Redpanda Cloud writes to a topic, for embedded Console without enableNewPipelineLogs.
 // The Registry pager owns page and pageSize, where the legacy table seeded them from the URL.
 // No column-visibility UI, so hiding is off. `getRowId` keeps an expanded row on its message.
 const LOGS_TABLE_OPTIONS = {
@@ -484,17 +264,3 @@ function executeMessageSearch(search: MessageSearch, topicName: string, pipeline
     return Promise.resolve([]);
   }
 }
-
-export const PipelineResources = (p: { resources?: Pipeline_Resources }) => {
-  const r = p.resources;
-
-  if (!r) {
-    return 'Not set';
-  }
-  const tasks = cpuToTasks(r.cpuShares);
-  return (
-    <div className="flex gap-4">
-      {tasks || '-'} Compute Units ({r.cpuShares} CPU / {r.memoryShares} Memory)
-    </div>
-  );
-};
