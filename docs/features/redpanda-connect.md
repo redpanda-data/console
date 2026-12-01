@@ -92,6 +92,11 @@ The `console.redpanda.com/managed-value-sources` annotation lists what Console m
 pipeline reverses exactly those rewrites and leaves values you declared yourself alone.
 `${REDPANDA_REGION}` has no self-hosted value.
 
+The operator merges the cluster's TLS settings only into a top-level `input.redpanda`, `output.redpanda`
+and the shared `redpanda:` block. For other components, such as `kafka_franz`, Console generates
+`tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
+variables the operator sets.
+
 ### GitOps
 
 Console edits a `Pipeline` resource like any other client, with the `redpanda-console` field manager. A
