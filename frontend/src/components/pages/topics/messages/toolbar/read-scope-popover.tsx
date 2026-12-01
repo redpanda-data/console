@@ -155,7 +155,7 @@ export const ReadScopePopover = ({
       </ElementTooltip>
       <PopoverContent align="start" className="w-[600px]">
         <div className="flex items-stretch">
-          <div className="min-w-0 flex-1 p-2">
+          <div className="min-w-0 flex-1 pr-2">
             <div className="flex min-h-6 items-center justify-between gap-2 px-3 pt-1 pb-2">
               <span className="text-body-sm font-semibold tracking-wider text-muted-foreground uppercase">
                 Start from
@@ -218,7 +218,7 @@ export const ReadScopePopover = ({
             </button>
           </div>
 
-          <div className="flex w-[290px] shrink-0 flex-col gap-3 border-l p-4">
+          <div className="flex w-[290px] shrink-0 flex-col gap-3 border-l pl-4">
             {mode === 'offset' && (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="read-scope-offset">Start offset</Label>

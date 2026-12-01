@@ -13,6 +13,7 @@ import { LintHintSchema } from '@buf/redpandadata_common.bufbuild_es/redpanda/ap
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, createRouterTransport } from '@connectrpc/connect';
+import type { Monaco } from '@monaco-editor/react';
 import { afterEach, beforeEach, describe, expect, it } from '@rstest/core';
 import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
@@ -41,6 +42,7 @@ import {
 } from 'protogen/redpanda/api/console/v1alpha1/pipeline-PipelineService_connectquery';
 // Dataplane response/entity schemas
 import {
+  ComponentStatus,
   CreatePipelineResponseSchema,
   GetPipelineResponseSchema,
   GetPipelineServiceConfigSchemaResponseSchema,
@@ -161,13 +163,18 @@ const mockEditorInstance = {
   getLayoutInfo: rs.fn(() => ({ height: 0 })),
 } as unknown as editor.IStandaloneCodeEditor;
 
+const mockMonaco = {
+  MarkerSeverity: { Warning: 4 },
+  editor: { setModelMarkers: rs.fn() },
+} as unknown as Monaco;
+
 function MockYamlEditor(props: {
   onChange?: (val: string) => void;
-  onEditorMount?: (ed: editor.IStandaloneCodeEditor) => void;
+  onEditorMount?: (ed: editor.IStandaloneCodeEditor, monaco: Monaco) => void;
   value?: string;
 }) {
   React.useEffect(() => {
-    props.onEditorMount?.(mockEditorInstance);
+    props.onEditorMount?.(mockEditorInstance, mockMonaco);
   }, [props.onEditorMount]);
   return (
     <textarea data-testid="yaml-editor" onChange={(e) => props.onChange?.(e.target.value)} value={props.value || ''} />
@@ -347,6 +354,7 @@ type TransportOverrides = {
   createPipelineMock?: ReturnType<typeof rs.fn>;
   updatePipelineMock?: ReturnType<typeof rs.fn>;
   lintMock?: ReturnType<typeof rs.fn>;
+  listComponentsMock?: ReturnType<typeof rs.fn>;
   stopPipelineMock?: ReturnType<typeof rs.fn>;
   startPipelineMock?: ReturnType<typeof rs.fn>;
   listPipelinesMock?: ReturnType<typeof rs.fn>;
@@ -417,7 +425,10 @@ function routeDataplaneRpcs({ rpc }: ConnectRouter, overrides?: TransportOverrid
     lintPipelineConfig,
     overrides?.lintMock ?? rs.fn().mockReturnValue(create(LintPipelineConfigResponseSchema, { lintHints: [] }))
   );
-  rpc(listComponents, rs.fn().mockReturnValue(create(ListComponentsResponseSchema, {})));
+  rpc(
+    listComponents,
+    overrides?.listComponentsMock ?? rs.fn().mockReturnValue(create(ListComponentsResponseSchema, {}))
+  );
   rpc(
     getPipelineServiceConfigSchema,
     rs.fn().mockReturnValue(create(GetPipelineServiceConfigSchemaResponseSchema, {}))
@@ -761,6 +772,33 @@ describe('the PipelinePage', () => {
 
   // LintHintList has no tests of its own.
   describe('lint panel', () => {
+    it('lists deprecated components under the lint issues and marks them in the editor', async () => {
+      const listComponentsMock = rs.fn().mockReturnValue(
+        create(ListComponentsResponseSchema, {
+          components: {
+            inputs: [
+              { name: 'kafka_franz', status: ComponentStatus.DEPRECATED },
+              { name: 'redpanda', status: ComponentStatus.STABLE },
+            ],
+          },
+        })
+      );
+      render(<PipelinePage />, { transport: createTransport({ listComponentsMock }) });
+
+      act(() => {
+        fireEvent.change(screen.getByTestId('yaml-editor'), {
+          target: { value: 'input:\n  kafka_franz:\n    topics: [a]\noutput:\n  drop: {}' },
+        });
+      });
+
+      expect(await screen.findByTestId('deprecated-component-list')).toHaveTextContent(
+        'Line 2: kafka_franz is deprecated. Use the redpanda input instead.'
+      );
+      expect(mockMonaco.editor.setModelMarkers).toHaveBeenCalledWith(expect.anything(), 'rpcn-deprecation', [
+        expect.objectContaining({ startLineNumber: 2, severity: 4, message: expect.stringContaining('redpanda') }),
+      ]);
+    });
+
     it('displays lint warnings from the backend as the user types YAML', async () => {
       const lintMock = rs.fn().mockReturnValue(
         create(LintPipelineConfigResponseSchema, {
@@ -1593,6 +1631,66 @@ describe('pipelinePage saving and recovering work', () => {
       localStorage.clear();
       useRpcnEditorAutosaveStore.getState().refresh();
       mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'enableRpcnPipelineDrafts');
+    });
+
+    // Unset egress leaves the stored gateways alone, so a save that never touched them must not send one.
+    it("keeps the pipeline's egress gateways on a save that doesn't change them", async () => {
+      const updatePipelineMock = rs.fn().mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));
+      const getPipelineMock = rs.fn().mockReturnValue(
+        create(ConsoleGetPipelineResponseSchema, {
+          response: create(GetPipelineResponseSchema, {
+            pipeline: create(PipelineSchema, {
+              id: 'test-pipeline',
+              displayName: 'Test Pipeline',
+              configYaml: DEPLOYED_YAML,
+              state: Pipeline_State.STOPPED,
+              resources: { cpuShares: '100m', memoryShares: '0' },
+              egress: { gatewayRefs: [{ id: 'dbpir6fk67oc73abpae0' }] },
+            }),
+          }),
+        })
+      );
+      const { user } = renderPipelinePage('edit', { getPipelineMock, updatePipelineMock });
+
+      await replaceLoadedConfig('input:\n  stdin: {}\noutput:\n  drop: {}\n');
+      const sent = await saveAndCapturePipeline(user, updatePipelineMock);
+
+      expect(sent.egress).toBeUndefined();
+    });
+
+    // BYOC infers its gateway refs from the config, so a save without the picker must never send egress,
+    // even when restored work names different gateways from the stored ones.
+    it('never sends egress from a save without the egress gateway picker', async () => {
+      const updatePipelineMock = rs.fn().mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));
+      const getPipelineMock = rs.fn().mockReturnValue(
+        create(ConsoleGetPipelineResponseSchema, {
+          response: create(GetPipelineResponseSchema, {
+            pipeline: create(PipelineSchema, {
+              id: 'test-pipeline',
+              displayName: 'Test Pipeline',
+              configYaml: DEPLOYED_YAML,
+              state: Pipeline_State.STOPPED,
+              resources: { cpuShares: '100m', memoryShares: '0' },
+              egress: { gatewayRefs: [{ id: 'dbpir6fk67oc73abpae0' }] },
+            }),
+          }),
+        })
+      );
+      useRpcnEditorAutosaveStore.getState().save({
+        targetKey: 'test-pipeline',
+        name: 'Test Pipeline',
+        description: '',
+        computeUnits: 1,
+        tags: [],
+        configYaml: 'input:\n  stdin: {}\noutput:\n  drop: {}\n',
+        egressGatewayIds: [],
+      });
+      const { user } = renderPipelinePage('edit', { getPipelineMock, updatePipelineMock });
+
+      await user.click(await screen.findByTestId('restore-autosave'));
+      const sent = await saveAndCapturePipeline(user, updatePipelineMock);
+
+      expect(sent.egress).toBeUndefined();
     });
 
     describe('whether a draft is offered', () => {
