@@ -22,22 +22,19 @@ import type {
 
 export const CONNECT_WIZARD_CONNECTOR_KEY = 'connect-wizard-connections';
 
-// Single store for the RPCN creation wizard (connection/topic/user/yaml slices).
-type RpcnWizardData = Partial<OnboardingWizardFormData> &
-  Partial<MinimalTopicData> &
-  Partial<MinimalUserData> & { yamlContent: string | undefined };
+// Single store for the RPCN creation wizard (connection/topic/user slices).
+type RpcnWizardData = Partial<OnboardingWizardFormData> & Partial<MinimalTopicData> & Partial<MinimalUserData>;
 
 type RpcnWizardStore = RpcnWizardData & {
   hasHydrated: boolean;
   setWizardData: (data: Partial<OnboardingWizardFormData>) => void;
   setTopicData: (data: Partial<MinimalTopicData>) => void;
   setUserData: (data: Partial<MinimalUserData>) => void;
-  setYamlContent: (data: { yamlContent: string | undefined }) => void;
   setHasHydrated: (state: boolean) => void;
   reset: () => void;
 };
 
-const initialData: RpcnWizardData = { yamlContent: undefined };
+const initialData: RpcnWizardData = {};
 
 export const useRpcnWizardStore = create<RpcnWizardStore>()(
   persist(
@@ -47,7 +44,6 @@ export const useRpcnWizardStore = create<RpcnWizardStore>()(
       setWizardData: (data) => set(data),
       setTopicData: (data) => set(data),
       setUserData: (data) => set(data),
-      setYamlContent: (data) => set(data),
       setHasHydrated: (state) => set({ hasHydrated: state }),
       reset: () => {
         sessionStorage.removeItem(CONNECT_WIZARD_CONNECTOR_KEY);
@@ -59,7 +55,6 @@ export const useRpcnWizardStore = create<RpcnWizardStore>()(
             setWizardData: get().setWizardData,
             setTopicData: get().setTopicData,
             setUserData: get().setUserData,
-            setYamlContent: get().setYamlContent,
             setHasHydrated: get().setHasHydrated,
             reset: get().reset,
           },
@@ -70,7 +65,7 @@ export const useRpcnWizardStore = create<RpcnWizardStore>()(
     {
       name: CONNECT_WIZARD_CONNECTOR_KEY,
       storage: createFlatStorage<Pick<OnboardingWizardFormData, 'input' | 'output'>>(),
-      // Only input/output connections persist; topic/user/yaml are transient.
+      // Only input/output connections persist; topic/user are transient.
       partialize: (state) => ({
         input: state.input,
         output: state.output,
@@ -90,7 +85,6 @@ function rpcnWizardData(state: RpcnWizardStore): RpcnWizardData {
     setWizardData: _setWizardData,
     setTopicData: _setTopicData,
     setUserData: _setUserData,
-    setYamlContent: _setYamlContent,
     setHasHydrated: _setHasHydrated,
     reset: _reset,
     hasHydrated: _hasHydrated,
@@ -139,6 +133,5 @@ export const rpcnWizardStore = {
   setWizardData: (data: Partial<OnboardingWizardFormData>) => useRpcnWizardStore.getState().setWizardData(data),
   setTopicData: (data: Partial<MinimalTopicData>) => useRpcnWizardStore.getState().setTopicData(data),
   setUserData: (data: Partial<MinimalUserData>) => useRpcnWizardStore.getState().setUserData(data),
-  setYamlContent: (data: { yamlContent: string | undefined }) => useRpcnWizardStore.getState().setYamlContent(data),
   reset: () => useRpcnWizardStore.getState().reset(),
 };
