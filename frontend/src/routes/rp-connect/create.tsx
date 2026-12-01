@@ -10,11 +10,8 @@
  */
 
 import { createFileRoute } from '@tanstack/react-router';
-import { isPipelineDiagramsEnabled } from 'components/pages/rp-connect/utils/pipeline-experience';
 import { lazy } from 'react';
 import { z } from 'zod';
-
-import RpConnectPipelinesCreate from '../../components/pages/rp-connect/pipelines-create';
 
 const PipelinePage = lazy(() => import('../../components/pages/rp-connect/pipeline'));
 
@@ -27,13 +24,5 @@ export const Route = createFileRoute('/rp-connect/create')({
     title: 'Create Pipeline',
   },
   validateSearch: searchSchema,
-  component: CreatePipelineRoute,
+  component: PipelinePage,
 });
-
-function CreatePipelineRoute() {
-  // New pipeline page (Cloud behind enablePipelineDiagrams, self-hosted on Kubernetes), else the legacy form.
-  if (isPipelineDiagramsEnabled()) {
-    return <PipelinePage />;
-  }
-  return <RpConnectPipelinesCreate matchedPath="/rp-connect/create" />;
-}

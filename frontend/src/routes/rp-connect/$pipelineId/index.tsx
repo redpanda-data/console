@@ -9,13 +9,10 @@
  * by the Apache License, Version 2.0
  */
 
-import { createFileRoute, useParams } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { DEFAULT_TABLE_PAGE_SIZE } from 'components/constants';
-import { isPipelineDiagramsEnabled } from 'components/pages/rp-connect/utils/pipeline-experience';
 import { lazy } from 'react';
 import { z } from 'zod';
-
-import RpConnectPipelinesDetails from '../../../components/pages/rp-connect/pipelines-details';
 
 const PipelinePage = lazy(() => import('../../../components/pages/rp-connect/pipeline'));
 
@@ -29,14 +26,5 @@ export const Route = createFileRoute('/rp-connect/$pipelineId/')({
     title: 'Pipeline Details',
   },
   validateSearch: searchSchema,
-  component: PipelineDetailsRoute,
+  component: PipelinePage,
 });
-
-function PipelineDetailsRoute() {
-  const { pipelineId } = useParams({ from: '/rp-connect/$pipelineId/' });
-  // New pipeline page (Cloud behind enablePipelineDiagrams, self-hosted on Kubernetes), else the legacy form.
-  if (isPipelineDiagramsEnabled()) {
-    return <PipelinePage />;
-  }
-  return <RpConnectPipelinesDetails matchedPath={`/rp-connect/${pipelineId}`} pipelineId={pipelineId} />;
-}

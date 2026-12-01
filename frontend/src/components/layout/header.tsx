@@ -21,7 +21,6 @@ import { api, useApiStoreHook } from '../../state/backend-api';
 import { type BreadcrumbEntry, useUIStateStore } from '../../state/ui-state';
 import { isDarkModeAvailable } from '../../theme-init';
 import DataRefreshButton from '../misc/buttons/data-refresh/component';
-import { isPipelineDiagramsEnabled } from '../pages/rp-connect/utils/pipeline-experience';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -189,13 +188,11 @@ function useRouteOwnsTitleRow() {
   const matchRoute = useMatchRoute();
 
   const [matchedRoutes] = router.getMatchedRoutes(pathname);
-  const isPipelinePage =
-    isPipelineDiagramsEnabled() &&
-    Boolean(
-      matchRoute({ to: '/rp-connect/$pipelineId' }) ||
-        matchRoute({ to: '/rp-connect/$pipelineId/edit' }) ||
-        matchRoute({ to: '/rp-connect/create' })
-    );
+  const isPipelinePage = Boolean(
+    matchRoute({ to: '/rp-connect/$pipelineId' }) ||
+      matchRoute({ to: '/rp-connect/$pipelineId/edit' }) ||
+      matchRoute({ to: '/rp-connect/create' })
+  );
 
   return isPipelinePage || matchedRoutes.some((route) => route.options.staticData?.breadcrumbOnlyHeader);
 }
