@@ -153,7 +153,7 @@ export const ReadScopePopover = ({
           }
         />
       </ElementTooltip>
-      <PopoverContent align="start" className="w-[600px]">
+      <PopoverContent align="start" className="w-[600px] p-0">
         <div className="flex items-stretch">
           <div className="min-w-0 flex-1 p-2">
             <div className="flex min-h-6 items-center justify-between gap-2 px-3 pt-1 pb-2">
