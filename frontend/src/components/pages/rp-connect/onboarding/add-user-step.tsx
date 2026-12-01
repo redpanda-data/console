@@ -33,6 +33,7 @@ import {
   ServiceAccountSelector,
   type ServiceAccountSelectorRef,
 } from 'components/ui/service-account/service-account-selector';
+import { isEmbedded } from 'config';
 import { CircleAlert, RefreshCcw } from 'lucide-react';
 import type { MotionProps } from 'motion/react';
 import { ACL_ResourcePatternType, ACL_ResourceType } from 'protogen/redpanda/api/dataplane/v1/acl_pb';
@@ -74,7 +75,7 @@ import {
   type CreatableSelectionType,
   type ServiceAccountSubmissionData,
 } from '../types/wizard';
-import { isSelfHostedPipelines, usePipelineSecretsAvailable } from '../utils/pipeline-experience';
+import { usePipelineSecretsAvailable } from '../utils/pipeline-experience';
 import {
   checkUserHasConsumerGroupPermissions,
   checkUserHasTopicPermissions,
@@ -586,8 +587,8 @@ async function triggerUserStepSubmit({
 
 // ── Form sections ──────────────────────────────────────────────────────────────
 
-/** Service accounts are Redpanda Cloud IAM identities; self-hosted pipelines authenticate as SASL users. */
-const areServiceAccountsAvailable = (): boolean => !isSelfHostedPipelines();
+/** Service accounts are Redpanda Cloud IAM identities from the Cloud API; standalone Console uses SASL users. */
+const areServiceAccountsAvailable = (): boolean => isEmbedded();
 
 function AuthMethodField({
   authMethod,
