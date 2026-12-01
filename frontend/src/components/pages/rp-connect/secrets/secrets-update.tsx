@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { Scope, UpdateSecretRequestSchema } from '../../../../protogen/redpanda/api/dataplane/v1/secret_pb';
 import { appGlobal } from '../../../../state/app-global';
-import { pipelinesApi, rpcnSecretManagerApi } from '../../../../state/backend-api';
+import { rpcnSecretManagerApi } from '../../../../state/backend-api';
 import { showToast } from '../../../../utils/toast.utils';
 import { DefaultSkeleton } from '../../../../utils/tsx-utils';
 import { base64ToUInt8Array, encodeBase64 } from '../../../../utils/utils';
@@ -66,7 +66,6 @@ const RpConnectSecretUpdateContent = ({ secretId }: { secretId: string }) => {
           title: 'Secret updated',
           id: 'secret-update-success',
         });
-        pipelinesApi.refreshPipelines(true);
         appGlobal.historyPush(returnToListTab);
       })
       .catch((err) => {

@@ -272,7 +272,7 @@ function MockLogsTab() {
   return <div data-testid="logs-tab" />;
 }
 
-rs.mock('../pipelines-details', () => ({
+rs.mock('./topic-logs-tab', () => ({
   LogsTab: MockLogsTab,
 }));
 function MockLogExplorer() {
