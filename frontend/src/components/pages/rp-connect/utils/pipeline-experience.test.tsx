@@ -21,12 +21,7 @@ rs.mock('config', () => ({
 }));
 rs.mock('utils/env', () => ({ AppFeatures: mockAppFeatures }));
 
-import {
-  isPipelineDiagramsEnabled,
-  isPipelineFeatureEnabled,
-  isSelfHostedPipelines,
-  pipelineDocsLinks,
-} from './pipeline-experience';
+import { isPipelineFeatureEnabled, isSelfHostedPipelines, pipelineDocsLinks } from './pipeline-experience';
 
 describe('pipeline experience', () => {
   beforeEach(() => {
@@ -39,14 +34,12 @@ describe('pipeline experience', () => {
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
 
     expect(isSelfHostedPipelines()).toBe(true);
-    expect(isPipelineDiagramsEnabled()).toBe(true);
-    expect(isPipelineFeatureEnabled('enableRpcnVisualEditor')).toBe(true);
+    expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(true);
     expect(pipelineDocsLinks().components).toBe('https://docs.redpanda.com/connect/components');
   });
 
   test('standalone Console gets every pipeline feature without flags', () => {
     expect(isSelfHostedPipelines()).toBe(false);
-    expect(isPipelineDiagramsEnabled()).toBe(true);
     expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(true);
     expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(true);
     expect(mockIsFeatureFlagEnabled).not.toHaveBeenCalled();
@@ -59,11 +52,10 @@ describe('pipeline experience', () => {
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
 
     expect(isSelfHostedPipelines()).toBe(false);
-    expect(isPipelineDiagramsEnabled()).toBe(false);
-    expect(isPipelineFeatureEnabled('enableRpcnVisualEditor')).toBe(false);
+    expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(false);
 
-    mockIsFeatureFlagEnabled.mockImplementation((flag) => flag === 'enablePipelineDiagrams');
-    expect(isPipelineDiagramsEnabled()).toBe(true);
-    expect(isPipelineFeatureEnabled('enableRpcnVisualEditor')).toBe(false);
+    mockIsFeatureFlagEnabled.mockImplementation((flag) => flag === 'enableRpcnPipelineDrafts');
+    expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(true);
+    expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(false);
   });
 });

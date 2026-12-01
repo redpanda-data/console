@@ -23,20 +23,12 @@ export const isSelfHostedPipelines = (): boolean => AppFeatures.REDPANDA_CONNECT
 /** Pipeline features Redpanda Cloud rolls out with LaunchDarkly. */
 type PipelineFeatureFlag = Extract<
   FeatureFlagKey,
-  | 'enablePipelineDiagrams'
-  | 'enableRpcnVisualEditor'
-  | 'enableRpcnPipelineDrafts'
-  | 'enableRpcnTemplateGallery'
-  | 'enableNewPipelineLogs'
-  | 'enableConnectSlashMenu'
+  'enableRpcnPipelineDrafts' | 'enableRpcnTemplateGallery' | 'enableNewPipelineLogs' | 'enableConnectSlashMenu'
 >;
 
 /** Embedded Console follows the Cloud flag; standalone Console has no flag service, so it has them all. */
 export const isPipelineFeatureEnabled = (flag: PipelineFeatureFlag): boolean =>
   !isEmbedded() || isFeatureFlagEnabled(flag);
-
-/** The pipeline pages with diagrams, the visual editor and drafts, as opposed to the legacy pages. */
-export const isPipelineDiagramsEnabled = (): boolean => isPipelineFeatureEnabled('enablePipelineDiagrams');
 
 /**
  * Whether pipelines can use `${secrets.NAME}`: Cloud always has a secret store, self-hosted Console only

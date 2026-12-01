@@ -15,18 +15,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useCreateModeInitialYaml } from './use-create-mode-initial-yaml';
 import type { ConnectComponentSpec } from '../types/schema';
 
-const mockStoreSetYamlContent = rs.fn();
-let mockPersistedYaml: string | undefined;
-
 rs.mock('state/rpcn-wizard-store', () => ({
-  useRpcnWizardStore: Object.assign(
-    rs.fn((selector: (s: { yamlContent: string | undefined }) => unknown) =>
-      selector({ yamlContent: mockPersistedYaml })
-    ),
-    {
-      getState: () => ({ setYamlContent: mockStoreSetYamlContent, yamlContent: mockPersistedYaml }),
-    }
-  ),
   getWizardConnectionData: rs.fn(() => ({
     input: { connectionName: 'generate', connectionType: 'input' },
     output: undefined,
@@ -46,7 +35,6 @@ describe('useCreateModeInitialYaml', () => {
 
   beforeEach(() => {
     rs.useFakeTimers();
-    mockPersistedYaml = undefined;
     onResolved = rs.fn();
     mockGenerateYaml.mockReturnValue(GENERATED_YAML);
   });
@@ -62,7 +50,6 @@ describe('useCreateModeInitialYaml', () => {
         enabled: false,
         isServerlessMode: false,
         components: fakeComponents,
-        isPipelineDiagramsEnabled: false,
         onResolved,
       })
     );
@@ -77,7 +64,6 @@ describe('useCreateModeInitialYaml', () => {
           enabled: true,
           isServerlessMode: true,
           components: [],
-          isPipelineDiagramsEnabled: false,
           onResolved,
         })
       );
@@ -91,7 +77,6 @@ describe('useCreateModeInitialYaml', () => {
           enabled: true,
           isServerlessMode: true,
           components: fakeComponents,
-          isPipelineDiagramsEnabled: false,
           onResolved,
         })
       );
@@ -100,39 +85,12 @@ describe('useCreateModeInitialYaml', () => {
       expect(mockGenerateYaml).toHaveBeenCalledOnce();
     });
 
-    it('persists to onboarding YAML store when diagrams disabled', () => {
-      renderHook(() =>
-        useCreateModeInitialYaml({
-          enabled: true,
-          isServerlessMode: true,
-          components: fakeComponents,
-          isPipelineDiagramsEnabled: false,
-          onResolved,
-        })
-      );
-      expect(mockStoreSetYamlContent).toHaveBeenCalledWith({ yamlContent: GENERATED_YAML });
-    });
-
-    it('does not persist to onboarding YAML store when diagrams enabled', () => {
-      renderHook(() =>
-        useCreateModeInitialYaml({
-          enabled: true,
-          isServerlessMode: true,
-          components: fakeComponents,
-          isPipelineDiagramsEnabled: true,
-          onResolved,
-        })
-      );
-      expect(mockStoreSetYamlContent).not.toHaveBeenCalled();
-    });
-
     it('times out after timeoutMs and sets isInitializing=false', () => {
       const { result } = renderHook(() =>
         useCreateModeInitialYaml({
           enabled: true,
           isServerlessMode: true,
           components: [],
-          isPipelineDiagramsEnabled: false,
           onResolved,
           timeoutMs: 1000,
         })
@@ -153,7 +111,6 @@ describe('useCreateModeInitialYaml', () => {
           enabled: true,
           isServerlessMode: true,
           components: fakeComponents,
-          isPipelineDiagramsEnabled: false,
           onResolved,
         })
       );
@@ -173,7 +130,6 @@ describe('useCreateModeInitialYaml', () => {
           enabled: true,
           isServerlessMode: true,
           components: fakeComponents,
-          isPipelineDiagramsEnabled: false,
           onResolved,
         })
       );
@@ -182,63 +138,12 @@ describe('useCreateModeInitialYaml', () => {
     });
   });
 
-  describe('non-serverless path (persisted YAML)', () => {
-    it('calls onResolved with persisted YAML', () => {
-      mockPersistedYaml = 'input:\n  http_client:\n    url: http://example.com';
-      const { result } = renderHook(() =>
-        useCreateModeInitialYaml({
-          enabled: true,
-          isServerlessMode: false,
-          components: fakeComponents,
-          isPipelineDiagramsEnabled: false,
-          onResolved,
-        })
-      );
-      expect(onResolved).toHaveBeenCalledWith('input:\n  http_client:\n    url: http://example.com');
-      expect(result.current.isInitializing).toBe(false);
-    });
-
-    it('does not restore when diagrams are enabled', () => {
-      mockPersistedYaml = 'input:\n  http_client:\n    url: http://example.com';
-      renderHook(() =>
-        useCreateModeInitialYaml({
-          enabled: true,
-          isServerlessMode: false,
-          components: fakeComponents,
-          isPipelineDiagramsEnabled: true,
-          onResolved,
-        })
-      );
-      expect(onResolved).not.toHaveBeenCalled();
-    });
-
-    it('does not call onResolved when no persisted YAML exists', () => {
-      mockPersistedYaml = undefined;
-      const { result } = renderHook(() =>
-        useCreateModeInitialYaml({
-          enabled: true,
-          isServerlessMode: false,
-          components: fakeComponents,
-          isPipelineDiagramsEnabled: false,
-          onResolved,
-        })
-      );
-      expect(onResolved).not.toHaveBeenCalled();
-      expect(result.current.isInitializing).toBe(false);
-    });
-
-    it('does not call generateYamlFromWizardData', () => {
-      mockPersistedYaml = 'input:\n  http_client:\n    url: http://example.com';
-      renderHook(() =>
-        useCreateModeInitialYaml({
-          enabled: true,
-          isServerlessMode: false,
-          components: fakeComponents,
-          isPipelineDiagramsEnabled: false,
-          onResolved,
-        })
-      );
-      expect(mockGenerateYaml).not.toHaveBeenCalled();
-    });
+  it('leaves a non-serverless create to the page', () => {
+    const { result } = renderHook(() =>
+      useCreateModeInitialYaml({ enabled: true, isServerlessMode: false, components: fakeComponents, onResolved })
+    );
+    expect(onResolved).not.toHaveBeenCalled();
+    expect(mockGenerateYaml).not.toHaveBeenCalled();
+    expect(result.current.isInitializing).toBe(false);
   });
 });

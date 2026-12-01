@@ -309,7 +309,7 @@ describe('the ConsoleApp', () => {
         },
       };
 
-      render(<ConsoleApp {...defaultProps} config={customConfig} featureFlags={{ enablePipelineDiagrams: true }} />);
+      render(<ConsoleApp {...defaultProps} config={customConfig} featureFlags={{ enableNewPipelineLogs: true }} />);
 
       await waitFor(() => {
         expect(setup).toHaveBeenCalledWith(
@@ -318,7 +318,7 @@ describe('the ConsoleApp', () => {
             clusterId: 'test-cluster-id',
             setSidebarItems: expect.any(Function),
             setBreadcrumbs: expect.any(Function),
-            featureFlags: { enablePipelineDiagrams: true },
+            featureFlags: { enableNewPipelineLogs: true },
             urlOverride: { grpc: 'http://custom-grpc:9090' },
           })
         );
@@ -406,7 +406,7 @@ describe('the ConsoleApp', () => {
 
   describe('feature Flags', () => {
     test('passes feature flags to setup()', async () => {
-      const flags = { enableRpcnTemplateGallery: false, enablePipelineDiagrams: true };
+      const flags = { enableRpcnTemplateGallery: false, enableNewPipelineLogs: true };
       render(<ConsoleApp {...defaultProps} featureFlags={flags} />);
 
       await waitFor(() => {
