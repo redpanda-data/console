@@ -71,7 +71,7 @@ func (l *Linter) LintPipelineConfig(config []byte) ([]service.Lint, error) {
 func validatePipelineStructure(config []byte) ([]service.Lint, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(config, &doc); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to parse config for the input and output check: %w", err)
 	}
 	root := &doc
 	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
