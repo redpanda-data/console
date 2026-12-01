@@ -31,24 +31,29 @@ import {
 describe('pipeline experience', () => {
   beforeEach(() => {
     mockIsEmbedded.mockReturnValue(false);
-    mockIsFeatureFlagEnabled.mockImplementation(() => false);
+    mockIsFeatureFlagEnabled.mockClear().mockImplementation(() => false);
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
   });
 
-  test('self-hosted Kubernetes pipelines get the full experience without flags', () => {
+  test('self-hosted Kubernetes pipelines get the full experience and the Connect docs', () => {
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
 
     expect(isSelfHostedPipelines()).toBe(true);
     expect(isPipelineDiagramsEnabled()).toBe(true);
     expect(isPipelineFeatureEnabled('enableRpcnVisualEditor')).toBe(true);
-    expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(true);
-    expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(true);
-    // Not part of the self-hosted experience: it needs a Prometheus-backed observability service.
-    expect(isPipelineFeatureEnabled('enableDataplaneObservability')).toBe(false);
     expect(pipelineDocsLinks().components).toBe('https://docs.redpanda.com/connect/components');
   });
 
-  test('embedded Console keeps the Redpanda Cloud flags', () => {
+  test('standalone Console gets every pipeline feature without flags', () => {
+    expect(isSelfHostedPipelines()).toBe(false);
+    expect(isPipelineDiagramsEnabled()).toBe(true);
+    expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(true);
+    expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(true);
+    expect(mockIsFeatureFlagEnabled).not.toHaveBeenCalled();
+    expect(pipelineDocsLinks().components).toContain('/cloud-data-platform/');
+  });
+
+  test('embedded Console follows the Redpanda Cloud flags', () => {
     mockIsEmbedded.mockReturnValue(true);
     // The feature only exists standalone; an embedded Console never takes the self-hosted path.
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
@@ -59,13 +64,6 @@ describe('pipeline experience', () => {
 
     mockIsFeatureFlagEnabled.mockImplementation((flag) => flag === 'enablePipelineDiagrams');
     expect(isPipelineDiagramsEnabled()).toBe(true);
-    expect(pipelineDocsLinks().components).toContain('/cloud-data-platform/');
-  });
-
-  test('standalone Console without Kubernetes pipelines keeps the legacy pages', () => {
-    mockIsFeatureFlagEnabled.mockImplementation(() => true);
-
-    expect(isSelfHostedPipelines()).toBe(false);
-    expect(isPipelineDiagramsEnabled()).toBe(false);
+    expect(isPipelineFeatureEnabled('enableRpcnVisualEditor')).toBe(false);
   });
 });

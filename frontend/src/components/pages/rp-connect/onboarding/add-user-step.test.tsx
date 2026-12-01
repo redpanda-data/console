@@ -59,6 +59,7 @@ rs.mock('config', () => ({
     clusterId: 'test-cluster',
     isServerless: false,
   },
+  isEmbedded: () => true,
   isFeatureFlagEnabled: rs.fn(() => false),
   addBearerTokenInterceptor: rs.fn((next: unknown) => next),
 }));

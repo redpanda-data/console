@@ -422,13 +422,10 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
       </div>
     );
   }
-  // Self-hosted Console has throughput when its observability service is configured with Prometheus.
-  const showThroughput = isSelfHostedPipelines()
-    ? endpointsLoaded && isSupported(Feature.ObservabilityService)
-    : isEmbedded() &&
-      (isServerless()
-        ? isFeatureFlagEnabled('enableDataplaneObservabilityServerless')
-        : isFeatureFlagEnabled('enableDataplaneObservability'));
+  // Standalone Console has throughput when its observability service is configured with Prometheus.
+  const showThroughput = isEmbedded()
+    ? isFeatureFlagEnabled(isServerless() ? 'enableDataplaneObservabilityServerless' : 'enableDataplaneObservability')
+    : endpointsLoaded && isSupported(Feature.ObservabilityService);
   return (
     // Natural height on purpose: this lane scrolls with the page, so logs pagination sits right below
     // the table.

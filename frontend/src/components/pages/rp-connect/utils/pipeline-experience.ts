@@ -20,27 +20,23 @@ import { AppFeatures } from 'utils/env';
  */
 export const isSelfHostedPipelines = (): boolean => AppFeatures.REDPANDA_CONNECT_KUBERNETES && !isEmbedded();
 
-// Redpanda Cloud rolls these out with LaunchDarkly. Self-hosted Console has no flag service, so a
-// Kubernetes-backed deployment gets all of them.
-const SELF_HOSTED_PIPELINE_FLAGS: ReadonlySet<FeatureFlagKey> = new Set<FeatureFlagKey>([
-  'enablePipelineDiagrams',
-  'enableRpcnVisualEditor',
-  'enableRpcnPipelineDrafts',
-  'enableRpcnTemplateGallery',
-  'enableNewPipelineLogs',
-  'enableConnectSlashMenu',
-]);
+/** Pipeline features Redpanda Cloud rolls out with LaunchDarkly. */
+type PipelineFeatureFlag = Extract<
+  FeatureFlagKey,
+  | 'enablePipelineDiagrams'
+  | 'enableRpcnVisualEditor'
+  | 'enableRpcnPipelineDrafts'
+  | 'enableRpcnTemplateGallery'
+  | 'enableNewPipelineLogs'
+  | 'enableConnectSlashMenu'
+>;
 
-/** A pipeline feature flag, which self-hosted Kubernetes deployments always have on. */
-export const isPipelineFeatureEnabled = (flag: FeatureFlagKey): boolean =>
-  (isSelfHostedPipelines() && SELF_HOSTED_PIPELINE_FLAGS.has(flag)) || isFeatureFlagEnabled(flag);
+/** Embedded Console follows the Cloud flag; standalone Console has no flag service, so it has them all. */
+export const isPipelineFeatureEnabled = (flag: PipelineFeatureFlag): boolean =>
+  !isEmbedded() || isFeatureFlagEnabled(flag);
 
-/**
- * The pipeline pages with diagrams, the visual editor and drafts, as opposed to the legacy pages. Cloud
- * gates them on a flag in the embedded UI; standalone Console only has them on Kubernetes.
- */
-export const isPipelineDiagramsEnabled = (): boolean =>
-  isSelfHostedPipelines() || (isEmbedded() && isFeatureFlagEnabled('enablePipelineDiagrams'));
+/** The pipeline pages with diagrams, the visual editor and drafts, as opposed to the legacy pages. */
+export const isPipelineDiagramsEnabled = (): boolean => isPipelineFeatureEnabled('enablePipelineDiagrams');
 
 /**
  * Whether pipelines can use `${secrets.NAME}`: Cloud always has a secret store, self-hosted Console only
