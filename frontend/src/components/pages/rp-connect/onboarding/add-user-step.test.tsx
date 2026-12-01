@@ -41,8 +41,16 @@ import { type Ref, useImperativeHandle, useRef } from 'react';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 import type { UserStepRef } from '../types/wizard';
+import * as actualExperience from '../utils/pipeline-experience' with { rstest: 'importActual' };
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
+
+const { secretStore } = rs.hoisted(() => ({ secretStore: { available: true } }));
+
+rs.mock('../utils/pipeline-experience', () => ({
+  ...actualExperience,
+  usePipelineSecretsAvailable: () => secretStore.available,
+}));
 
 rs.mock('config', () => ({
   config: {
@@ -281,6 +289,21 @@ async function expectTopicGrantOffered(offered: boolean) {
 describe('the AddUserStep', () => {
   beforeEach(() => {
     rs.clearAllMocks();
+    secretStore.available = true;
+  });
+
+  test('without a secret store, says so and creates no user', async () => {
+    secretStore.available = false;
+    const user = userEvent.setup();
+    const { transport, createUserMock } = buildTransport();
+    const captured = renderCapturingResult({ selectionMode: 'new' }, transport);
+
+    expect(await screen.findByTestId('add-user-needs-secret-store')).toBeInTheDocument();
+    fireEvent.input(await screen.findByPlaceholderText('Enter a username'), { target: { value: 'test-user' } });
+    await user.click(screen.getByTestId('submit'));
+
+    await waitFor(() => expect(captured.result).toEqual({ success: false }));
+    expect(createUserMock).not.toHaveBeenCalled();
   });
 
   // ── SASL path ──────────────────────────────────────────────────────────────
