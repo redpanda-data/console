@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { CreateSecretRequestSchema, Scope } from '../../../../protogen/redpanda/api/dataplane/v1/secret_pb';
 import { appGlobal } from '../../../../state/app-global';
-import { pipelinesApi, rpcnSecretManagerApi } from '../../../../state/backend-api';
+import { rpcnSecretManagerApi } from '../../../../state/backend-api';
 import { showToast } from '../../../../utils/toast.utils';
 import { DefaultSkeleton } from '../../../../utils/tsx-utils';
 import { base64ToUInt8Array, encodeBase64 } from '../../../../utils/utils';
@@ -85,7 +85,6 @@ const RpConnectSecretCreateContent = () => {
           duration: 4000,
           title: 'Secret created',
         });
-        pipelinesApi.refreshPipelines(true);
         appGlobal.historyPush(returnToListTab);
       })
       .catch((err) => {

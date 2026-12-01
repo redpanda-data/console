@@ -88,6 +88,7 @@ import { PipelineThroughputCard } from './pipeline-throughput-card';
 import { type SaveContext, type SaveIntent, unsavedChangesCopy } from './save-actions';
 import { ScrollShadow } from './scroll-shadow';
 import { TemplateGalleryCta } from './template-cta';
+import { LogsTab } from './topic-logs-tab';
 import { useDeprecationMarkers } from './use-deprecation-markers';
 import { useEditorAutosave } from './use-editor-autosave';
 import {
@@ -108,7 +109,6 @@ import { AddConnectorDialog } from '../onboarding/add-connector-dialog';
 import { AddConnectorsCard } from '../onboarding/add-connectors-card';
 import { AddTopicStep } from '../onboarding/add-topic-step';
 import { AddUserStep } from '../onboarding/add-user-step';
-import { LogsTab } from '../pipelines-details';
 import { cpuToTasks, MIN_TASKS } from '../tasks';
 import { TemplateGalleryDialog } from '../template-gallery/template-gallery-dialog';
 import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema';

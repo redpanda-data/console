@@ -150,8 +150,6 @@ import type { ListTransformsResponse } from '../protogen/redpanda/api/console/v1
 import {
   GetPipelinesBySecretsRequestSchema as GetPipelinesBySecretsRequestSchemaDataPlane,
   type Pipeline,
-  type PipelineCreate,
-  type PipelineUpdate,
 } from '../protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import {
   type CreateSecretRequest,
@@ -2200,89 +2198,6 @@ export const rolesApi = new Proxy<RolesState>({} as RolesState, {
   },
 });
 
-type PipelinesState = ReturnType<typeof _pipelinesCreator>;
-type SetPipelinesState = (partial: Partial<PipelinesState>) => void;
-
-const _pipelinesCreator = (set: SetPipelinesState) => ({
-  pipelines: undefined as undefined | Pipeline[],
-  pipelinesError: null as ConnectError | null,
-
-  async refreshPipelines(_force: boolean): Promise<void> {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    set({ pipelinesError: null });
-    const pipelines = await collectPages(async (pageToken) => {
-      const res = await client.listPipelines({ request: { pageSize: 500, pageToken } }).catch((error: ConnectError) => {
-        set({ pipelinesError: error });
-      });
-      const response = res?.response;
-      return response ? { items: response.pipelines, nextPageToken: response.nextPageToken } : undefined;
-    });
-
-    set({ pipelines });
-  },
-
-  async deletePipeline(id: string) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    await client.deletePipeline({ request: { id } });
-  },
-  async createPipeline(pipeline: PipelineCreate) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    return await client.createPipeline({ request: { pipeline } });
-  },
-  async updatePipeline(id: string, pipelineUpdate: PipelineUpdate) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    return await client.updatePipeline({
-      request: {
-        id,
-        pipeline: pipelineUpdate,
-      },
-    });
-  },
-  async startPipeline(id: string) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    await client.startPipeline({ request: { id } });
-  },
-  async stopPipeline(id: string) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    await client.stopPipeline({ request: { id } });
-  },
-});
-const usePipelinesStore = zustandCreate(_pipelinesCreator);
-
-export const pipelinesApi = new Proxy<PipelinesState>({} as PipelinesState, {
-  get(_, prop: string | symbol) {
-    return Reflect.get(usePipelinesStore.getState(), prop);
-  },
-  set(_, prop: string | symbol, value: unknown) {
-    usePipelinesStore.setState({ [prop]: value });
-    return true;
-  },
-});
-
 type RpcnSecretManagerState = ReturnType<typeof _rpcnSecretManagerCreator>;
 type SetRpcnSecretManagerState = (partial: Partial<RpcnSecretManagerState>) => void;
 type GetRpcnSecretManagerState = () => RpcnSecretManagerState;
@@ -2960,14 +2875,7 @@ function useApiStoreHook<T>(selector: (state: ApiState) => T): T {
   return useStore(useApiStore, selector);
 }
 
-export {
-  useApiStore,
-  useApiStoreHook,
-  usePipelinesStore,
-  useRolesStore,
-  useRpcnSecretManagerStore,
-  useTransformsStore,
-};
+export { useApiStore, useApiStoreHook, useRolesStore, useRpcnSecretManagerStore, useTransformsStore };
 
 export const api = new Proxy<apiStoreType>({} as apiStoreType, {
   get(_, prop: string | symbol) {
