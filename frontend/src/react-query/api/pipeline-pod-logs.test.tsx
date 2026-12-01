@@ -12,7 +12,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   type PipelineLogEntry,
   PipelineLogEntrySchema,
@@ -45,6 +45,34 @@ function streamOf(batches: PipelineLogEntry[][], failWith?: Error) {
     }
   });
 }
+
+/** A stream that delivers its lines once `release` is called. */
+function deferredStream() {
+  let release: (batches: PipelineLogEntry[][]) => void = () => undefined;
+  const ready = new Promise<PipelineLogEntry[][]>((resolve) => {
+    release = resolve;
+  });
+  async function* stream() {
+    const batches = await ready;
+    yield* batches.map((entries) => ({ entries }) as unknown as StreamPipelineLogsResponse);
+  }
+  return { stream, release: (batches: PipelineLogEntry[][]) => release(batches) };
+}
+
+/** Answers the hook's reads with `streams`, in turn. */
+function clientReading(...streams: (() => AsyncGenerator<StreamPipelineLogsResponse>)[]) {
+  const streamPipelineLogs = rs.fn();
+  for (const stream of streams) {
+    streamPipelineLogs.mockImplementationOnce(stream);
+  }
+  mockConfig.pipelinesClient = { streamPipelineLogs };
+}
+
+const settled = (result: { current: { phase: string | null } }) =>
+  waitFor(() => expect(result.current.phase).toBeNull());
+
+const messagesOf = (messages: { value: { payload: unknown } }[]) =>
+  messages.map((m) => (m.value.payload as { message: string }).message);
 
 describe('usePipelinePodLogs', () => {
   test('reads the recent lines newest first', async () => {
@@ -88,6 +116,44 @@ describe('usePipelinePodLogs', () => {
 
     await waitFor(() => expect(result.current.error).toBe('pods is forbidden'));
     expect(result.current.messages).toHaveLength(1);
+  });
+
+  test('keeps the previous lines while a refresh reads', async () => {
+    const next = deferredStream();
+    clientReading(streamOf([[entry('old', 1)]]), next.stream);
+    const { result } = renderHook(() => usePipelinePodLogs({ pipelineId: 'p1', live: false, enabled: true }));
+    await settled(result);
+
+    act(() => result.current.refresh());
+    expect(result.current.phase).toBe('Loading logs...');
+    expect(messagesOf(result.current.messages)).toEqual(['old']);
+    next.release([[entry('new', 2)]]);
+    await waitFor(() => expect(messagesOf(result.current.messages)).toEqual(['new']));
+  });
+
+  test('empties the lines when a refresh finds none', async () => {
+    clientReading(streamOf([[entry('old', 1)]]), streamOf([]));
+    const { result } = renderHook(() => usePipelinePodLogs({ pipelineId: 'p1', live: false, enabled: true }));
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.messages).toEqual([]));
+  });
+
+  test('loads again after live mode is turned off', async () => {
+    const recentAgain = deferredStream();
+    clientReading(streamOf([[entry('recent', 1)]]), deferredStream().stream, recentAgain.stream);
+    const { result, rerender } = renderHook(
+      ({ live }) => usePipelinePodLogs({ pipelineId: 'p1', live, enabled: true }),
+      { initialProps: { live: false } }
+    );
+    await settled(result);
+
+    rerender({ live: true });
+    rerender({ live: false });
+    await waitFor(() => expect(result.current.phase).toBe('Loading logs...'));
+    recentAgain.release([[entry('recent', 1)]]);
+    await settled(result);
   });
 
   test('does nothing while disabled', () => {

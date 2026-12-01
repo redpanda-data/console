@@ -313,6 +313,25 @@ describe('LogExplorer', () => {
       expect(podRefresh).toHaveBeenCalledTimes(1);
     });
 
+    test('keeps the lines of a pipeline that stops', () => {
+      const podRefresh = rs.fn();
+      mockPodReturn.refresh = podRefresh;
+      const { rerender } = render(
+        <TooltipProvider delayDuration={0}>
+          <LogExplorer pipeline={pipeline} source="pods" />
+        </TooltipProvider>
+      );
+
+      for (const state of [Pipeline_State.STOPPING, Pipeline_State.STOPPED]) {
+        rerender(
+          <TooltipProvider delayDuration={0}>
+            <LogExplorer pipeline={{ ...pipeline, state } as Pipeline} source="pods" />
+          </TooltipProvider>
+        );
+      }
+      expect(podRefresh).not.toHaveBeenCalled();
+    });
+
     test('keeps following a pipeline that is starting instead of calling it stopped', async () => {
       const user = userEvent.setup();
       renderExplorer({
@@ -333,6 +352,18 @@ describe('LogExplorer', () => {
       renderExplorer({ source: 'pods' });
 
       expect(screen.getByTestId('pod-logs-error')).toHaveTextContent('Live logs stopped.');
+      await user.click(screen.getByRole('button', { name: 'Reconnect' }));
+      expect(podRefresh).toHaveBeenCalled();
+    });
+
+    test('offers a reconnect when the stream fails before any line arrives', async () => {
+      const user = userEvent.setup();
+      const podRefresh = rs.fn();
+      mockPodReturn = { ...mockPodReturn, refresh: podRefresh, error: 'Live logs stopped.', messages: [] };
+      renderExplorer({ source: 'pods', enableLiveView: true });
+      await user.click(screen.getByTestId('log-live-toggle'));
+
+      expect(screen.getByTestId('pod-logs-error')).toHaveTextContent('Live logs interrupted');
       await user.click(screen.getByRole('button', { name: 'Reconnect' }));
       expect(podRefresh).toHaveBeenCalled();
     });

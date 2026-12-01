@@ -223,6 +223,21 @@ interface LogExplorerProps {
   source?: 'topic' | 'pods';
 }
 
+const PODS_GOING_AWAY = new Set([Pipeline_State.STOPPING, Pipeline_State.STOPPED, Pipeline_State.COMPLETED]);
+
+// Live mode disables Refresh, so a failed pod log read offers its own retry.
+const PodLogsError = ({ error, live, onReconnect }: { error: string; live: boolean; onReconnect: () => void }) => (
+  <Alert data-testid="pod-logs-error" variant="destructive">
+    <AlertTitle>{live ? 'Live logs interrupted' : 'Failed to load logs'}</AlertTitle>
+    <AlertDescription className="flex flex-col items-start gap-2">
+      {error}
+      <Button onClick={onReconnect} size="sm" variant="outline">
+        Reconnect
+      </Button>
+    </AlertDescription>
+  </Alert>
+);
+
 export function LogExplorer({ pipeline, serverless, enableLiveView = false, title, source = 'topic' }: LogExplorerProps) {
   const [liveViewEnabled, setLiveViewEnabled] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
@@ -261,15 +276,16 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
   });
   const { messages, phase, error, progress, refresh } = source === 'pods' ? podLogs : topicLogs;
 
-  // A pipeline that starts, stops or restarts gets new pods, which the recent logs read from. A live stream
-  // follows new pods by itself.
+  // A pipeline that starts or restarts gets new pods, which the recent logs read from. A live stream follows
+  // new pods by itself, and a stopping pipeline's pods go away, so its last lines stay on screen.
   const { refresh: refreshPodLogs } = podLogs;
   const lastStateRef = useRef(pipeline.state);
   useEffect(() => {
-    if (source === 'pods' && !liveViewEnabled && lastStateRef.current !== pipeline.state) {
+    const changed = lastStateRef.current !== pipeline.state;
+    lastStateRef.current = pipeline.state;
+    if (source === 'pods' && !liveViewEnabled && changed && !PODS_GOING_AWAY.has(pipeline.state)) {
       refreshPodLogs();
     }
-    lastStateRef.current = pipeline.state;
   }, [source, liveViewEnabled, pipeline.state, refreshPodLogs]);
 
 
@@ -462,15 +478,7 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
         </div>
       </div>
       {source === 'pods' && error && messages.length > 0 ? (
-        <Alert data-testid="pod-logs-error" variant="destructive">
-          <AlertTitle>{liveViewEnabled ? 'Live logs interrupted' : 'Failed to load logs'}</AlertTitle>
-          <AlertDescription className="flex flex-col items-start gap-2">
-            {error}
-            <Button onClick={refresh} size="sm" variant="outline">
-              Reconnect
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <PodLogsError error={error} live={liveViewEnabled} onReconnect={refresh} />
       ) : null}
       <div className="relative overflow-x-auto">
         <Table className="table-fixed" variant="simple">
@@ -518,10 +526,14 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
                 return (
                   <TableRow>
                     <TableCell className="p-4" colSpan={table.getVisibleFlatColumns().length}>
-                      <Alert variant="destructive">
-                        <AlertTitle>Failed to load logs</AlertTitle>
-                        <AlertDescription>{error}</AlertDescription>
-                      </Alert>
+                      {source === 'pods' ? (
+                        <PodLogsError error={error} live={liveViewEnabled} onReconnect={refresh} />
+                      ) : (
+                        <Alert variant="destructive">
+                          <AlertTitle>Failed to load logs</AlertTitle>
+                          <AlertDescription>{error}</AlertDescription>
+                        </Alert>
+                      )}
                     </TableCell>
                   </TableRow>
                 );

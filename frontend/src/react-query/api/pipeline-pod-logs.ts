@@ -16,24 +16,16 @@ import type { PipelineLogEntry } from 'protogen/redpanda/api/console/v1alpha1/pi
 import { useCallback, useEffect, useState } from 'react';
 import type { Payload, TopicMessage } from 'state/rest-interfaces';
 
+import { LOG_FLUSH_INTERVAL_MS, MAX_LIVE_LOG_MESSAGES, type UseLogSearchReturn, ZERO_PROGRESS } from './logs';
+
 /** Lines per container for the recent logs view. */
 export const POD_LOG_TAIL_LINES = 1000;
 /** Lines per container the live view starts with before following. */
 const LIVE_TAIL_LINES = 200;
-const MAX_MESSAGES = 5000;
-const FLUSH_INTERVAL_MS = 250;
 /** The backend ends a live stream after 30 minutes; it can also drop, for example at a proxy. */
 export const LIVE_STREAM_ENDED_MESSAGE = 'Live logs stopped. Reconnect to keep following the pipeline.';
 
-type PodLogsReturn = {
-  messages: TopicMessage[];
-  phase: string | null;
-  error: string | null;
-  progress: { bytesConsumed: number; messagesConsumed: number };
-  refresh: () => void;
-};
-
-const NO_PROGRESS = { bytesConsumed: 0, messagesConsumed: 0 };
+const NO_MESSAGES: TopicMessage[] = [];
 
 function logPayload(entry: PipelineLogEntry, time: Date): Record<string, unknown> {
   return {
@@ -89,7 +81,7 @@ type StreamCallbacks = {
   onDone: () => void;
 };
 
-/** Collects streamed lines and hands them over newest first, at most every FLUSH_INTERVAL_MS while live. */
+/** Collects streamed lines and hands them over newest first, at most every LOG_FLUSH_INTERVAL_MS. */
 class PodLogBuffer {
   private received: TopicMessage[] = [];
   private pending: TopicMessage[] = [];
@@ -112,10 +104,14 @@ class PodLogBuffer {
     if (this.pending.length === 0) {
       return;
     }
-    this.received = [...this.pending, ...this.received].sort(newestFirst).slice(0, MAX_MESSAGES);
+    this.received = [...this.pending, ...this.received].sort(newestFirst).slice(0, MAX_LIVE_LOG_MESSAGES);
     this.pending = [];
     this.onMessages(this.received);
   };
+
+  get isEmpty() {
+    return this.received.length === 0 && this.pending.length === 0;
+  }
 }
 
 async function streamIntoBuffer(pipelineId: string, live: boolean, signal: AbortSignal, buffer: PodLogBuffer) {
@@ -171,38 +167,47 @@ export function usePipelinePodLogs({
   pipelineId: string;
   live: boolean;
   enabled: boolean;
-}): PodLogsReturn {
-  const [messages, setMessages] = useState<TopicMessage[]>([]);
+}): UseLogSearchReturn {
+  // Lines are kept per source, so switching pipeline or mode never shows the other one's lines.
+  const source = `${pipelineId}:${String(live)}`;
+  const [result, setResult] = useState<{ source: string; messages: TopicMessage[] }>({ source, messages: NO_MESSAGES });
   const [error, setError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
-  // The read that last finished; the current one is loading until it does.
-  const [settledRead, setSettledRead] = useState<string | null>(null);
-  const read = `${pipelineId}:${String(live)}:${generation}`;
+  const [settled, setSettled] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: generation is the refresh trigger
   useEffect(() => {
-    setMessages([]);
     setError(null);
+    setSettled(false);
     if (!enabled) {
       return;
     }
 
     const controller = new AbortController();
-    const buffer = new PodLogBuffer(setMessages);
-    const interval = setInterval(buffer.flush, FLUSH_INTERVAL_MS);
+    // A refresh keeps showing the previous lines until the new read delivers.
+    const buffer = new PodLogBuffer((messages) => setResult({ source, messages }));
+    const interval = setInterval(buffer.flush, LOG_FLUSH_INTERVAL_MS);
     // readPodLogs reports its own failures through the error state.
     void readPodLogs(pipelineId, live, controller.signal, buffer, {
       onError: setError,
-      onDone: () => setSettledRead(read),
+      onDone: () => {
+        clearInterval(interval);
+        if (buffer.isEmpty) {
+          setResult({ source, messages: NO_MESSAGES });
+        }
+        setSettled(true);
+      },
     });
 
     return () => {
       controller.abort();
       clearInterval(interval);
     };
-  }, [enabled, live, pipelineId, read]);
+  }, [enabled, live, pipelineId, source, generation]);
 
   const refresh = useCallback(() => setGeneration((g) => g + 1), []);
+  const messages = enabled && result.source === source ? result.messages : NO_MESSAGES;
   // A live stream has nothing to report until a line is written, so it does not count as loading.
-  const phase = enabled && !live && settledRead !== read ? 'Loading logs...' : null;
-  return { messages, phase, error, progress: NO_PROGRESS, refresh };
+  const phase = enabled && !live && !settled ? 'Loading logs...' : null;
+  return { messages, phase, error, progress: ZERO_PROGRESS, refresh };
 }
