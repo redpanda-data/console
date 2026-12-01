@@ -177,7 +177,8 @@ function AppPageHeader() {
 export default AppPageHeader;
 
 /**
- * Whether the matched route draws its own title bar (`staticData.breadcrumbOnlyHeader`).
+ * Whether the matched route draws its own title bar (`staticData.breadcrumbOnlyHeader`, or the pipeline
+ * pages). Embedded, the Cloud host draws the chrome, so such a route has no header at all.
  *
  * Resolved from the pathname rather than `useMatches()`: committed matches lag the
  * location by a render on soft navigation, flashing the title row on the way in.
@@ -185,10 +186,18 @@ export default AppPageHeader;
 function useRouteOwnsTitleRow() {
   const router = useRouter();
   const { pathname } = useLocation();
+  const matchRoute = useMatchRoute();
 
   const [matchedRoutes] = router.getMatchedRoutes(pathname);
+  const isPipelinePage =
+    isPipelineDiagramsEnabled() &&
+    Boolean(
+      matchRoute({ to: '/rp-connect/$pipelineId' }) ||
+        matchRoute({ to: '/rp-connect/$pipelineId/edit' }) ||
+        matchRoute({ to: '/rp-connect/create' })
+    );
 
-  return matchedRoutes.some((route) => route.options.staticData?.breadcrumbOnlyHeader);
+  return isPipelinePage || matchedRoutes.some((route) => route.options.staticData?.breadcrumbOnlyHeader);
 }
 
 /**
@@ -220,17 +229,6 @@ function useShouldShowRefresh() {
 
 function useShouldHideHeader() {
   const { pathname } = useLocation();
-  const matchRoute = useMatchRoute();
-
-  // Hide header when PipelinePage renders (it has its own header/breadcrumbs)
-  const isPipelineRoute =
-    matchRoute({ to: '/rp-connect/$pipelineId' }) ||
-    matchRoute({ to: '/rp-connect/$pipelineId/edit' }) ||
-    matchRoute({ to: '/rp-connect/create' });
-
-  if (isPipelineRoute && isPipelineDiagramsEnabled()) {
-    return true;
-  }
 
   // Only hide header in embedded mode for pages that have their own headers
   if (!isEmbedded()) {
