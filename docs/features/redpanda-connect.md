@@ -288,11 +288,13 @@ pipeline's Kafka identity. Treat changing a pipeline like deploying code. Consol
 - **Admin role to change pipelines.** With `redpandaConnect.kubernetes` on, creating, changing,
   starting, stopping and deleting a pipeline needs the `admin` role; viewing pipelines and their logs
   needs `viewer`. Logs can contain message data.
-- **No local programs or files.** Pipelines cannot use the components and Bloblang functions that run
-  programs or read and write the pod's files, which include its service account token and mounted
-  certificates: the `command`, `subprocess` and `wasm` processors, the `file`, `subprocess` and
-  `dynamic` inputs and outputs, the `file` cache, and the `file()` and `file_rel()` functions. The editor
-  does not offer them and saving rejects them. The pipeline API's `components.allowAll` turns them on.
+- **No local programs or files.** Pipelines cannot use what runs programs or reads the pod's files,
+  which include its service account token, into messages or queries: the `command`, `subprocess`,
+  `wasm`, `redpanda_data_transform` and `javascript` processors, the `file`, `subprocess` and `dynamic`
+  inputs and outputs, the `file` cache, the SQL components' `init_files`, and the `file()` and
+  `file_rel()` functions. The editor does not offer them and saving rejects them. The pipeline API's
+  `components.allowAll` turns them on. Fields that load certificates and keys, such as
+  `tls.root_cas_file`, still read the pod's files to connect.
 - **No superuser by default.** On a cluster with SASL, new pipelines are refused unless
   `kubernetes.userRef` names a User. Give that User only the ACLs pipelines need: a pipeline can read its
   own credentials and send them anywhere its configuration can reach.
