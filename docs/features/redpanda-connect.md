@@ -55,7 +55,7 @@ browser ──> Console ──(token + user)──> Kubernetes pipeline API ─�
 
 ## Configuration
 
-Console:
+Console, which must have [authentication](#security) enabled:
 
 ```yaml
 redpandaConnect:
@@ -97,8 +97,11 @@ kubernetes:
   # Redpanda resource that new pipelines bind to, so the operator configures their brokers, TLS
   # and SASL. Defaults to the only Redpanda resource in the namespace.
   # clusterRef: redpanda
-  # User resource that new pipelines authenticate as. Without it they use the cluster's bootstrap user.
+  # User resource that new pipelines authenticate as. Without it they would use the cluster's
+  # bootstrap superuser, so on a cluster with SASL new pipelines are refused unless
+  # allowBootstrapUser is set.
   # userRef: connect-pipelines
+  # allowBootstrapUser: false
   # Value of ${REDPANDA_SCHEMA_REGISTRY_URL}. Without it, pipelines that use the variable are rejected.
   # schemaRegistryUrl: http://redpanda.redpanda.svc.cluster.local:8081
   # Outside a cluster, the pipeline API uses $KUBECONFIG or ~/.kube/config. Both can be overridden:
@@ -109,6 +112,10 @@ secretStore:
   enabled: true
   # Prefix of the secret IDs pipelines reference.
   # secretNamePrefix: ""
+components:
+  # Offer every component and Bloblang function, including those that run programs or read the pod's
+  # files (see Security). Off by default.
+  allowAll: false
 # tls:
 #   enabled: true
 #   certFile: /etc/tls/tls.crt
@@ -217,8 +224,9 @@ variables the operator sets.
 
 The component catalog, the editor's schema and linting follow Redpanda Connect 4.119, the version Redpanda
 Operator 26.3 deploys by default. That is the full component set, including enterprise components such as
-the CDC inputs, which run on the license the operator passes to pipeline pods. A template is offered only
-when the catalog has its components.
+the CDC inputs, which run on the license the operator passes to pipeline pods, except the components that
+run programs or read the pod's files (see [Security](#security)). A template is offered only when the
+catalog has its components.
 
 Console does not know components from another `spec.image` or from `spec.rpcPlugins`, so saving a pipeline
 that uses them fails linting. Manage such a pipeline with `kubectl`.
@@ -269,6 +277,41 @@ observability:
             pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
 ```
 
+## Security
+
+A pipeline runs whatever components its configuration names, inside your Kubernetes cluster, with the
+pipeline's Kafka identity. Treat changing a pipeline like deploying code. Console enforces this:
+
+- **Login required.** Console refuses `redpandaConnect.kubernetes` without authentication, because
+  Console's RBAC only applies to a logged-in user. `insecureAllowUnauthenticated` exists for local
+  development and logs a warning; never set it elsewhere.
+- **Admin role to change pipelines.** With `redpandaConnect.kubernetes` on, creating, changing,
+  starting, stopping and deleting a pipeline needs the `admin` role; viewing pipelines and their logs
+  needs `viewer`. Logs can contain message data.
+- **No local programs or files.** Pipelines cannot use the components and Bloblang functions that run
+  programs or read and write the pod's files, which include its service account token and mounted
+  certificates: the `command`, `subprocess` and `wasm` processors, the `file`, `subprocess` and
+  `dynamic` inputs and outputs, the `file` cache, and the `file()` and `file_rel()` functions. The editor
+  does not offer them and saving rejects them. The pipeline API's `components.allowAll` turns them on.
+- **No superuser by default.** On a cluster with SASL, new pipelines are refused unless
+  `kubernetes.userRef` names a User. Give that User only the ACLs pipelines need: a pipeline can read its
+  own credentials and send them anywhere its configuration can reach.
+- **Secrets.** A pipeline can use any secret in the store, and a pipeline that logs a secret shows it to
+  everyone who can view pipelines.
+
+The pipeline API's service account can read every Secret in the pipelines' namespace, because Kubernetes
+cannot limit `list` to the store's own. Console itself has no Kubernetes access.
+
+Harden the pipelines' namespace too:
+
+- A NetworkPolicy for the pipeline pods (`app.kubernetes.io/name: redpanda-connect`) that allows only the
+  brokers, Schema Registry and the systems pipelines connect to, and blocks the cloud metadata endpoint
+  (`169.254.169.254`) and the Kubernetes API.
+- `automountServiceAccountToken: false` on the namespace's default ServiceAccount, which pipelines use
+  unless `spec.serviceAccountName` names another.
+- A ResourceQuota and LimitRange, so pipelines cannot starve the brokers, and the `restricted` Pod Security
+  Standard on the namespace. Keep the brokers on their own nodes.
+
 ## RBAC
 
 The pipeline API's service account needs these permissions in the pipelines' namespace. Drop the
@@ -296,5 +339,5 @@ rules:
 ```
 
 Access to pipelines in Console follows Console's own [RBAC](https://docs.redpanda.com/streaming/current/manage/security/authorization/rbac/):
-viewing pipelines and their logs needs view access to Redpanda Connect, and changing them needs edit
-access.
+viewing pipelines and their logs needs the `viewer` role, and changing them needs `admin` (see
+[Security](#security)). Secrets need `editor` to change, as with any secret store.
