@@ -19,7 +19,7 @@ import type { Payload, TopicMessage } from 'state/rest-interfaces';
 import { LOG_FLUSH_INTERVAL_MS, MAX_LIVE_LOG_MESSAGES, type UseLogSearchReturn, ZERO_PROGRESS } from './logs';
 
 /** Lines per container for the recent logs view. */
-export const POD_LOG_TAIL_LINES = 1000;
+const POD_LOG_TAIL_LINES = 1000;
 /** Lines per container the live view starts with before following. */
 const LIVE_TAIL_LINES = 200;
 /** The backend ends a live stream after 30 minutes; it can also drop, for example at a proxy. */
