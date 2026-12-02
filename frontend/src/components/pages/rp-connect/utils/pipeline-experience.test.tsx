@@ -21,13 +21,30 @@ rs.mock('config', () => ({
 }));
 rs.mock('utils/env', () => ({ AppFeatures: mockAppFeatures }));
 
-import { isPipelineFeatureEnabled, isSelfHostedPipelines, pipelineDocsLinks } from './pipeline-experience';
+import { useSupportedFeaturesStore } from 'state/supported-features';
+import { renderHook } from 'test-utils';
+
+import {
+  isPipelineFeatureEnabled,
+  isSelfHostedPipelines,
+  pipelineDocsLinks,
+  usePipelineSecretsAvailable,
+} from './pipeline-experience';
+
+const secretsAvailable = (secretStore: boolean) => {
+  useSupportedFeaturesStore.setState({ rpcnSecretsApi: secretStore });
+  return renderHook(() => usePipelineSecretsAvailable()).result.current;
+};
 
 describe('pipeline experience', () => {
   beforeEach(() => {
     mockIsEmbedded.mockReturnValue(false);
     mockIsFeatureFlagEnabled.mockClear().mockImplementation(() => false);
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+  });
+
+  afterEach(() => {
+    useSupportedFeaturesStore.setState({ rpcnSecretsApi: true });
   });
 
   test('self-hosted Kubernetes pipelines get the full experience and the Connect docs', () => {
@@ -57,5 +74,20 @@ describe('pipeline experience', () => {
     mockIsFeatureFlagEnabled.mockImplementation((flag) => flag === 'enableRpcnPipelineDrafts');
     expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(true);
     expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(false);
+  });
+
+  test('standalone pipelines use secrets only when the backend serves a secret store', () => {
+    mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
+    expect(secretsAvailable(false)).toBe(false);
+    expect(secretsAvailable(true)).toBe(true);
+
+    // A Redpanda Cloud dataplane browsed without the Cloud UI serves no secret store either.
+    mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+    expect(secretsAvailable(false)).toBe(false);
+  });
+
+  test('embedded pipelines always have the Redpanda Cloud secret store', () => {
+    mockIsEmbedded.mockReturnValue(true);
+    expect(secretsAvailable(false)).toBe(true);
   });
 });

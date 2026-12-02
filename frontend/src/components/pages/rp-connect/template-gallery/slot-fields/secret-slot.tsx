@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import { Alert, AlertDescription } from 'components/redpanda-ui/components/alert';
 import { Button } from 'components/redpanda-ui/components/button';
 import { SimpleFormField } from 'components/redpanda-ui/components/form';
 import {
@@ -51,6 +52,26 @@ export const SecretSlotField = ({ slot, control, onSecretCreated, onRequestCreat
     () => (slot.suggestedName ? [slot.suggestedName] : ['NEW_SECRET']),
     [slot.suggestedName]
   );
+
+  if (!secretsAvailable) {
+    return (
+      <SimpleFormField
+        control={control}
+        description={slot.description}
+        label={slot.label}
+        name={slot.id}
+        required={slot.required}
+      >
+        {() => (
+          <Alert data-testid={`slot-${slot.id}-needs-secret-store`} variant="warning">
+            <AlertDescription>
+              Pipelines read this value from a secret. Enable Console's secret store to use this template.
+            </AlertDescription>
+          </Alert>
+        )}
+      </SimpleFormField>
+    );
+  }
 
   const handleCreateClick = () => {
     if (onRequestCreateSecret) {

@@ -21,6 +21,7 @@ import { ListTopicsResponse_TopicSchema, ListTopicsResponseSchema } from 'protog
 import { listTopics } from 'protogen/redpanda/api/dataplane/v1/topic-TopicService_connectquery';
 import { ListUsersResponse_UserSchema, ListUsersResponseSchema } from 'protogen/redpanda/api/dataplane/v1/user_pb';
 import { listUsers } from 'protogen/redpanda/api/dataplane/v1/user-UserService_connectquery';
+import { useSupportedFeaturesStore } from 'state/supported-features';
 import { render, screen, waitFor } from 'test-utils';
 
 import { PipelineCommandMenu } from './pipeline-command-menu';
@@ -267,6 +268,35 @@ describe('the PipelineCommandMenu', () => {
   });
 
   describe('create buttons', () => {
+    it('without a secret store, offers neither secrets nor creating one', async () => {
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
+      const listSecretsCalled = rs.fn();
+      const transport = createRouterTransport(({ rpc }) => {
+        rpc(listSecrets, () => {
+          listSecretsCalled();
+          return create(ListSecretsResponseSchema, {});
+        });
+        rpc(listTopics, () => create(ListTopicsResponseSchema, {}));
+        rpc(listUsers, () => create(ListUsersResponseSchema, {}));
+      });
+
+      try {
+        render(
+          <PipelineCommandMenu editorInstance={createMockEditor()} onOpenChange={rs.fn()} open variant="dialog" />,
+          {
+            transport,
+          }
+        );
+
+        expect(await screen.findByRole('button', { name: 'Create topic' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Create secret' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Secrets' })).not.toBeInTheDocument();
+        expect(listSecretsCalled).not.toHaveBeenCalled();
+      } finally {
+        useSupportedFeaturesStore.setState({ rpcnSecretsApi: true });
+      }
+    });
+
     it('"All" tab shows all three create buttons', async () => {
       const transport = createTestTransport();
 
