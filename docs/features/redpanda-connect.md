@@ -60,7 +60,7 @@ does, so they match the Connect image pipelines run and the components it turns 
   the NetworkPolicy. Console's `redpandaConnect.kubernetes.address` must match the Service.
 - **"The pipeline API rejected Console's token"**: the two tokens differ.
 - **The pipeline API pod is not ready**: its log says why (`not ready: cannot list pipelines`), usually the
-  Role or a missing `Pipeline` CRD.
+  Role, a missing `Pipeline` CRD, or, with the secret store on, a Role without the `secrets` rule.
 - **"The Kubernetes API rejected the pipeline API's service account credentials"**: the pipeline API's
   own service account token, not Console's.
 - **Who changed a pipeline**: the pipeline API logs every change with the Console user (`pipeline api
@@ -103,7 +103,7 @@ redpandaConnect:
     # tls:
     #   enabled: true
     #   caFilepath: /etc/tls/ca.crt
-    #   # Optional client certificate:
+    #   # A client certificate, when the pipeline API sets tls.clientCaFile:
     #   # certFilepath: /etc/tls/tls.crt
     #   # keyFilepath: /etc/tls/tls.key
 
@@ -151,10 +151,13 @@ components:
   # Offer every component and Bloblang function, including those that run programs or read the pod's
   # files (see Security). Off by default.
   allowAll: false
+# Reread when the files change, so a renewed certificate is served without a restart.
 # tls:
 #   enabled: true
 #   certFile: /etc/tls/tls.crt
 #   keyFile: /etc/tls/tls.key
+#   # Require a client certificate signed by this CA, such as Console's tls.certFilepath:
+#   # clientCaFile: /etc/tls/client-ca.crt
 ```
 
 A deployment of the pipeline API, with the Role from [RBAC](#rbac):
@@ -253,9 +256,13 @@ cannot provide, and the operator's `RPK_*` variables on a pipeline with no clust
 variables, such as `${HOSTNAME}`, are left to the pod.
 
 The operator merges the cluster's TLS settings only into a top-level `input.redpanda`, `output.redpanda`
-and the shared `redpanda:` block. For other components, such as `kafka_franz`, Console generates
+and the shared `redpanda:` block. For other components, such as `kafka_franz` or a `redpanda` output
+inside a `broker` or `switch`, Console generates
 `tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
-variables the operator sets.
+variables the operator sets. On a cluster that requires client certificates, add
+`client_certs: [{cert_file: ${RPK_TLS_CERT_FILE}, key_file: ${RPK_TLS_KEY_FILE}}]` to those components
+yourself: Console cannot tell whether the cluster needs them, and empty paths would break clusters that
+do not.
 
 ### Components and templates
 
@@ -378,13 +385,16 @@ metadata:
 rules:
   - apiGroups: [cluster.redpanda.com]
     resources: [pipelines]
-    verbs: [get, list, watch, create, update, patch, delete]
+    verbs: [get, list, create, update, delete]
   - apiGroups: [cluster.redpanda.com]
     resources: [redpandas]
     verbs: [get, list]
   - apiGroups: [""]
-    resources: [pods, pods/log]
+    resources: [pods]
     verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
   - apiGroups: [""]
     resources: [secrets]
     verbs: [get, list, create, update, delete]
