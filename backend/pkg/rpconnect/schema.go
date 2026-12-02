@@ -12,7 +12,6 @@ package rpconnect
 
 import (
 	_ "embed"
-	"sync"
 )
 
 // This schema is generated from the Redpanda Connect image the Redpanda
@@ -26,19 +25,4 @@ var schemaBytes []byte
 // GetConfigSchema returns the static config schema for Redpanda Connect.
 func GetConfigSchema() []byte {
 	return schemaBytes
-}
-
-// fullCatalog is the embedded schema with nothing excluded.
-var fullCatalog = sync.OnceValues(func() (*Catalog, error) {
-	return NewCatalog(Exclusions{})
-})
-
-// GetJSONSchema returns the embedded schema as a JSON Schema document, which is
-// what the GetPipelineServiceConfigSchema endpoint serves.
-func GetJSONSchema() ([]byte, error) {
-	catalog, err := fullCatalog()
-	if err != nil {
-		return nil, err
-	}
-	return catalog.JSONSchema(), nil
 }
