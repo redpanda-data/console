@@ -140,6 +140,9 @@
         "noNamespaceImport": "error"
       },
       "nursery": {
+        // Normalizing keys or changing DOM traversal can change values; diagnose only.
+        "useConsistentObjectKeys": { "level": "error", "fix": "none" },
+        "useBetterDomTraversing": { "level": "error", "fix": "none" },
         // Biome 2.6.9: applicable to Console and its existing test runners.
         // Native typed Oxlint already owns array deletion.
         "noArrayDelete": "off",

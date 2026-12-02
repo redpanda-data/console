@@ -38,6 +38,8 @@ export default defineConfig({
   settings: { shadcn: { ui: ['components/redpanda-ui'] } },
   rules: {
     'react-doctor/forwarded-set-state-in-effect': 'error',
+    'react-doctor/effect-raf-loop-needs-cancel': 'error',
+    'react-doctor/no-create-object-url-without-revoke': 'error',
     'oxc/bad-replace-all-arg': 'error',
     'unicorn/no-invalid-fetch-options': 'error',
     'unicorn/no-new-array': 'error',
@@ -83,6 +85,7 @@ export default defineConfig({
     'typescript/no-meaningless-void-operator': ['error', { checkNever: true }],
     'typescript/no-unsafe-unary-minus': 'error',
     'typescript/no-unsafe-assignment': 'error',
+    'typescript/no-unsafe-class-instance-assignment': 'error',
     'typescript/no-unsafe-member-access': ['error', { allowOptionalChaining: false }],
     'typescript/no-unsafe-argument': 'error',
     'typescript/no-unsafe-call': 'error',

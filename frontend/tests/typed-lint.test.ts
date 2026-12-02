@@ -79,3 +79,61 @@ test('allows a state setter called by an asynchronous effect subscription', () =
   expect(result.rules).toStrictEqual([]);
   expect(result.exitCode).toBe(0);
 });
+
+test('rejects class-shaped objects that skip construction', () => {
+  const result = lint(`
+    class Session { state = 'ready'; }
+    export const session: Session = { state: 'ready' };
+  `);
+  expect(result.rules).toContain('typescript(no-unsafe-class-instance-assignment)');
+  expect(result.exitCode).toBe(1);
+});
+
+test('accepts a constructed class instance', () => {
+  const result = lint(`
+    class Session { state = 'ready'; }
+    export const session: Session = new Session();
+  `);
+  expect(result.rules).toStrictEqual([]);
+  expect(result.exitCode).toBe(0);
+});
+
+test('requires self-scheduling animation effects to cancel the latest frame', () => {
+  const rule = 'react-doctor(effect-raf-loop-needs-cancel)';
+  const source = (effect: string) => `
+    import { useEffect } from 'react';
+    export function Animation() {
+      useEffect(() => { ${effect} }, []);
+      return <div />;
+    }
+  `;
+  const broken = lint(source('function frame() { requestAnimationFrame(frame); } requestAnimationFrame(frame);'));
+  const fixed = lint(
+    source(
+      'let id = requestAnimationFrame(frame); function frame() { id = requestAnimationFrame(frame); } return () => cancelAnimationFrame(id);'
+    )
+  );
+  expect(broken.rules).toContain(rule);
+  expect(broken.exitCode).toBe(1);
+  expect(fixed.rules).toStrictEqual([]);
+  expect(fixed.exitCode).toBe(0);
+});
+
+test('requires Blob download URLs to be revoked', () => {
+  const rule = 'react-doctor(no-create-object-url-without-revoke)';
+  const source = (cleanup: string) => `
+    export function download(blob: Blob) {
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.click();
+      ${cleanup}
+    }
+  `;
+  const broken = lint(source(''));
+  const fixed = lint(source('setTimeout(() => URL.revokeObjectURL(url), 0);'));
+  expect(broken.rules).toContain(rule);
+  expect(broken.exitCode).toBe(1);
+  expect(fixed.rules).toStrictEqual([]);
+  expect(fixed.exitCode).toBe(0);
+});

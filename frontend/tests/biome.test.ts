@@ -529,3 +529,16 @@ test.each([
   expect(ruleFailures(lint(source(rejected)), [rule])).toContain(rule);
   expect(ruleFailures(lint(source(accepted)), [rule])).toStrictEqual([]);
 });
+
+test.each([
+  ['useConsistentObjectKeys', 'probe.json', '{"caf\u0065\u0301":"espresso"}', '{"caf\u00e9":"espresso"}'],
+  [
+    'useBetterDomTraversing',
+    'probe.ts',
+    'export const first = (element: Element) => element.children[0];',
+    'export const first = (element: Element) => element.firstElementChild;',
+  ],
+])('enforces %s diagnostics', (rule, filename, rejected, accepted) => {
+  expect(ruleFailures(lint(rejected, filename), [rule])).toContain(rule);
+  expect(ruleFailures(lint(accepted, filename), [rule])).toStrictEqual([]);
+});
