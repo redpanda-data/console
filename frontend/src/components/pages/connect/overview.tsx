@@ -168,9 +168,9 @@ class KafkaConnectOverview extends PageComponent<{
         content: (
           <div className="flex flex-col gap-4">
             <div className="text-body">
-              Kafka Connect is our set of managed connectors. These provide a way to integrate your Redpanda data with
-              different data systems.{' '}
-              <Link href={docsLinks.cloud.managedConnectors} rel="noopener noreferrer" target="_blank">
+              Kafka Connect runs connectors on your own Kafka Connect clusters. These provide a way to integrate your
+              Redpanda data with different data systems.{' '}
+              <Link href={docsLinks.selfManaged.kafkaConnect} rel="noopener noreferrer" target="_blank">
                 Learn more.
               </Link>
             </div>
