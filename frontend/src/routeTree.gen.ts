@@ -45,7 +45,6 @@ import { Route as DebugBundleProgressJobIdRouteImport } from './routes/debug-bun
 import { Route as LoginCallbacksProviderRouteImport } from './routes/login/callbacks/$provider';
 import { Route as RpConnectPipelineIdIndexRouteImport } from './routes/rp-connect/$pipelineId/index';
 import { Route as RpConnectPipelineIdEditRouteImport } from './routes/rp-connect/$pipelineId/edit';
-import { Route as RpConnectSecretsCreateRouteImport } from './routes/rp-connect/secrets/create';
 import { Route as SecretsIdEditRouteImport } from './routes/secrets/$id/edit';
 import { Route as SecurityAclsIndexRouteImport } from './routes/security/acls/index';
 import { Route as SecurityAclsCreateRouteImport } from './routes/security/acls/create';
@@ -59,7 +58,6 @@ import { Route as ShadowlinksNameIndexRouteImport } from './routes/shadowlinks/$
 import { Route as ShadowlinksNameEditRouteImport } from './routes/shadowlinks/$name/edit';
 import { Route as TopicsTopicNameIndexRouteImport } from './routes/topics/$topicName/index';
 import { Route as TopicsTopicNameProduceRecordRouteImport } from './routes/topics/$topicName/produce-record';
-import { Route as RpConnectSecretsSecretIdEditRouteImport } from './routes/rp-connect/secrets/$secretId/edit';
 import { Route as SchemaRegistryContextsContextNameCreateRouteImport } from './routes/schema-registry/contexts/$contextName/create';
 import { Route as SchemaRegistryContextsContextNameEditCompatibilityRouteImport } from './routes/schema-registry/contexts/$contextName/edit-compatibility';
 import { Route as SchemaRegistryContextsContextNameEditModeRouteImport } from './routes/schema-registry/contexts/$contextName/edit-mode';
@@ -260,11 +258,6 @@ const RpConnectPipelineIdEditRoute = RpConnectPipelineIdEditRouteImport.update({
   path: '/rp-connect/$pipelineId/edit',
   getParentRoute: () => rootRouteImport,
 } as any);
-const RpConnectSecretsCreateRoute = RpConnectSecretsCreateRouteImport.update({
-  id: '/rp-connect/secrets/create',
-  path: '/rp-connect/secrets/create',
-  getParentRoute: () => rootRouteImport,
-} as any);
 const SecretsIdEditRoute = SecretsIdEditRouteImport.update({
   id: '/secrets/$id/edit',
   path: '/secrets/$id/edit',
@@ -331,12 +324,6 @@ const TopicsTopicNameProduceRecordRoute =
   TopicsTopicNameProduceRecordRouteImport.update({
     id: '/topics/$topicName/produce-record',
     path: '/topics/$topicName/produce-record',
-    getParentRoute: () => rootRouteImport,
-  } as any);
-const RpConnectSecretsSecretIdEditRoute =
-  RpConnectSecretsSecretIdEditRouteImport.update({
-    id: '/rp-connect/secrets/$secretId/edit',
-    path: '/rp-connect/secrets/$secretId/edit',
     getParentRoute: () => rootRouteImport,
   } as any);
 const SchemaRegistryContextsContextNameCreateRoute =
@@ -453,7 +440,6 @@ export interface FileRoutesByFullPath {
   '/debug-bundle/progress/$jobId': typeof DebugBundleProgressJobIdRoute;
   '/login/callbacks/$provider': typeof LoginCallbacksProviderRoute;
   '/rp-connect/$pipelineId/edit': typeof RpConnectPipelineIdEditRoute;
-  '/rp-connect/secrets/create': typeof RpConnectSecretsCreateRoute;
   '/secrets/$id/edit': typeof SecretsIdEditRoute;
   '/security/acls/create': typeof SecurityAclsCreateRoute;
   '/security/roles/create': typeof SecurityRolesCreateRoute;
@@ -469,7 +455,6 @@ export interface FileRoutesByFullPath {
   '/security/users/': typeof SecurityUsersIndexRoute;
   '/shadowlinks/$name/': typeof ShadowlinksNameIndexRoute;
   '/topics/$topicName/': typeof TopicsTopicNameIndexRoute;
-  '/rp-connect/secrets/$secretId/edit': typeof RpConnectSecretsSecretIdEditRoute;
   '/schema-registry/contexts/$contextName/create': typeof SchemaRegistryContextsContextNameCreateRoute;
   '/schema-registry/contexts/$contextName/edit-compatibility': typeof SchemaRegistryContextsContextNameEditCompatibilityRoute;
   '/schema-registry/contexts/$contextName/edit-mode': typeof SchemaRegistryContextsContextNameEditModeRoute;
@@ -518,7 +503,6 @@ export interface FileRoutesByTo {
   '/debug-bundle/progress/$jobId': typeof DebugBundleProgressJobIdRoute;
   '/login/callbacks/$provider': typeof LoginCallbacksProviderRoute;
   '/rp-connect/$pipelineId/edit': typeof RpConnectPipelineIdEditRoute;
-  '/rp-connect/secrets/create': typeof RpConnectSecretsCreateRoute;
   '/secrets/$id/edit': typeof SecretsIdEditRoute;
   '/security/acls/create': typeof SecurityAclsCreateRoute;
   '/security/roles/create': typeof SecurityRolesCreateRoute;
@@ -534,7 +518,6 @@ export interface FileRoutesByTo {
   '/security/users': typeof SecurityUsersIndexRoute;
   '/shadowlinks/$name': typeof ShadowlinksNameIndexRoute;
   '/topics/$topicName': typeof TopicsTopicNameIndexRoute;
-  '/rp-connect/secrets/$secretId/edit': typeof RpConnectSecretsSecretIdEditRoute;
   '/schema-registry/contexts/$contextName/create': typeof SchemaRegistryContextsContextNameCreateRoute;
   '/schema-registry/contexts/$contextName/edit-compatibility': typeof SchemaRegistryContextsContextNameEditCompatibilityRoute;
   '/schema-registry/contexts/$contextName/edit-mode': typeof SchemaRegistryContextsContextNameEditModeRoute;
@@ -585,7 +568,6 @@ export interface FileRoutesById {
   '/debug-bundle/progress/$jobId': typeof DebugBundleProgressJobIdRoute;
   '/login/callbacks/$provider': typeof LoginCallbacksProviderRoute;
   '/rp-connect/$pipelineId/edit': typeof RpConnectPipelineIdEditRoute;
-  '/rp-connect/secrets/create': typeof RpConnectSecretsCreateRoute;
   '/secrets/$id/edit': typeof SecretsIdEditRoute;
   '/security/acls/create': typeof SecurityAclsCreateRoute;
   '/security/roles/create': typeof SecurityRolesCreateRoute;
@@ -601,7 +583,6 @@ export interface FileRoutesById {
   '/security/users/': typeof SecurityUsersIndexRoute;
   '/shadowlinks/$name/': typeof ShadowlinksNameIndexRoute;
   '/topics/$topicName/': typeof TopicsTopicNameIndexRoute;
-  '/rp-connect/secrets/$secretId/edit': typeof RpConnectSecretsSecretIdEditRoute;
   '/schema-registry/contexts/$contextName/create': typeof SchemaRegistryContextsContextNameCreateRoute;
   '/schema-registry/contexts/$contextName/edit-compatibility': typeof SchemaRegistryContextsContextNameEditCompatibilityRoute;
   '/schema-registry/contexts/$contextName/edit-mode': typeof SchemaRegistryContextsContextNameEditModeRoute;
@@ -653,7 +634,6 @@ export interface FileRouteTypes {
     | '/debug-bundle/progress/$jobId'
     | '/login/callbacks/$provider'
     | '/rp-connect/$pipelineId/edit'
-    | '/rp-connect/secrets/create'
     | '/secrets/$id/edit'
     | '/security/acls/create'
     | '/security/roles/create'
@@ -669,7 +649,6 @@ export interface FileRouteTypes {
     | '/security/users/'
     | '/shadowlinks/$name/'
     | '/topics/$topicName/'
-    | '/rp-connect/secrets/$secretId/edit'
     | '/schema-registry/contexts/$contextName/create'
     | '/schema-registry/contexts/$contextName/edit-compatibility'
     | '/schema-registry/contexts/$contextName/edit-mode'
@@ -718,7 +697,6 @@ export interface FileRouteTypes {
     | '/debug-bundle/progress/$jobId'
     | '/login/callbacks/$provider'
     | '/rp-connect/$pipelineId/edit'
-    | '/rp-connect/secrets/create'
     | '/secrets/$id/edit'
     | '/security/acls/create'
     | '/security/roles/create'
@@ -734,7 +712,6 @@ export interface FileRouteTypes {
     | '/security/users'
     | '/shadowlinks/$name'
     | '/topics/$topicName'
-    | '/rp-connect/secrets/$secretId/edit'
     | '/schema-registry/contexts/$contextName/create'
     | '/schema-registry/contexts/$contextName/edit-compatibility'
     | '/schema-registry/contexts/$contextName/edit-mode'
@@ -784,7 +761,6 @@ export interface FileRouteTypes {
     | '/debug-bundle/progress/$jobId'
     | '/login/callbacks/$provider'
     | '/rp-connect/$pipelineId/edit'
-    | '/rp-connect/secrets/create'
     | '/secrets/$id/edit'
     | '/security/acls/create'
     | '/security/roles/create'
@@ -800,7 +776,6 @@ export interface FileRouteTypes {
     | '/security/users/'
     | '/shadowlinks/$name/'
     | '/topics/$topicName/'
-    | '/rp-connect/secrets/$secretId/edit'
     | '/schema-registry/contexts/$contextName/create'
     | '/schema-registry/contexts/$contextName/edit-compatibility'
     | '/schema-registry/contexts/$contextName/edit-mode'
@@ -850,7 +825,6 @@ export interface RootRouteChildren {
   DebugBundleProgressJobIdRoute: typeof DebugBundleProgressJobIdRoute;
   LoginCallbacksProviderRoute: typeof LoginCallbacksProviderRoute;
   RpConnectPipelineIdEditRoute: typeof RpConnectPipelineIdEditRoute;
-  RpConnectSecretsCreateRoute: typeof RpConnectSecretsCreateRoute;
   SecretsIdEditRoute: typeof SecretsIdEditRoute;
   ShadowlinksNameEditRoute: typeof ShadowlinksNameEditRoute;
   TopicsTopicNameProduceRecordRoute: typeof TopicsTopicNameProduceRecordRoute;
@@ -858,7 +832,6 @@ export interface RootRouteChildren {
   RpConnectPipelineIdIndexRoute: typeof RpConnectPipelineIdIndexRoute;
   ShadowlinksNameIndexRoute: typeof ShadowlinksNameIndexRoute;
   TopicsTopicNameIndexRoute: typeof TopicsTopicNameIndexRoute;
-  RpConnectSecretsSecretIdEditRoute: typeof RpConnectSecretsSecretIdEditRoute;
   SchemaRegistryContextsContextNameCreateRoute: typeof SchemaRegistryContextsContextNameCreateRoute;
   SchemaRegistryContextsContextNameEditCompatibilityRoute: typeof SchemaRegistryContextsContextNameEditCompatibilityRoute;
   SchemaRegistryContextsContextNameEditModeRoute: typeof SchemaRegistryContextsContextNameEditModeRoute;
@@ -1122,13 +1095,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RpConnectPipelineIdEditRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    '/rp-connect/secrets/create': {
-      id: '/rp-connect/secrets/create';
-      path: '/rp-connect/secrets/create';
-      fullPath: '/rp-connect/secrets/create';
-      preLoaderRoute: typeof RpConnectSecretsCreateRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
     '/secrets/$id/edit': {
       id: '/secrets/$id/edit';
       path: '/secrets/$id/edit';
@@ -1218,13 +1184,6 @@ declare module '@tanstack/react-router' {
       path: '/topics/$topicName/produce-record';
       fullPath: '/topics/$topicName/produce-record';
       preLoaderRoute: typeof TopicsTopicNameProduceRecordRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/rp-connect/secrets/$secretId/edit': {
-      id: '/rp-connect/secrets/$secretId/edit';
-      path: '/rp-connect/secrets/$secretId/edit';
-      fullPath: '/rp-connect/secrets/$secretId/edit';
-      preLoaderRoute: typeof RpConnectSecretsSecretIdEditRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/schema-registry/contexts/$contextName/create': {
@@ -1397,7 +1356,6 @@ const rootRouteChildren: RootRouteChildren = {
   DebugBundleProgressJobIdRoute: DebugBundleProgressJobIdRoute,
   LoginCallbacksProviderRoute: LoginCallbacksProviderRoute,
   RpConnectPipelineIdEditRoute: RpConnectPipelineIdEditRoute,
-  RpConnectSecretsCreateRoute: RpConnectSecretsCreateRoute,
   SecretsIdEditRoute: SecretsIdEditRoute,
   ShadowlinksNameEditRoute: ShadowlinksNameEditRoute,
   TopicsTopicNameProduceRecordRoute: TopicsTopicNameProduceRecordRoute,
@@ -1405,7 +1363,6 @@ const rootRouteChildren: RootRouteChildren = {
   RpConnectPipelineIdIndexRoute: RpConnectPipelineIdIndexRoute,
   ShadowlinksNameIndexRoute: ShadowlinksNameIndexRoute,
   TopicsTopicNameIndexRoute: TopicsTopicNameIndexRoute,
-  RpConnectSecretsSecretIdEditRoute: RpConnectSecretsSecretIdEditRoute,
   SchemaRegistryContextsContextNameCreateRoute:
     SchemaRegistryContextsContextNameCreateRoute,
   SchemaRegistryContextsContextNameEditCompatibilityRoute:

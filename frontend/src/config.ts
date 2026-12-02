@@ -30,7 +30,6 @@ import { ConsoleService } from 'protogen/redpanda/api/console/v1alpha1/console_s
 import { DebugBundleService } from 'protogen/redpanda/api/console/v1alpha1/debug_bundle_pb';
 import { LicenseService } from 'protogen/redpanda/api/console/v1alpha1/license_pb';
 import { PipelineService } from 'protogen/redpanda/api/console/v1alpha1/pipeline_pb';
-import { SecretService } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
 import { SecurityService } from 'protogen/redpanda/api/console/v1alpha1/security_pb';
 import { TransformService } from 'protogen/redpanda/api/console/v1alpha1/transform_pb';
 import { UserService } from 'protogen/redpanda/api/dataplane/v1/user_pb';
@@ -170,7 +169,6 @@ type Config = {
   debugBundleClient?: Client<typeof DebugBundleService>;
   securityClient?: Client<typeof SecurityService>;
   pipelinesClient?: Client<typeof PipelineService>;
-  rpcnSecretsClient?: Client<typeof SecretService>;
   transformsClient?: Client<typeof TransformService>;
   clusterStatusClient?: Client<typeof ClusterStatusService>;
   userClient?: Client<typeof UserService>;
@@ -249,7 +247,6 @@ const setConfig = ({
     securityClient: createClient(SecurityService, dataplaneTransport),
     pipelinesClient: createClient(PipelineService, dataplaneTransport),
     transformsClient: createClient(TransformService, dataplaneTransport),
-    rpcnSecretsClient: createClient(SecretService, dataplaneTransport),
     clusterStatusClient: createClient(ClusterStatusService, dataplaneTransport),
     userClient: createClient(UserService, dataplaneTransport),
     serviceAccountClient: createClient(ServiceAccountService, controlplaneTransport),
