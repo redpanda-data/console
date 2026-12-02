@@ -17,6 +17,26 @@ shows up in Console, and what you change in Console is visible to those tools.
 This is an enterprise feature. Console needs an enterprise license, and so does the Redpanda Operator to
 run pipelines.
 
+## Architecture
+
+Console does not talk to Kubernetes. It forwards pipeline and secret calls to the **Kubernetes pipeline
+API**, a small service that runs next to Console with its own service account. The pipeline API reads
+and writes the `Pipeline` resources and the pipelines' Kubernetes Secrets, and the Redpanda Operator
+turns the resources into pods.
+
+```text
+browser ──> Console ──(token + user)──> Kubernetes pipeline API ──> Kubernetes API <── Redpanda Operator
+            authorizes the user           its own service account     Pipeline, Secret     runs the pods
+```
+
+- Console authorizes every call with its own RBAC (view and edit access to Redpanda Connect), then
+  forwards it with a shared token and the user's name, which the pipeline API records as a pipeline's
+  creator. Console forwards no browser headers.
+- The pipeline API accepts a call only with the token, so give it a `ClusterIP` Service and a
+  NetworkPolicy that admits only Console.
+- The pipeline API ships in the Console Enterprise image as `/app/kubernetes-pipeline-api`. The
+  Redpanda Operator is expected to deploy it next to Console; until it does, deploy it as below.
+
 ## Requirements
 
 - Redpanda Operator 26.3 or later, with the Connect controller enabled:
@@ -29,33 +49,112 @@ run pipelines.
     --set enterprise.licenseSecretRef.key=license
   ```
 
-- Console with an enterprise license, running with a Kubernetes service account that may manage
-  pipelines in the pipelines' namespace (see [RBAC](#rbac)), or a kubeconfig.
+- The Kubernetes pipeline API, running with a service account that may manage pipelines in the
+  pipelines' namespace (see [RBAC](#rbac)).
+- Console with an enterprise license. Console itself needs no Kubernetes permissions.
 
 ## Configuration
+
+Console:
 
 ```yaml
 redpandaConnect:
   kubernetes:
     enabled: true
-    # Namespace of the Pipeline resources. Defaults to the namespace Console runs in.
-    namespace: redpanda
-    # Redpanda resource that new pipelines bind to, so the operator configures their brokers, TLS
-    # and SASL. Defaults to the only Redpanda resource in the namespace.
-    # clusterRef: redpanda
-    # User resource that new pipelines authenticate as. Without it they use the cluster's bootstrap user.
-    # userRef: connect-pipelines
-    # Value of ${REDPANDA_SCHEMA_REGISTRY_URL}. Defaults to the first of schemaRegistry.urls.
-    # schemaRegistryUrl: http://redpanda.redpanda.svc.cluster.local:8081
-    # Outside a cluster, Console uses $KUBECONFIG or ~/.kube/config. Both can be overridden:
-    # kubeconfig: /path/to/kubeconfig
-    # context: my-cluster
+    # The Kubernetes pipeline API's Service. An https:// address connects with TLS.
+    address: http://redpanda-connect-api.redpanda.svc:8080
+    # The token the pipeline API expects. Set it from a Secret, for example with the
+    # REDPANDACONNECT_KUBERNETES_TOKEN environment variable.
+    token: <shared token>
 
-# Optional: store pipeline secrets as Kubernetes Secrets in the same namespace.
+# Optional: pipeline secrets, which the pipeline API keeps as Kubernetes Secrets in the pipelines'
+# namespace.
 secretStore:
   enabled: true
   kubernetes:
     enabled: true
+```
+
+The Kubernetes pipeline API reads its config file from `CONFIG_FILEPATH`:
+
+```yaml
+listen: ":8080"
+# At least 32 characters. REDPANDA_CONNECT_API_TOKEN overrides it, so it can come from a Secret.
+token: <shared token>
+kubernetes:
+  # Namespace of the Pipeline resources. Defaults to the namespace the pipeline API runs in.
+  namespace: redpanda
+  # Redpanda resource that new pipelines bind to, so the operator configures their brokers, TLS
+  # and SASL. Defaults to the only Redpanda resource in the namespace.
+  # clusterRef: redpanda
+  # User resource that new pipelines authenticate as. Without it they use the cluster's bootstrap user.
+  # userRef: connect-pipelines
+  # Value of ${REDPANDA_SCHEMA_REGISTRY_URL}. Without it, pipelines that use the variable are rejected.
+  # schemaRegistryUrl: http://redpanda.redpanda.svc.cluster.local:8081
+  # Outside a cluster, the pipeline API uses $KUBECONFIG or ~/.kube/config. Both can be overridden:
+  # kubeconfig: /path/to/kubeconfig
+  # context: my-cluster
+secretStore:
+  # Must match Console's secretStore.kubernetes.enabled.
+  enabled: true
+# tls:
+#   enabled: true
+#   certFile: /etc/tls/tls.crt
+#   keyFile: /etc/tls/tls.key
+```
+
+A deployment of the pipeline API, with the Role from [RBAC](#rbac):
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: redpanda-connect-api, namespace: redpanda}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: redpanda-connect-api, namespace: redpanda}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: redpanda-connect-api}
+subjects: [{kind: ServiceAccount, name: redpanda-connect-api, namespace: redpanda}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redpanda-connect-api, namespace: redpanda}
+spec:
+  selector: {matchLabels: {app: redpanda-connect-api}}
+  template:
+    metadata: {labels: {app: redpanda-connect-api}}
+    spec:
+      serviceAccountName: redpanda-connect-api
+      containers:
+        - name: api
+          image: docker.redpanda.com/redpandadata/console-enterprise:<version>
+          command: ["/app/kubernetes-pipeline-api"]
+          env:
+            - {name: CONFIG_FILEPATH, value: /etc/pipeline-api/config.yaml}
+            - name: REDPANDA_CONNECT_API_TOKEN
+              valueFrom: {secretKeyRef: {name: redpanda-connect-api-token, key: token}}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: http}}
+          volumeMounts: [{name: config, mountPath: /etc/pipeline-api}]
+      volumes: [{name: config, configMap: {name: redpanda-connect-api}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redpanda-connect-api, namespace: redpanda}
+spec:
+  selector: {app: redpanda-connect-api}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+# Only Console may call the pipeline API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: redpanda-connect-api, namespace: redpanda}
+spec:
+  podSelector: {matchLabels: {app: redpanda-connect-api}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: console}}}]
+      ports: [{port: 8080}]
 ```
 
 ## How pipelines map to Pipeline resources
@@ -114,15 +213,15 @@ that uses them fails linting. Manage such a pipeline with `kubectl`.
 
 ### GitOps
 
-Console edits a `Pipeline` resource like any other client, with the `redpanda-console` field manager. A
-GitOps tool that owns the resource reverts Console's changes on its next sync, so manage a pipeline in
-one place.
+Console's edits reach a `Pipeline` resource through the pipeline API, like any other client's, with the
+`redpanda-console` field manager. A GitOps tool that owns the resource reverts Console's changes on its
+next sync, so manage a pipeline in one place.
 
 ## Logs
 
-Console reads a pipeline's logs from its pods, including the `lint` init container that checks the
-configuration before the pipeline starts, and the previous run of a container that crashed. Kubernetes
-removes the pods of a stopped pipeline, so a stopped pipeline has no logs.
+The pipeline API reads a pipeline's logs from its pods, including the `lint` init container that checks
+the configuration before the pipeline starts, and the previous run of a container that crashed.
+Kubernetes removes the pods of a stopped pipeline, so a stopped pipeline has no logs.
 
 ## Throughput
 
@@ -160,14 +259,14 @@ observability:
 
 ## RBAC
 
-Console's service account needs these permissions in the pipelines' namespace. Drop the `secrets` rule
-if you do not use the Kubernetes secret store.
+The pipeline API's service account needs these permissions in the pipelines' namespace. Drop the
+`secrets` rule if you do not use the Kubernetes secret store. Console needs no Kubernetes permissions.
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: redpanda-console-connect
+  name: redpanda-connect-api
   namespace: redpanda
 rules:
   - apiGroups: [cluster.redpanda.com]
