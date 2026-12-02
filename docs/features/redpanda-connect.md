@@ -102,6 +102,16 @@ and the shared `redpanda:` block. For other components, such as `kafka_franz`, C
 `tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
 variables the operator sets.
 
+### Components and templates
+
+The component catalog, the editor's schema and linting follow Redpanda Connect 4.119, the version Redpanda
+Operator 26.3 deploys by default. That is the full component set, including enterprise components such as
+the CDC inputs, which run on the license the operator passes to pipeline pods. A template is offered only
+when the catalog has its components.
+
+Console does not know components from another `spec.image` or from `spec.rpcPlugins`, so saving a pipeline
+that uses them fails linting. Manage such a pipeline with `kubectl`.
+
 ### GitOps
 
 Console edits a `Pipeline` resource like any other client, with the `redpanda-console` field manager. A
