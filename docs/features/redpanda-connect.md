@@ -19,14 +19,15 @@ run pipelines.
 
 ## Architecture
 
-Console does not talk to Kubernetes. It forwards pipeline and secret calls to the **Kubernetes pipeline
-API**, a small service that runs next to Console with its own service account. The pipeline API reads
-and writes the `Pipeline` resources and the pipelines' Kubernetes Secrets, and the Redpanda Operator
-turns the resources into pods.
+Console does not talk to Kubernetes. It forwards pipeline and secret calls to the Redpanda Operator's
+**pipeline API** (`redpanda-operator pipeline-api`), a small service from the operator image that runs
+next to Console with its own service account. The pipeline API reads and writes the `Pipeline` resources
+and the pipelines' Kubernetes Secrets, and the operator's Connect controller turns the resources into
+pods.
 
 ```text
-browser ──> Console ──(token + user)──> Kubernetes pipeline API ──> Kubernetes API <── Redpanda Operator
-            authorizes the user           its own service account     Pipeline, Secret     runs the pods
+browser ──> Console ──(token + user)──> operator pipeline API ──> Kubernetes API <── operator controller
+            authorizes the user           own service account      Pipeline, Secret     runs the pods
 ```
 
 - Console authorizes every call with its own RBAC (`viewer` to see pipelines, `admin` to change them;
@@ -34,25 +35,30 @@ browser ──> Console ──(token + user)──> Kubernetes pipeline API ─�
   creator. Console forwards no browser headers.
 - The pipeline API accepts a call only with the token, so give it a `ClusterIP` Service and a
   NetworkPolicy that admits only Console.
-- The pipeline API ships in the Console Enterprise image as `/app/kubernetes-pipeline-api`. The
-  Redpanda Operator is expected to deploy it next to Console; until it does, deploy it as below.
+- The pipeline API is part of the Redpanda Operator and ships in the operator image, so its mapping to
+  the `Pipeline` CRD and its component catalog change together with the CRD and the default Connect
+  image. The operator is expected to deploy it next to Console and fill in Console's
+  `redpandaConnect.kubernetes`; until it does, deploy it as below.
+
+> **Preview.** The pipeline API is on the operator branch `UX-190/pipeline-api` and is not in an operator
+> release yet.
 
 Each part has one job, which is also where to look when something breaks:
 
 | Part | Owns | Does not |
 |---|---|---|
 | Console | Login, RBAC (`admin` to change pipelines), the UI | Talk to Kubernetes; it has no Kubernetes client at all |
-| Kubernetes pipeline API | The dataplane pipeline and secret API on `Pipeline` resources: mapping, validation (component catalog, lint, the superuser check), Kubernetes Secrets, pod logs | Log users in or authorize them; it trusts Console's token and forwarded user |
-| Redpanda Operator | Running pipelines: Deployments, the lint init container, cluster binding, status | Know about Console |
+| Pipeline API (Redpanda Operator) | The dataplane pipeline and secret API on `Pipeline` resources: mapping, validation (component catalog, lint, the superuser check), Kubernetes Secrets, pod logs | Log users in or authorize them; it trusts Console's token and forwarded user |
+| Connect controller (Redpanda Operator) | Running pipelines: Deployments, the lint init container, cluster binding, status | Know about Console |
 
 The pipeline API serves the component list, config schema and lint, as Cloud's pipeline service
 does, so they match the Connect image pipelines run and the components it turns off.
 
 ### Troubleshooting
 
-- **"The Kubernetes pipeline API at … is unreachable"** in Console: the pipeline API pod, its Service, or
+- **"The pipeline API at … is unreachable"** in Console: the pipeline API pod, its Service, or
   the NetworkPolicy. Console's `redpandaConnect.kubernetes.address` must match the Service.
-- **"The Kubernetes pipeline API rejected Console's token"**: the two tokens differ.
+- **"The pipeline API rejected Console's token"**: the two tokens differ.
 - **The pipeline API pod is not ready**: its log says why (`not ready: cannot list pipelines`), usually the
   Role or a missing `Pipeline` CRD.
 - **"The Kubernetes API rejected the pipeline API's service account credentials"**: the pipeline API's
@@ -75,7 +81,7 @@ does, so they match the Connect image pipelines run and the components it turns 
     --set enterprise.licenseSecretRef.key=license
   ```
 
-- The Kubernetes pipeline API, running with a service account that may manage pipelines in the
+- The pipeline API, running with a service account that may manage pipelines in the
   pipelines' namespace (see [RBAC](#rbac)).
 - Console with an enterprise license. Console itself needs no Kubernetes permissions.
 
@@ -87,7 +93,7 @@ Console, which must have [authentication](#security) enabled:
 redpandaConnect:
   kubernetes:
     enabled: true
-    # The Kubernetes pipeline API's Service.
+    # The pipeline API's Service.
     address: redpanda-connect-api.redpanda.svc:8080
     # The token the pipeline API expects, at least 32 characters. Set it from a Secret, for example
     # with the REDPANDACONNECT_KUBERNETES_TOKEN environment variable. Surrounding whitespace, such
@@ -111,7 +117,7 @@ secretStore:
     enabled: true
 ```
 
-The Kubernetes pipeline API reads its config file from `CONFIG_FILEPATH`:
+The pipeline API reads its config file from `--config` (or `CONFIG_FILEPATH`):
 
 ```yaml
 listen: ":8080"
@@ -175,10 +181,9 @@ spec:
       serviceAccountName: redpanda-connect-api
       containers:
         - name: api
-          image: docker.redpanda.com/redpandadata/console-enterprise:<version>
-          command: ["/app/kubernetes-pipeline-api"]
+          image: docker.redpanda.com/redpandadata/redpanda-operator:<version>
+          command: ["/redpanda-operator", "pipeline-api", "--config", "/etc/pipeline-api/config.yaml"]
           env:
-            - {name: CONFIG_FILEPATH, value: /etc/pipeline-api/config.yaml}
             - name: REDPANDA_CONNECT_API_TOKEN
               valueFrom: {secretKeyRef: {name: redpanda-connect-api-token, key: token}}
           ports: [{name: http, containerPort: 8080}]
@@ -254,8 +259,9 @@ variables the operator sets.
 
 ### Components and templates
 
-The component catalog, the editor's schema and linting follow Redpanda Connect 4.119, the version Redpanda
-Operator 26.3 deploys by default. That is the full component set, including enterprise components such as
+The component catalog, the editor's schema and linting come from the pipeline API, and follow the Connect
+version the operator deploys by default (4.120 on the operator branch; a test there fails if the two drift
+apart). That is the full component set, including enterprise components such as
 the CDC inputs, which run on the license the operator passes to pipeline pods, except the components that
 run programs or read the pod's files (see [Security](#security)). A template is offered only when the
 catalog has its components.
