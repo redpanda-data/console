@@ -91,6 +91,15 @@ async function openProduceJsonEditor(page: Page) {
   return editor;
 }
 
+// The create page opens on the Visual lane.
+async function openPipelineYamlEditor(page: Page) {
+  await page.goto('/rp-connect/create');
+  await page.getByRole('tab', { name: 'YAML' }).click();
+  const editor = page.locator('.monaco-editor').first();
+  await expect(editor).toBeVisible({ timeout: 15_000 });
+  return editor;
+}
+
 async function expectJsonValidationWhileTyping(page: Page, editor: Locator) {
   await editor.click({ position: { x: 150, y: 40 } });
   await page.keyboard.press('ControlOrMeta+A');
@@ -180,9 +189,7 @@ test('a rejected Documentation chunk keeps Messages available and reload recover
 
 test('the pipeline YAML editor loads local validation on demand', async ({ page, errors, testInfo }) => {
   const workers = trackWorkers(page);
-  await page.goto('/rp-connect/create');
-  const editor = page.locator('.monaco-editor').first();
-  await expect(editor).toBeVisible({ timeout: 15_000 });
+  const editor = await openPipelineYamlEditor(page);
   await editor.click({ position: { x: 150, y: 40 } });
   await page.keyboard.insertText('input: ]');
   await expect(editor.locator('.squiggly-error').first()).toBeVisible();
