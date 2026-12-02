@@ -39,6 +39,7 @@ import type { FC, ReactNode } from 'react';
 import { useCallback, useId, useMemo, useState } from 'react';
 import { useExecuteRangeQuery, useListQueries } from 'react-query/api/observability';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { compactCount } from 'utils/number-format';
 import {
   formatChartTimestamp,
   formatTooltipLabel,
@@ -46,8 +47,6 @@ import {
   mergeTimeSeries,
 } from 'utils/pipeline-throughput.utils';
 import { calculateTimeRange, getEvenlySpacedTimeTicks, getTimeRanges, type TimeRange } from 'utils/time-range';
-
-import { compactCount } from '../utils/read-until';
 
 // Cap at 12h: the range-query backend can't serve a wider window at its default resolution (Prometheus' 11k-point limit).
 const TIME_RANGES = getTimeRanges(12 * 60 * 60 * 1000);

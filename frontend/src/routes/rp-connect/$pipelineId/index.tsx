@@ -24,6 +24,8 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/rp-connect/$pipelineId/')({
   staticData: {
     title: 'Pipeline Details',
+    // The pipeline page draws its own title bar.
+    breadcrumbOnlyHeader: true,
   },
   validateSearch: searchSchema,
   component: PipelinePage,

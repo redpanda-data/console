@@ -32,10 +32,11 @@ export const isPipelineFeatureEnabled = (flag: PipelineFeatureFlag): boolean =>
 
 /**
  * Whether pipelines can use `${secrets.NAME}`: embedded Console always has Cloud's secret store, standalone
- * Console only when its backend serves one, as the Secrets Store sidebar entry does.
+ * Console only once its backend reports serving one, as the Secrets Store sidebar entry does.
  */
 export const usePipelineSecretsAvailable = (): boolean => {
-  const secretStore = useSupportedFeaturesStore((s) => s.rpcnSecretsApi);
+  // Before endpoint compatibility loads, every service reads as supported.
+  const secretStore = useSupportedFeaturesStore((s) => s.endpointCompatibility !== null && s.rpcnSecretsApi);
   return isEmbedded() || secretStore;
 };
 
