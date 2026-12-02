@@ -307,6 +307,18 @@ describe('the AddUserStep', () => {
     expect(createUserMock).not.toHaveBeenCalled();
   });
 
+  test('without a secret store, never reports the step valid, so a parent keeps submit disabled', async () => {
+    secretStore.available = false;
+    const { transport } = buildTransport();
+    const onValidityChange = rs.fn();
+    renderCapturingResult({ selectionMode: 'new', onValidityChange }, transport);
+
+    fireEvent.input(await screen.findByPlaceholderText('Enter a username'), { target: { value: 'test-user' } });
+
+    await waitFor(() => expect(onValidityChange).toHaveBeenCalled());
+    expect(onValidityChange).not.toHaveBeenCalledWith(true);
+  });
+
   // ── SASL path ──────────────────────────────────────────────────────────────
 
   describe('the SASL path', () => {

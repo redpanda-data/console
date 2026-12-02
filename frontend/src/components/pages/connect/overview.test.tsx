@@ -65,14 +65,28 @@ describe('connect overview mount', () => {
   });
 
   it('renders the new pipelines list standalone when the backend has pipelines', async () => {
-    useSupportedFeaturesStore.setState({ pipelinesApi: true });
+    useSupportedFeaturesStore.setState({
+      endpointCompatibility: { kafkaVersion: '', endpoints: [] },
+      pipelinesApi: true,
+    });
     renderPage(false);
 
     await waitFor(() => expect(screen.getByRole('button', { name: NEW_LIST_CTA })).toBeInTheDocument());
   });
 
+  it('waits for endpoint compatibility before choosing the standalone page', () => {
+    useSupportedFeaturesStore.setState({ endpointCompatibility: null, pipelinesApi: true });
+    renderPage(false);
+
+    expect(screen.queryByRole('button', { name: NEW_LIST_CTA })).not.toBeInTheDocument();
+    expect(screen.queryByText('Using Redpanda Connect')).not.toBeInTheDocument();
+  });
+
   it('shows the Redpanda Connect intro standalone without pipelines', async () => {
-    useSupportedFeaturesStore.setState({ pipelinesApi: false });
+    useSupportedFeaturesStore.setState({
+      endpointCompatibility: { kafkaVersion: '', endpoints: [] },
+      pipelinesApi: false,
+    });
     renderPage(false);
     await waitFor(() => expect(screen.getByText('Using Redpanda Connect')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: NEW_LIST_CTA })).not.toBeInTheDocument();

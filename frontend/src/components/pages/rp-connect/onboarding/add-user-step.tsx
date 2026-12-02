@@ -1206,7 +1206,8 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
       hasServiceAccount,
       serviceAccountName: serviceAccount.serviceAccountName,
       isServiceAccountPending: serviceAccount.isServiceAccountPending,
-      isFormValid: form.formState.isValid,
+      // Without a secret store the step can never succeed, so it never reports valid.
+      isFormValid: usePipelineSecretsAvailable() && form.formState.isValid,
       onValidityChange,
     });
 

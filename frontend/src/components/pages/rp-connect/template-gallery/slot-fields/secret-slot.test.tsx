@@ -11,7 +11,7 @@
 
 import { create } from '@bufbuild/protobuf';
 import { createRouterTransport } from '@connectrpc/connect';
-import { afterEach, describe, expect, it, rs } from '@rstest/core';
+import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core';
 import { Form } from 'components/redpanda-ui/components/form';
 import { ListSecretsResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
 import { listSecrets } from 'protogen/redpanda/api/console/v1alpha1/secret-SecretService_connectquery';
@@ -53,8 +53,16 @@ function renderSlot() {
 }
 
 describe('the secret slot', () => {
+  const initialFeatures = useSupportedFeaturesStore.getState();
+  // Standalone: the backend has reported its services.
+  beforeEach(() => {
+    useSupportedFeaturesStore.setState({
+      endpointCompatibility: { kafkaVersion: '', endpoints: [] },
+      rpcnSecretsApi: true,
+    });
+  });
   afterEach(() => {
-    useSupportedFeaturesStore.setState({ rpcnSecretsApi: true });
+    useSupportedFeaturesStore.setState(initialFeatures, true);
   });
 
   it('picks or creates a secret where there is a secret store', async () => {
