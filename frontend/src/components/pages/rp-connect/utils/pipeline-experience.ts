@@ -31,12 +31,12 @@ export const isPipelineFeatureEnabled = (flag: PipelineFeatureFlag): boolean =>
   !isEmbedded() || isFeatureFlagEnabled(flag);
 
 /**
- * Whether pipelines can use `${secrets.NAME}`: Cloud always has a secret store, self-hosted Console only
- * when `secretStore` is configured.
+ * Whether pipelines can use `${secrets.NAME}`: embedded Console always has Cloud's secret store, standalone
+ * Console only when its backend serves one, as the Secrets Store sidebar entry does.
  */
 export const usePipelineSecretsAvailable = (): boolean => {
   const secretStore = useSupportedFeaturesStore((s) => s.rpcnSecretsApi);
-  return !isSelfHostedPipelines() || secretStore;
+  return isEmbedded() || secretStore;
 };
 
 /**

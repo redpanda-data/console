@@ -115,7 +115,11 @@ import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema
 import type { AddTopicFormData, BaseStepRef, UserStepRef, UserStepSubmissionData } from '../types/wizard';
 import { navigateToConnectClusters } from '../utils/navigation';
 import { changedNodeIds } from '../utils/pipeline-diff';
-import { isPipelineFeatureEnabled, isSelfHostedPipelines } from '../utils/pipeline-experience';
+import {
+  isPipelineFeatureEnabled,
+  isSelfHostedPipelines,
+  usePipelineSecretsAvailable,
+} from '../utils/pipeline-experience';
 import { parsePipelineFlowTree, shouldOfferTemplate } from '../utils/pipeline-flow-parser';
 import { enclosingNodeId, mapLintHintsToNodes, nodeLineRanges } from '../utils/pipeline-lint';
 import { useCreateModeInitialYaml } from '../utils/use-create-mode-initial-yaml';
@@ -690,6 +694,7 @@ function SidebarPanel({
   // The full-document parses below tolerate stale YAML — defer it off the per-keystroke critical path.
   const deferredYaml = useDeferredValue(yamlContent);
   const offerTemplate = useShouldOfferTemplate(deferredYaml);
+  const secretsAvailable = usePipelineSecretsAvailable();
   const { activeNodeId, handleSelectNode } = useEditorNodeSync(deferredYaml);
   const showTemplateCta = canEdit && Boolean(onBrowseTemplates) && offerTemplate;
 
@@ -727,16 +732,18 @@ function SidebarPanel({
                   <Zap />
                   Variables
                 </Button>
-                <Button
-                  className="max-w-fit"
-                  icon={<Plus />}
-                  onClick={() => onOpenCommandMenu('secrets')}
-                  size="xs"
-                  variant="outline"
-                >
-                  <KeyRound />
-                  Secrets
-                </Button>
+                {secretsAvailable ? (
+                  <Button
+                    className="max-w-fit"
+                    icon={<Plus />}
+                    onClick={() => onOpenCommandMenu('secrets')}
+                    size="xs"
+                    variant="outline"
+                  >
+                    <KeyRound />
+                    Secrets
+                  </Button>
+                ) : null}
                 <Button
                   className="max-w-fit"
                   icon={<Plus />}
