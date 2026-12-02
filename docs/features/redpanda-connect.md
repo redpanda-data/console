@@ -61,14 +61,24 @@ Console:
 redpandaConnect:
   kubernetes:
     enabled: true
-    # The Kubernetes pipeline API's Service. An https:// address connects with TLS.
-    address: http://redpanda-connect-api.redpanda.svc:8080
-    # The token the pipeline API expects. Set it from a Secret, for example with the
-    # REDPANDACONNECT_KUBERNETES_TOKEN environment variable.
+    # The Kubernetes pipeline API's Service.
+    address: redpanda-connect-api.redpanda.svc:8080
+    # The token the pipeline API expects, at least 32 characters. Set it from a Secret, for example
+    # with the REDPANDACONNECT_KUBERNETES_TOKEN environment variable. Surrounding whitespace, such
+    # as a token file's newline, is ignored.
     token: <shared token>
+    # When the pipeline API serves TLS:
+    # tls:
+    #   enabled: true
+    #   caFilepath: /etc/tls/ca.crt
+    #   # Optional client certificate:
+    #   # certFilepath: /etc/tls/tls.crt
+    #   # keyFilepath: /etc/tls/tls.key
 
 # Optional: pipeline secrets, which the pipeline API keeps as Kubernetes Secrets in the pipelines'
-# namespace.
+# namespace. Console offers them only while the pipeline API serves them. The Kubernetes secret store
+# holds pipeline secrets only, so it cannot be combined with secretStore.kafkaConnect, and its name
+# prefix is set on the pipeline API.
 secretStore:
   enabled: true
   kubernetes:
@@ -95,8 +105,10 @@ kubernetes:
   # kubeconfig: /path/to/kubeconfig
   # context: my-cluster
 secretStore:
-  # Must match Console's secretStore.kubernetes.enabled.
+  # Console offers secrets when its secretStore.kubernetes is enabled and this is too.
   enabled: true
+  # Prefix of the secret IDs pipelines reference.
+  # secretNamePrefix: ""
 # tls:
 #   enabled: true
 #   certFile: /etc/tls/tls.crt
