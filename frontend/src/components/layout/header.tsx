@@ -174,8 +174,8 @@ function AppPageHeader() {
 export default AppPageHeader;
 
 /**
- * Whether the matched route draws its own title bar (`staticData.breadcrumbOnlyHeader`, or the pipeline
- * pages). Embedded, the Cloud host draws the chrome, so such a route has no header at all.
+ * Whether the matched route draws its own title bar (`staticData.breadcrumbOnlyHeader`). Embedded, the
+ * Cloud host draws the chrome, so such a route has no header at all.
  *
  * Resolved from the pathname rather than `useMatches()`: committed matches lag the
  * location by a render on soft navigation, flashing the title row on the way in.
@@ -183,16 +183,10 @@ export default AppPageHeader;
 function useRouteOwnsTitleRow() {
   const router = useRouter();
   const { pathname } = useLocation();
-  const matchRoute = useMatchRoute();
 
   const [matchedRoutes] = router.getMatchedRoutes(pathname);
-  const isPipelinePage = Boolean(
-    matchRoute({ to: '/rp-connect/$pipelineId' }) ||
-      matchRoute({ to: '/rp-connect/$pipelineId/edit' }) ||
-      matchRoute({ to: '/rp-connect/create' })
-  );
 
-  return isPipelinePage || matchedRoutes.some((route) => route.options.staticData?.breadcrumbOnlyHeader);
+  return matchedRoutes.some((route) => route.options.staticData?.breadcrumbOnlyHeader);
 }
 
 /**
