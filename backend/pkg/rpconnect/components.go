@@ -102,17 +102,6 @@ type methodCategory struct {
 	Category string `json:"category"`
 }
 
-// ListComponents returns the components of the embedded schema in the shape the
-// ListComponents endpoint serves. The returned message is shared; clone it
-// before mutating.
-func ListComponents() (*dataplanev1.ComponentList, error) {
-	catalog, err := fullCatalog()
-	if err != nil {
-		return nil, err
-	}
-	return catalog.Components(), nil
-}
-
 func buildComponentList(schema listSchema) *dataplanev1.ComponentList {
 	return &dataplanev1.ComponentList{
 		Version:           schema.Version,

@@ -20,9 +20,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestListComponents(t *testing.T) {
-	list, err := ListComponents()
+func fullCatalog(t *testing.T) *Catalog {
+	t.Helper()
+	catalog, err := NewCatalog(Exclusions{})
 	require.NoError(t, err)
+	return catalog
+}
+
+func TestListComponents(t *testing.T) {
+	list := fullCatalog(t).Components()
 	assert.NotEmpty(t, list.GetVersion())
 
 	var redpanda bool
@@ -38,12 +44,9 @@ func TestListComponents(t *testing.T) {
 	assert.NotEmpty(t, list.GetBloblangFunctions())
 }
 
-func TestGetJSONSchema(t *testing.T) {
-	out, err := GetJSONSchema()
-	require.NoError(t, err)
-
+func TestJSONSchema(t *testing.T) {
 	var doc map[string]any
-	require.NoError(t, json.Unmarshal(out, &doc))
+	require.NoError(t, json.Unmarshal(fullCatalog(t).JSONSchema(), &doc))
 	assert.Contains(t, doc, "properties")
 }
 
@@ -94,8 +97,7 @@ output:
 		},
 	}
 
-	linter, err := NewLinter()
-	require.NoError(t, err)
+	linter := fullCatalog(t).NewLinter()
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			lints, err := linter.LintPipelineConfig([]byte(tc.config))
@@ -107,16 +109,14 @@ output:
 func TestLinterEnvVarLookup(t *testing.T) {
 	config := "input:\n  generate:\n    mapping: 'root = \"${GREETING}\"'\noutput:\n  drop: {}\n"
 
-	strict, err := NewLinter(WithEnvVarLookup(func(context.Context, string) (string, bool) { return "", false }))
-	require.NoError(t, err)
+	strict := fullCatalog(t).NewLinter(WithEnvVarLookup(func(context.Context, string) (string, bool) { return "", false }))
 	lints, err := strict.LintPipelineConfig([]byte(config))
 	require.NoError(t, err)
 	require.Len(t, lints, 1)
 	assert.Equal(t, service.LintMissingEnvVar, lints[0].Type)
 	assert.True(t, strings.Contains(lints[0].What, "GREETING"))
 
-	lenient, err := NewLinter(WithEnvVarLookup(func(context.Context, string) (string, bool) { return "x", true }))
-	require.NoError(t, err)
+	lenient := fullCatalog(t).NewLinter(WithEnvVarLookup(func(context.Context, string) (string, bool) { return "x", true }))
 	lints, err = lenient.LintPipelineConfig([]byte(config))
 	require.NoError(t, err)
 	assert.Empty(t, lints)
