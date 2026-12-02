@@ -17,6 +17,8 @@ const PipelinePage = lazy(() => import('../../../components/pages/rp-connect/pip
 export const Route = createFileRoute('/rp-connect/$pipelineId/edit')({
   staticData: {
     title: 'Edit Pipeline',
+    // The pipeline page draws its own title bar.
+    breadcrumbOnlyHeader: true,
   },
   component: PipelinePage,
 });
