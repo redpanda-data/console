@@ -127,6 +127,26 @@ func TestCatalogExclusions(t *testing.T) {
 	}
 }
 
+func TestCatalogFieldExclusions(t *testing.T) {
+	restricted, err := NewCatalog(Exclusions{Fields: []string{"init_files"}})
+	require.NoError(t, err)
+
+	for _, config := range []string{
+		"input:\n  sql_raw:\n    driver: postgres\n    dsn: postgres://example.com/db\n    query: select 1\n    init_files: [/etc/passwd]\noutput:\n  drop: {}\n",
+		"input:\n  generate:\n    mapping: root = {}\ncache_resources:\n  - label: c\n    sql:\n      driver: postgres\n      dsn: postgres://example.com/db\n      table: t\n      key_column: k\n      value_column: v\n      init_files: [/etc/passwd]\noutput:\n  drop: {}\n",
+	} {
+		lints, err := restricted.NewLinter().LintPipelineConfig([]byte(config))
+		require.NoError(t, err)
+		require.Len(t, lints, 1)
+		assert.Equal(t, "field init_files not recognised", lints[0].What)
+	}
+
+	lints, err := restricted.NewLinter().LintPipelineConfig([]byte("input:\n  sql_raw:\n    driver: postgres\n    dsn: postgres://example.com/db\n    query: select 1\noutput:\n  drop: {}\n"))
+	require.NoError(t, err)
+	assert.Empty(t, lints, "the component itself stays")
+	assert.Contains(t, componentNames(t, restricted, "inputs"), "sql_raw")
+}
+
 func TestCatalogRejectsAnUnknownSection(t *testing.T) {
 	_, err := NewCatalog(Exclusions{Components: map[string][]string{"widgets": {"x"}}})
 	require.ErrorContains(t, err, `"widgets"`)
