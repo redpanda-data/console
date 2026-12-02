@@ -285,6 +285,7 @@ const PrincipalRow: FC<PrincipalRowProps> = ({ group, isExpanded, onToggle, onDe
                     <TableRow>
                       <TableHead>Resource Type</TableHead>
                       <TableHead>Resource</TableHead>
+                      <TableHead>Pattern</TableHead>
                       <TableHead>Operation</TableHead>
                       <TableHead>Permission</TableHead>
                       <TableHead>Host</TableHead>
@@ -299,7 +300,7 @@ const PrincipalRow: FC<PrincipalRowProps> = ({ group, isExpanded, onToggle, onDe
                   </TableBody>
                   {group.roleAclGroups.map((rg) => (
                     <TableBody key={rg.roleName}>
-                      <RoleAclGroupRow colSpan={6} roleName={rg.roleName} />
+                      <RoleAclGroupRow colSpan={7} roleName={rg.roleName} />
                       {rg.acls.map((acl, i) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: no stable key
                         <AclTableRow key={i} {...acl} />

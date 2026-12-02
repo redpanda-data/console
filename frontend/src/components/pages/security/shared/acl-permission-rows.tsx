@@ -19,6 +19,7 @@ type AclPermissionRowProps = FlatAclEntry & {
 export const AclPermissionRow = ({
   resourceType,
   resourceName,
+  patternType,
   operation,
   permissionType,
   host,
@@ -35,6 +36,7 @@ export const AclPermissionRow = ({
     <TableCell>
       <span className="font-mono">{resourceName}</span>
     </TableCell>
+    <TableCell>{patternType}</TableCell>
     <TableCell>{operation}</TableCell>
     <TableCell>
       <PermissionTypeText permissionType={permissionType} />
