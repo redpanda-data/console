@@ -27,6 +27,14 @@ type Exclusions struct {
 	Components map[string][]string
 	// BloblangFunctions are the Bloblang functions to remove, such as "file".
 	BloblangFunctions []string
+	// Fields are config fields to remove from every component that has them,
+	// such as "init_files".
+	Fields []string
+}
+
+// componentSections are the schema sections that list components.
+var componentSections = []string{
+	"buffers", "caches", "inputs", "metrics", "outputs", "processors", "rate-limits", "scanners", "tracers",
 }
 
 // Catalog is the embedded schema without the excluded components and Bloblang
@@ -83,47 +91,113 @@ func (c *Catalog) NewLinter(opts ...LinterOption) *Linter {
 // excludeFromSchema removes the excluded entries from a `list --format
 // json-full` schema, leaving every other key as it is.
 func excludeFromSchema(raw []byte, ex Exclusions) ([]byte, error) {
-	sections := make(map[string][]string, len(ex.Components)+1)
-	for section, names := range ex.Components {
-		sections[section] = names
-	}
-	if len(ex.BloblangFunctions) > 0 {
-		sections["bloblang-functions"] = ex.BloblangFunctions
-	}
-	if len(sections) == 0 {
+	if len(ex.Components) == 0 && len(ex.BloblangFunctions) == 0 && len(ex.Fields) == 0 {
 		return raw, nil
 	}
-
 	var schema map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal schema: %w", err)
 	}
-	for section, names := range sections {
-		entries, ok := schema[section]
-		if !ok {
+	for section := range ex.Components {
+		if !slices.Contains(componentSections, section) {
 			return nil, fmt.Errorf("the schema has no %q section", section)
 		}
-		var items []json.RawMessage
-		if err := json.Unmarshal(entries, &items); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal schema section %q: %w", section, err)
+	}
+	for _, section := range componentSections {
+		entries, ok := schema[section]
+		if !ok {
+			continue
 		}
-		kept := make([]json.RawMessage, 0, len(items))
-		for _, item := range items {
-			var named struct {
-				Name string `json:"name"`
-			}
-			if err := json.Unmarshal(item, &named); err != nil {
-				return nil, fmt.Errorf("failed to read a name in schema section %q: %w", section, err)
-			}
-			if !slices.Contains(names, named.Name) {
-				kept = append(kept, item)
-			}
-		}
-		out, err := json.Marshal(kept)
+		out, err := filterSection(entries, ex.Components[section], ex.Fields)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to filter schema section %q: %w", section, err)
 		}
 		schema[section] = out
 	}
+	if len(ex.BloblangFunctions) > 0 {
+		out, err := filterSection(schema["bloblang-functions"], ex.BloblangFunctions, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to filter Bloblang functions: %w", err)
+		}
+		schema["bloblang-functions"] = out
+	}
 	return json.Marshal(schema)
+}
+
+// filterSection drops the entries named in names, and the fields from the
+// config of the entries it keeps.
+func filterSection(raw json.RawMessage, names, fields []string) (json.RawMessage, error) {
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, err
+	}
+	kept := make([]json.RawMessage, 0, len(items))
+	for _, item := range items {
+		var entry struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(item, &entry); err != nil {
+			return nil, err
+		}
+		if slices.Contains(names, entry.Name) {
+			continue
+		}
+		if len(fields) > 0 {
+			trimmed, err := dropFields(item, fields)
+			if err != nil {
+				return nil, err
+			}
+			item = trimmed
+		}
+		kept = append(kept, item)
+	}
+	return json.Marshal(kept)
+}
+
+// dropFields removes the named top-level fields from a component's config,
+// returning item itself when it has none of them.
+func dropFields(item json.RawMessage, fields []string) (json.RawMessage, error) {
+	var component map[string]json.RawMessage
+	if err := json.Unmarshal(item, &component); err != nil {
+		return nil, err
+	}
+	rawConfig, ok := component["config"]
+	if !ok {
+		return item, nil
+	}
+	var config map[string]json.RawMessage
+	if err := json.Unmarshal(rawConfig, &config); err != nil {
+		return nil, err
+	}
+	rawChildren, ok := config["children"]
+	if !ok {
+		return item, nil
+	}
+	var children []json.RawMessage
+	if err := json.Unmarshal(rawChildren, &children); err != nil {
+		return nil, err
+	}
+	kept := make([]json.RawMessage, 0, len(children))
+	for _, child := range children {
+		var named struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(child, &named); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(fields, named.Name) {
+			kept = append(kept, child)
+		}
+	}
+	if len(kept) == len(children) {
+		return item, nil
+	}
+	var err error
+	if config["children"], err = json.Marshal(kept); err != nil {
+		return nil, err
+	}
+	if component["config"], err = json.Marshal(config); err != nil {
+		return nil, err
+	}
+	return json.Marshal(component)
 }
