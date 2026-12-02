@@ -53,9 +53,13 @@ does, so they match the Connect image pipelines run and the components it turns 
 - **"The Kubernetes pipeline API at … is unreachable"** in Console: the pipeline API pod, its Service, or
   the NetworkPolicy. Console's `redpandaConnect.kubernetes.address` must match the Service.
 - **"The Kubernetes pipeline API rejected Console's token"**: the two tokens differ.
-- **The pipeline API pod is not ready**: `/readyz` says why, usually the Role or a missing `Pipeline` CRD.
-- **Who changed a pipeline**: the pipeline API logs every change at info level with the Console user
-  (`pipeline api call`, `principal`); reads are logged at debug level, failures at warn.
+- **The pipeline API pod is not ready**: its log says why (`not ready: cannot list pipelines`), usually the
+  Role or a missing `Pipeline` CRD.
+- **"The Kubernetes API rejected the pipeline API's service account credentials"**: the pipeline API's
+  own service account token, not Console's.
+- **Who changed a pipeline**: the pipeline API logs every change with the Console user (`pipeline api
+  call`, `principal`). Reads are logged too with `logLevel: debug`; failures on the API's side, and calls
+  with a wrong token, at warn.
 - **A pipeline does not start**: its logs in Console include the lint init container, and
   `kubectl describe rpcn <id>` shows the operator's conditions.
 
@@ -135,6 +139,8 @@ secretStore:
   enabled: true
   # Prefix of the secret IDs pipelines reference.
   # secretNamePrefix: ""
+# debug, info, warn or error. At debug the access log also shows reads, such as who listed secrets.
+logLevel: info
 components:
   # Offer every component and Bloblang function, including those that run programs or read the pod's
   # files (see Security). Off by default.
@@ -176,7 +182,8 @@ spec:
             - name: REDPANDA_CONNECT_API_TOKEN
               valueFrom: {secretKeyRef: {name: redpanda-connect-api-token, key: token}}
           ports: [{name: http, containerPort: 8080}]
-          # /readyz fails until the API can list Pipelines: a missing CRD or Role shows on the pod.
+          # /readyz fails until the API has listed Pipelines once, so a missing CRD or Role keeps a new
+          # pod out of service; after that, a Kubernetes API outage shows on each call instead.
           readinessProbe: {httpGet: {path: /readyz, port: http}}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
           volumeMounts: [{name: config, mountPath: /etc/pipeline-api}]
