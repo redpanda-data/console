@@ -25,7 +25,7 @@
     "lint:check:file": "ultracite check",
     "lint:file": "ultracite fix",
     "lint:fix": "ultracite fix && bun run lint:policy",
-    "lint:policy": "oxlint --config .oxlintrc.json",
+    "lint:policy": "OXLINT_TSGOLINT_PATH=./node_modules/.bin/tsrs-lint oxlint --config .oxlintrc.json",
     "load-git-hooks": "cd .. && git config core.hooksPath \"./.git-hooks\"",
     "prepare": "lefthook install",
     "preview": "rsbuild preview",
