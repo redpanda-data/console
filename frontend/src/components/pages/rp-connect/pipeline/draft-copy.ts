@@ -9,12 +9,13 @@
  * by the Apache License, Version 2.0
  */
 
-import { isFeatureFlagEnabled } from 'config';
 import { type Pipeline, Pipeline_State } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { pluralize } from 'utils/string';
 import { prettyMilliseconds } from 'utils/utils';
 
-export const areDraftsEnabled = (): boolean => isFeatureFlagEnabled('enableRpcnPipelineDrafts');
+import { isPipelineFeatureEnabled } from '../utils/pipeline-experience';
+
+export const areDraftsEnabled = (): boolean => isPipelineFeatureEnabled('enableRpcnPipelineDrafts');
 
 export const isDraft = (pipeline: { state?: Pipeline_State } | undefined): boolean =>
   pipeline?.state === Pipeline_State.DRAFT;
