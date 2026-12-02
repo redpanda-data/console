@@ -8,8 +8,10 @@ import {
 import { api } from 'state/backend-api';
 import type {
   SchemaRegistryCompatibilityMode,
+  SchemaRegistryCompatibilityModeRead,
   SchemaRegistryCompatibilityModeWithDefault,
   SchemaRegistryMode,
+  SchemaRegistryModeRead,
   SchemaRegistryModeWithDefault,
   SchemaRegistrySubject,
   SchemaRegistrySubjectDetails,
@@ -39,8 +41,8 @@ const STALE_TIME_MEDIUM = 30_000; // 30 seconds
 
 export type SchemaRegistryContextResponse = {
   name: string;
-  mode: SchemaRegistrySubjectDetails['mode'];
-  compatibility: SchemaRegistrySubjectDetails['compatibility'];
+  mode: SchemaRegistryModeRead;
+  compatibility: SchemaRegistryCompatibilityModeRead;
 };
 
 export const useSchemaRegistryContextsQuery = (enabled = true) =>

@@ -47,6 +47,7 @@ import {
 import { api } from '../../../state/backend-api';
 import {
   type SchemaRegistryCompatibilityMode,
+  type SchemaRegistryCompatibilityModeRead,
   SchemaRegistryCompatibilityModes,
   type SchemaRegistryCompatibilityModeWithDefault,
   type SchemaRegistrySubjectDetails,
@@ -215,7 +216,7 @@ function useSaveCompatibility({ subjectName, contextName }: SchemaEditTarget, on
 function EditSchemaCompatibility(p: {
   subjectName?: string;
   contextName?: string;
-  contextCompatibility?: SchemaRegistrySubjectDetails['compatibility'];
+  contextCompatibility?: SchemaRegistryCompatibilityModeRead;
   schemaMode: string | null | undefined;
   schemaCompatibility: SchemaRegistryCompatibilityMode | null | undefined;
   schemaDetails: SchemaRegistrySubjectDetails | undefined;
@@ -228,7 +229,7 @@ function EditSchemaCompatibility(p: {
     (x: SchemaRegistryVersionedSchema) => x.version === schemaDetails.latestActiveVersion
   );
 
-  const getInitialCompatibility = (): SchemaRegistrySubjectDetails['compatibility'] => {
+  const getInitialCompatibility = (): SchemaRegistryCompatibilityModeRead => {
     if (contextName !== null && contextName !== undefined && contextName !== '') {
       return contextCompatibility ?? SchemaRegistryCompatibilityModes.DEFAULT;
     }
@@ -238,7 +239,7 @@ function EditSchemaCompatibility(p: {
         : schemaCompatibility;
     return source ?? SchemaRegistryCompatibilityModes.DEFAULT;
   };
-  const [configMode, setConfigMode] = useState<SchemaRegistrySubjectDetails['compatibility']>(getInitialCompatibility);
+  const [configMode, setConfigMode] = useState<SchemaRegistryCompatibilityModeRead>(getInitialCompatibility);
 
   if (subjectName !== null && subjectName !== undefined && subjectName !== '' && !schema) {
     return (

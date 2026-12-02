@@ -46,7 +46,11 @@ import {
   useUpdateSubjectModeMutation,
 } from '../../../react-query/api/schema-registry';
 import { api } from '../../../state/backend-api';
-import type { SchemaRegistrySubjectDetails, SchemaRegistryVersionedSchema } from '../../../state/rest-interfaces';
+import type {
+  SchemaRegistryModeRead,
+  SchemaRegistrySubjectDetails,
+  SchemaRegistryVersionedSchema,
+} from '../../../state/rest-interfaces';
 import { useSupportedFeaturesStore } from '../../../state/supported-features';
 import { isNonEmptyString } from '../../../utils/string-utils';
 import { PageContent } from '../../misc/page-content';
@@ -164,7 +168,7 @@ function EditSchemaMode({
   onClose: () => void;
   subjectName?: string;
   contextName?: string;
-  contextMode?: SchemaRegistrySubjectDetails['mode'];
+  contextMode?: SchemaRegistryModeRead;
   schemaDetails?: SchemaRegistrySubjectDetails;
 }) {
   const fencedReason = useClusterFenceGuard().reasonFor('editSchemas');
@@ -175,7 +179,7 @@ function EditSchemaMode({
     (x: SchemaRegistryVersionedSchema) => x.version === schemaDetails.latestActiveVersion
   );
 
-  const getInitialMode = (): SchemaRegistrySubjectDetails['mode'] => {
+  const getInitialMode = (): SchemaRegistryModeRead => {
     if (contextName !== null && contextName !== undefined && contextName !== '') {
       return contextMode ?? SchemaRegistryModes.DEFAULT;
     }
@@ -184,7 +188,7 @@ function EditSchemaMode({
     }
     return schemaMode ?? SchemaRegistryModes.READWRITE;
   };
-  const [selectedMode, setSelectedMode] = useState<SchemaRegistrySubjectDetails['mode']>(getInitialMode);
+  const [selectedMode, setSelectedMode] = useState<SchemaRegistryModeRead>(getInitialMode);
 
   const allOptions: {
     value: SchemaRegistryModeWithDefault;

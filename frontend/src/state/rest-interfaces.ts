@@ -741,6 +741,7 @@ export type BrokerWithConfigAndStorage = {
 // GET /schema-registry/mode
 export type SchemaRegistryMode = 'READWRITE' | 'READONLY' | 'IMPORT';
 export type SchemaRegistryModeWithDefault = 'DEFAULT' | SchemaRegistryMode;
+export type SchemaRegistryModeRead = SchemaRegistryModeWithDefault | 'UNKNOWN';
 
 export type SchemaRegistryModeResponse = {
   isConfigured?: false; // can only ever be undefined (schema reg is configured properly), or false (is not configured)
@@ -758,6 +759,7 @@ export type SchemaRegistryCompatibilityMode =
   | 'FULL_TRANSITIVE';
 
 export type SchemaRegistryCompatibilityModeWithDefault = 'DEFAULT' | SchemaRegistryCompatibilityMode;
+export type SchemaRegistryCompatibilityModeRead = SchemaRegistryCompatibilityModeWithDefault | 'UNKNOWN';
 
 export const SchemaRegistryCompatibilityModes = {
   DEFAULT: 'DEFAULT',
@@ -796,8 +798,8 @@ export type SchemaRegistrySchemaTypesResponse = {
 export type SchemaRegistrySubjectDetails = {
   name: string;
   type: SchemaTypeType;
-  compatibility: SchemaRegistryCompatibilityModeWithDefault | 'UNKNOWN';
-  mode: SchemaRegistryModeWithDefault | 'UNKNOWN';
+  compatibility: SchemaRegistryCompatibilityModeRead;
+  mode: SchemaRegistryModeRead;
   versions: SchemaRegistrySubjectDetailsVersion[];
   latestActiveVersion: number;
   schemas: SchemaRegistryVersionedSchema[];
