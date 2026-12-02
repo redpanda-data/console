@@ -207,6 +207,7 @@ function computeAllFeatures(c: EndpointCompatibility | null) {
     shadowLinkRoleSync: compute(Feature.ShadowLinkRoleSync),
     schemaRegistryContexts: compute(Feature.SchemaRegistryContexts),
     sqlApi: compute(Feature.SQLService),
+    observabilityApi: compute(Feature.ObservabilityService),
     featureErrors: errors,
   };
 }
@@ -240,6 +241,8 @@ type SupportedFeaturesStore = {
   shadowLinkRoleSync: boolean;
   schemaRegistryContexts: boolean;
   sqlApi: boolean;
+  /** The observability service serves Prometheus queries, such as a pipeline's throughput. */
+  observabilityApi: boolean;
 
   // Actions
   setEndpointCompatibility: (ec: EndpointCompatibility) => void;
@@ -332,6 +335,9 @@ const Features = {
   },
   get sqlApi() {
     return useSupportedFeaturesStore.getState().sqlApi;
+  },
+  get observabilityApi() {
+    return useSupportedFeaturesStore.getState().observabilityApi;
   },
 };
 
