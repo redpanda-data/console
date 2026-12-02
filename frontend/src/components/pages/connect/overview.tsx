@@ -96,10 +96,13 @@ const WrapKafkaConnectOverview: FunctionComponent<{
 
   const isKafkaConnectEnabled = kafkaConnectors?.isConfigured === true;
   const hasPipelinesApi = useSupportedFeaturesStore((s) => s.pipelinesApi);
+  // Before endpoint compatibility loads, every service reads as supported.
+  const endpointsLoaded = useSupportedFeaturesStore((s) => s.endpointCompatibility !== null);
 
   return (
     <KafkaConnectOverview
       defaultView={props.defaultTab ?? ''}
+      endpointsLoaded={endpointsLoaded}
       hasPipelinesApi={hasPipelinesApi}
       isKafkaConnectEnabled={isKafkaConnectEnabled}
       isLoadingKafkaConnectors={isLoadingKafkaConnectors}
@@ -110,6 +113,7 @@ const WrapKafkaConnectOverview: FunctionComponent<{
 
 class KafkaConnectOverview extends PageComponent<{
   defaultView: string;
+  endpointsLoaded: boolean;
   hasPipelinesApi: boolean;
   isKafkaConnectEnabled: boolean;
   isLoadingKafkaConnectors: boolean;
@@ -129,10 +133,18 @@ class KafkaConnectOverview extends PageComponent<{
     });
   }
 
+  // Wherever pipelines exist, the new list. Standalone waits for endpoint compatibility to know.
+  renderPipelineList() {
+    if (!(isEmbedded() || this.props.endpointsLoaded)) {
+      return <WaitingRedpanda />;
+    }
+    return <PipelineListPage defaultTab={getDefaultView(this.props.defaultView).initialTab} />;
+  }
+
   render() {
-    // Wherever pipelines exist, the new list; without them, the Redpanda Connect intro and Kafka Connect tabs.
-    if (isEmbedded() || this.props.hasPipelinesApi) {
-      return <PipelineListPage />;
+    // Without pipelines, the Redpanda Connect intro and Kafka Connect tabs.
+    if (isEmbedded() || !this.props.endpointsLoaded || this.props.hasPipelinesApi) {
+      return this.renderPipelineList();
     }
     if (this.props.isLoadingKafkaConnectors) {
       return <WaitingRedpanda />;

@@ -11,7 +11,7 @@
 
 import { create } from '@bufbuild/protobuf';
 import { createRouterTransport } from '@connectrpc/connect';
-import { describe, expect, it, rs } from '@rstest/core';
+import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import type { editor } from 'monaco-editor';
 import { ListSecretsResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
@@ -97,6 +97,18 @@ function getHeading(name: string) {
 function queryHeading(name: string) {
   return screen.queryByRole('heading', { name, level: 5 });
 }
+
+// Standalone: the backend has reported a secret store.
+const initialFeatures = useSupportedFeaturesStore.getState();
+beforeEach(() => {
+  useSupportedFeaturesStore.setState({
+    endpointCompatibility: { kafkaVersion: '', endpoints: [] },
+    rpcnSecretsApi: true,
+  });
+});
+afterEach(() => {
+  useSupportedFeaturesStore.setState(initialFeatures, true);
+});
 
 describe('the PipelineCommandMenu', () => {
   it('dialog variant renders all category group headings', async () => {
@@ -280,21 +292,14 @@ describe('the PipelineCommandMenu', () => {
         rpc(listUsers, () => create(ListUsersResponseSchema, {}));
       });
 
-      try {
-        render(
-          <PipelineCommandMenu editorInstance={createMockEditor()} onOpenChange={rs.fn()} open variant="dialog" />,
-          {
-            transport,
-          }
-        );
+      render(<PipelineCommandMenu editorInstance={createMockEditor()} onOpenChange={rs.fn()} open variant="dialog" />, {
+        transport,
+      });
 
-        expect(await screen.findByRole('button', { name: 'Create topic' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Create secret' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Secrets' })).not.toBeInTheDocument();
-        expect(listSecretsCalled).not.toHaveBeenCalled();
-      } finally {
-        useSupportedFeaturesStore.setState({ rpcnSecretsApi: true });
-      }
+      expect(await screen.findByRole('button', { name: 'Create topic' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create secret' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Secrets' })).not.toBeInTheDocument();
+      expect(listSecretsCalled).not.toHaveBeenCalled();
     });
 
     it('"All" tab shows all three create buttons', async () => {
