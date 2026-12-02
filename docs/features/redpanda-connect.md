@@ -29,8 +29,8 @@ browser ──> Console ──(token + user)──> Kubernetes pipeline API ─�
             authorizes the user           its own service account     Pipeline, Secret     runs the pods
 ```
 
-- Console authorizes every call with its own RBAC (view and edit access to Redpanda Connect), then
-  forwards it with a shared token and the user's name, which the pipeline API records as a pipeline's
+- Console authorizes every call with its own RBAC (`viewer` to see pipelines, `admin` to change them;
+  see [Security](#security)), then forwards it with a shared token and the user's name, which the pipeline API records as a pipeline's
   creator. Console forwards no browser headers.
 - The pipeline API accepts a call only with the token, so give it a `ClusterIP` Service and a
   NetworkPolicy that admits only Console.
@@ -67,7 +67,7 @@ redpandaConnect:
     # with the REDPANDACONNECT_KUBERNETES_TOKEN environment variable. Surrounding whitespace, such
     # as a token file's newline, is ignored.
     token: <shared token>
-    # When the pipeline API serves TLS:
+    # When the pipeline API serves TLS. An https:// address needs this, and an http:// one refuses it.
     # tls:
     #   enabled: true
     #   caFilepath: /etc/tls/ca.crt
@@ -102,8 +102,9 @@ kubernetes:
   # allowBootstrapUser is set.
   # userRef: connect-pipelines
   # allowBootstrapUser: false
-  # Value of ${REDPANDA_SCHEMA_REGISTRY_URL}. Without it, pipelines that use the variable are rejected.
-  # schemaRegistryUrl: http://redpanda.redpanda.svc.cluster.local:8081
+  # Value of ${REDPANDA_SCHEMA_REGISTRY_URL}, which the editor and templates fill in for Schema
+  # Registry. Without it, pipelines that use the variable are rejected.
+  schemaRegistryUrl: http://redpanda.redpanda.svc.cluster.local:8081
   # Outside a cluster, the pipeline API uses $KUBECONFIG or ~/.kube/config. Both can be overridden:
   # kubeconfig: /path/to/kubeconfig
   # context: my-cluster
@@ -289,7 +290,8 @@ enforce this:
 - **Admin role to change pipelines.** With `redpandaConnect.kubernetes` on, creating, changing,
   starting, stopping and deleting a pipeline needs the `admin` role, and so does changing a secret when
   the Kubernetes secret store is on, since a secret's value ends up in the pipelines that use it.
-  Viewing pipelines and their logs needs `viewer`. Logs can contain message data.
+  Viewing pipelines and their logs needs `viewer`. Logs can contain message data. The UI still shows
+  pipeline actions to users without `admin`; they fail with a permission error.
 - **No local programs or files.** Pipelines cannot use what runs programs or reads the pod's files,
   which include its service account token, into messages or queries: the `command`, `subprocess`,
   `wasm`, `redpanda_data_transform` and `javascript` processors, the `file`, `csv`, `parquet`,
