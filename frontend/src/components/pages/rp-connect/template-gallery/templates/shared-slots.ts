@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-// biome-ignore lint/suspicious/noTemplateCurlyInString: ${secrets.X} is Cloud secret syntax shown in copy, not a JS template string.
+// biome-ignore lint/suspicious/noTemplateCurlyInString: ${secrets.X} is pipeline secret syntax shown in copy, not a JS template string.
 
 import type { SecretSlot, StringSlot, TopicSlot } from '../pipeline-template-types';
 
@@ -33,7 +33,7 @@ export const dsnSlot = (
   section,
   kind: 'secret',
   label: `${dbName} connection DSN`,
-  description: `Stored as a Cloud secret. Referenced in YAML as \${secrets.${suggested}}.`,
+  description: `Stored as a secret. Referenced in YAML as \${secrets.${suggested}}.`,
   suggestedName: suggested,
   required: true,
   schemaField,

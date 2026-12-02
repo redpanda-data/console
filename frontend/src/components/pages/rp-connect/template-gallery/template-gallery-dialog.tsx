@@ -265,7 +265,7 @@ export const TemplateGalleryDialog = ({ open, onClose, onSubmit }: TemplateGalle
           <StepBackHeader
             backLabel="Back to template form"
             backTestId="template-add-secret-back"
-            description="Create a new Cloud secret. It will be auto-selected on the form when you return."
+            description="Create a new secret. It will be auto-selected on the form when you return."
             onBack={() => setView({ kind: 'form' })}
             title="Add a secret"
           />
