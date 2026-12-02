@@ -14,10 +14,8 @@ import (
 	_ "embed"
 )
 
-// This schema is generated from the Redpanda Connect image the Redpanda
-// Operator deploys by default, with the command:
-//
-//	docker run --rm docker.redpanda.com/redpandadata/connect:<version> list --format json-full | jq -c --sort-keys 'del(.date)' > ./data/schema.json
+// This schema is generated with the command:
+// benthos list --format json-full-scrubbed > ./data/schema.json
 //
 //go:embed data/schema.json
 var schemaBytes []byte
