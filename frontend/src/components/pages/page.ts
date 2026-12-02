@@ -11,13 +11,7 @@
 
 import React from 'react';
 
-import {
-  useApiStore,
-  usePipelinesStore,
-  useRolesStore,
-  useRpcnSecretManagerStore,
-  useTransformsStore,
-} from '../../state/backend-api';
+import { useApiStore, useRolesStore, useTransformsStore } from '../../state/backend-api';
 import { type BreadcrumbEntry, type BreadcrumbOptions, setPageHeader } from '../../state/ui-state';
 
 //
@@ -60,8 +54,6 @@ export abstract class PageComponent<TRouteParams = NoRouteParams> extends React.
     this._storeUnsubscribers = [
       useApiStore.subscribe(update),
       useRolesStore.subscribe(update),
-      usePipelinesStore.subscribe(update),
-      useRpcnSecretManagerStore.subscribe(update),
       useTransformsStore.subscribe(update),
     ];
     // Force a re-render to catch any store updates that arrived before this subscription was set up

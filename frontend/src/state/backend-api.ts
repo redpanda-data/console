@@ -147,21 +147,6 @@ import type {
   PublishMessageResponse,
 } from '../protogen/redpanda/api/console/v1alpha1/publish_messages_pb';
 import type { ListTransformsResponse } from '../protogen/redpanda/api/console/v1alpha1/transform_pb';
-import {
-  GetPipelinesBySecretsRequestSchema as GetPipelinesBySecretsRequestSchemaDataPlane,
-  type Pipeline,
-  type PipelineCreate,
-  type PipelineUpdate,
-} from '../protogen/redpanda/api/dataplane/v1/pipeline_pb';
-import {
-  type CreateSecretRequest,
-  type DeleteSecretRequest,
-  type ListSecretScopesRequest,
-  ListSecretsRequestSchema as ListSecretsRequestSchemaDataPlane,
-  Scope,
-  type Secret,
-  type UpdateSecretRequest,
-} from '../protogen/redpanda/api/dataplane/v1/secret_pb';
 import { appendWithSlackCap, boundedAppend, pruneMapToKeys } from '../utils/bounded-array';
 import { getBuildDate } from '../utils/env';
 import fetchWithTimeout from '../utils/fetch-with-timeout';
@@ -2200,191 +2185,6 @@ export const rolesApi = new Proxy<RolesState>({} as RolesState, {
   },
 });
 
-type PipelinesState = ReturnType<typeof _pipelinesCreator>;
-type SetPipelinesState = (partial: Partial<PipelinesState>) => void;
-
-const _pipelinesCreator = (set: SetPipelinesState) => ({
-  pipelines: undefined as undefined | Pipeline[],
-  pipelinesError: null as ConnectError | null,
-
-  async refreshPipelines(_force: boolean): Promise<void> {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    set({ pipelinesError: null });
-    const pipelines = await collectPages(async (pageToken) => {
-      const res = await client.listPipelines({ request: { pageSize: 500, pageToken } }).catch((error: ConnectError) => {
-        set({ pipelinesError: error });
-      });
-      const response = res?.response;
-      return response ? { items: response.pipelines, nextPageToken: response.nextPageToken } : undefined;
-    });
-
-    set({ pipelines });
-  },
-
-  async deletePipeline(id: string) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    await client.deletePipeline({ request: { id } });
-  },
-  async createPipeline(pipeline: PipelineCreate) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    return await client.createPipeline({ request: { pipeline } });
-  },
-  async updatePipeline(id: string, pipelineUpdate: PipelineUpdate) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    return await client.updatePipeline({
-      request: {
-        id,
-        pipeline: pipelineUpdate,
-      },
-    });
-  },
-  async startPipeline(id: string) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    await client.startPipeline({ request: { id } });
-  },
-  async stopPipeline(id: string) {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('pipelines client is not initialized');
-    }
-
-    await client.stopPipeline({ request: { id } });
-  },
-});
-const usePipelinesStore = zustandCreate(_pipelinesCreator);
-
-export const pipelinesApi = new Proxy<PipelinesState>({} as PipelinesState, {
-  get(_, prop: string | symbol) {
-    return Reflect.get(usePipelinesStore.getState(), prop);
-  },
-  set(_, prop: string | symbol, value: unknown) {
-    usePipelinesStore.setState({ [prop]: value });
-    return true;
-  },
-});
-
-type RpcnSecretManagerState = ReturnType<typeof _rpcnSecretManagerCreator>;
-type SetRpcnSecretManagerState = (partial: Partial<RpcnSecretManagerState>) => void;
-type GetRpcnSecretManagerState = () => RpcnSecretManagerState;
-
-const _rpcnSecretManagerCreator = (set: SetRpcnSecretManagerState, get: GetRpcnSecretManagerState) => ({
-  secrets: undefined as undefined | Secret[],
-  secretsByPipeline: undefined as { secretId: string; pipelines: Pipeline[] }[] | undefined,
-  isEnable: true,
-
-  async refreshSecrets(_force: boolean): Promise<void> {
-    const client = appConfig.rpcnSecretsClient;
-    if (!client) {
-      throw new Error('redpanda connect secret client is not initialized');
-    }
-
-    // handle error in order to avoid crash app for this request
-    const secretsByPipeline = await get()
-      .getPipelinesBySecret()
-      .catch(() => []);
-    set({ secretsByPipeline });
-
-    const secrets = await collectPages(async (pageToken) => {
-      const res = await client.listSecrets({
-        request: create(ListSecretsRequestSchemaDataPlane, { pageToken, pageSize: 100 }),
-      });
-      const response = res.response;
-      return response ? { items: response.secrets, nextPageToken: response.nextPageToken } : undefined;
-    });
-
-    set({ secrets });
-  },
-
-  async delete(secret: DeleteSecretRequest) {
-    const client = appConfig.rpcnSecretsClient;
-    if (!client) {
-      throw new Error('redpanda connect secret client is not initialized');
-    }
-
-    await client.deleteSecret({ request: secret });
-  },
-  async create(secret: CreateSecretRequest) {
-    const client = appConfig.rpcnSecretsClient;
-    if (!client) {
-      throw new Error('redpanda connect secret client is not initialized');
-    }
-
-    await client.createSecret({ request: secret });
-  },
-  async update(_id: string, updateSecretRequest: UpdateSecretRequest) {
-    const client = appConfig.rpcnSecretsClient;
-    if (!client) {
-      throw new Error('redpanda connect secret client is not initialized');
-    }
-
-    await client.updateSecret({ request: updateSecretRequest });
-  },
-  async checkScope(listSecretScopesRequest: ListSecretScopesRequest) {
-    const client = appConfig.rpcnSecretsClient;
-    if (!client) {
-      throw new Error('redpanda connect secret client is not initialized');
-    }
-
-    const res = await client.listSecretScopes({
-      request: listSecretScopesRequest,
-    });
-
-    if (!res.response) {
-      set({ isEnable: false });
-      return;
-    }
-
-    const isEnable = res.response?.scopes.some((scope) => scope === Scope.REDPANDA_CONNECT);
-    set({ isEnable });
-    return isEnable;
-  },
-  async getPipelinesBySecret() {
-    const client = appConfig.pipelinesClient;
-    if (!client) {
-      throw new Error('redpanda connect dataplane pipeline is not initialized');
-    }
-
-    const pipelinesBySecrets = await client.getPipelinesBySecrets({
-      request: create(GetPipelinesBySecretsRequestSchemaDataPlane),
-    });
-    return pipelinesBySecrets.response?.pipelinesForSecret.map(({ secretId, pipelines }) => ({
-      secretId,
-      pipelines,
-    }));
-  },
-});
-const useRpcnSecretManagerStore = zustandCreate(_rpcnSecretManagerCreator);
-
-export const rpcnSecretManagerApi = new Proxy<RpcnSecretManagerState>({} as RpcnSecretManagerState, {
-  get(_, prop: string | symbol) {
-    return Reflect.get(useRpcnSecretManagerStore.getState(), prop);
-  },
-  set(_, prop: string | symbol, value: unknown) {
-    useRpcnSecretManagerStore.setState({ [prop]: value });
-    return true;
-  },
-});
-
 type TransformsClient = NonNullable<typeof appConfig.transformsClient>;
 
 // One page of transforms; a failed request ends the listing like an empty page.
@@ -2960,14 +2760,7 @@ function useApiStoreHook<T>(selector: (state: ApiState) => T): T {
   return useStore(useApiStore, selector);
 }
 
-export {
-  useApiStore,
-  useApiStoreHook,
-  usePipelinesStore,
-  useRolesStore,
-  useRpcnSecretManagerStore,
-  useTransformsStore,
-};
+export { useApiStore, useApiStoreHook, useRolesStore, useTransformsStore };
 
 export const api = new Proxy<apiStoreType>({} as apiStoreType, {
   get(_, prop: string | symbol) {
@@ -3096,22 +2889,4 @@ function parseResponseJson(text: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-type PaginatedItems<T> = { items: T[]; nextPageToken?: string };
-
-function collectPages<T>(fetchPage: (pageToken: string) => Promise<PaginatedItems<T> | undefined>): Promise<T[]> {
-  const items: T[] = [];
-  const nextPage = async (pageToken: string): Promise<T[]> => {
-    const page = await fetchPage(pageToken);
-    if (!page) {
-      return items;
-    }
-    items.push(...page.items);
-    if (!page.nextPageToken) {
-      return items;
-    }
-    return nextPage(page.nextPageToken);
-  };
-  return nextPage('');
 }

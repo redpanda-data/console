@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { getWizardConnectionData, useRpcnWizardStore } from 'state/rpcn-wizard-store';
+import { getWizardConnectionData } from 'state/rpcn-wizard-store';
 
 import { generateYamlFromWizardData } from './yaml';
 import type { ConnectComponentSpec } from '../types/schema';
@@ -18,23 +18,20 @@ import type { ConnectComponentSpec } from '../types/schema';
 const DEFAULT_TIMEOUT_MS = 3000;
 
 /**
- * Resolves the create-mode initial YAML and pushes it via `onResolved`.
- * - Serverless: waits for the component list, then generates from wizard session data.
- *   getWizardConnectionData() reads sessionStorage directly, so no store-hydration gate is needed.
- * - Non-serverless: restores persisted YAML from the in-memory onboarding store.
+ * Resolves the serverless create-mode initial YAML and pushes it via `onResolved`: waits for the component
+ * list, then generates from wizard session data. getWizardConnectionData() reads sessionStorage directly,
+ * so no store-hydration gate is needed.
  */
 export function useCreateModeInitialYaml(opts: {
   enabled: boolean;
   isServerlessMode: boolean;
   components: ConnectComponentSpec[];
-  isPipelineDiagramsEnabled: boolean;
   onResolved: (yaml: string) => void;
   timeoutMs?: number;
 }): {
   isInitializing: boolean;
 } {
-  const { enabled, isServerlessMode, components, isPipelineDiagramsEnabled, timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
-  const persistedYamlContent = useRpcnWizardStore((s) => s.yamlContent);
+  const { enabled, isServerlessMode, components, timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
   const onResolvedRef = useRef(opts.onResolved);
   onResolvedRef.current = opts.onResolved;
 
@@ -60,25 +57,11 @@ export function useCreateModeInitialYaml(opts: {
 
     const { input, output } = getWizardConnectionData();
     const yaml = generateYamlFromWizardData(input, output, components);
-
-    if (yaml && !isPipelineDiagramsEnabled) {
-      useRpcnWizardStore.getState().setYamlContent({ yamlContent: yaml });
-    }
-
     if (yaml) {
       onResolvedRef.current(yaml);
     }
     setResolved(true);
-  }, [enabled, isServerlessMode, components, isPipelineDiagramsEnabled, resolved, timedOut]);
-
-  // Non-serverless path: restore persisted YAML from in-memory store
-  useEffect(() => {
-    if (!enabled || isServerlessMode || isPipelineDiagramsEnabled || resolved || !persistedYamlContent) {
-      return;
-    }
-    onResolvedRef.current(persistedYamlContent);
-    setResolved(true);
-  }, [enabled, isServerlessMode, isPipelineDiagramsEnabled, persistedYamlContent, resolved]);
+  }, [enabled, isServerlessMode, components, resolved, timedOut]);
 
   return { isInitializing: enabled && isServerlessMode && !resolved && !timedOut };
 }

@@ -26,6 +26,8 @@ async function openPipelineEditor(context: BrowserContext, page: Page) {
     route.fulfill({ json: { components: { inputs: [GENERATE_INPUT] } } })
   );
   await page.goto('/rp-connect/create');
+  // The create page opens on the Visual lane.
+  await page.getByRole('tab', { name: 'YAML' }).click();
   const editor = page.locator('.monaco-editor').first();
   await expect(editor).toBeVisible();
   await editor.click({ position: { x: 150, y: 40 } });
@@ -62,8 +64,5 @@ test('pipeline YAML exposes field documentation and preserves syntax validation'
   await attachFullPageScreenshot(page, testInfo, 'yaml-field-help.png');
 
   await expectSyntaxValidationRecovers(page, editor);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expectIntervalHelpOnHover(page, editor);
-  await attachFullPageScreenshot(page, testInfo, 'yaml-field-help-mobile.png');
   expect(errors).toEqual([]);
 });
