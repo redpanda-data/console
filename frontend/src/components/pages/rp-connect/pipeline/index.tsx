@@ -57,7 +57,7 @@ import {
   selectAutosaveEntry,
   useRpcnEditorAutosaveStore,
 } from 'state/rpcn-editor-autosave';
-import { Feature, isSupported, useSupportedFeaturesStore } from 'state/supported-features';
+import { useSupportedFeaturesStore } from 'state/supported-features';
 import { type BreadcrumbEntry, useUIStateStore } from 'state/ui-state';
 import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
@@ -412,8 +412,7 @@ const canFollowLogs = (state: Pipeline_State): boolean =>
   (isSelfHostedPipelines() && (state === Pipeline_State.STARTING || state === Pipeline_State.ERROR));
 
 function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
-  // Subscribed so the throughput card appears once endpoint compatibility has loaded.
-  const endpointsLoaded = useSupportedFeaturesStore((s) => s.endpointCompatibility !== null);
+  const observabilityApi = useSupportedFeaturesStore((s) => s.observabilityApi);
   if (!pipeline) {
     return (
       <div className="flex min-h-96 items-center justify-center text-body text-muted-foreground">
@@ -424,7 +423,7 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
   // Standalone Console has throughput when its observability service is configured with Prometheus.
   const showThroughput = isEmbedded()
     ? isFeatureFlagEnabled(isServerless() ? 'enableDataplaneObservabilityServerless' : 'enableDataplaneObservability')
-    : endpointsLoaded && isSupported(Feature.ObservabilityService);
+    : observabilityApi;
   return (
     // Natural height on purpose: this lane scrolls with the page, so logs pagination sits right below
     // the table.

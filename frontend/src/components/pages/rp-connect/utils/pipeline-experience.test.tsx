@@ -31,8 +31,10 @@ import {
   usePipelineSecretsAvailable,
 } from './pipeline-experience';
 
-const secretsAvailable = (secretStore: boolean) => {
-  useSupportedFeaturesStore.setState({ rpcnSecretsApi: secretStore });
+const LOADED = { kafkaVersion: '', endpoints: [] };
+
+const secretsAvailable = (secretStore: boolean, endpointCompatibility: typeof LOADED | null = LOADED) => {
+  useSupportedFeaturesStore.setState({ endpointCompatibility, rpcnSecretsApi: secretStore });
   return renderHook(() => usePipelineSecretsAvailable()).result.current;
 };
 
@@ -43,8 +45,9 @@ describe('pipeline experience', () => {
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
   });
 
+  const initialFeatures = useSupportedFeaturesStore.getState();
   afterEach(() => {
-    useSupportedFeaturesStore.setState({ rpcnSecretsApi: true });
+    useSupportedFeaturesStore.setState(initialFeatures, true);
   });
 
   test('self-hosted Kubernetes pipelines get the full experience and the Connect docs', () => {
@@ -76,10 +79,12 @@ describe('pipeline experience', () => {
     expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(false);
   });
 
-  test('standalone pipelines use secrets only when the backend serves a secret store', () => {
+  test('standalone pipelines use secrets only once the backend reports a secret store', () => {
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
     expect(secretsAvailable(false)).toBe(false);
     expect(secretsAvailable(true)).toBe(true);
+    // Before endpoint compatibility loads, every service reads as supported.
+    expect(secretsAvailable(true, null)).toBe(false);
 
     // A Redpanda Cloud dataplane browsed without the Cloud UI serves no secret store either.
     mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = false;

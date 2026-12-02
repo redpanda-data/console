@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import { compactCount } from 'utils/number-format';
 import { type Document, isAlias, isMap, isScalar, isSeq, Pair, parseDocument, Scalar, YAMLMap } from 'yaml';
 
 import type { InputEndBehavior, InputEndKind } from './input-end-behavior';
@@ -220,11 +221,7 @@ export function describeDuration(value: string): string {
 
 // ── Display ────────────────────────────────────────────────────────────────
 
-const COMPACT_NUMBER = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const FULL_NUMBER = new Intl.NumberFormat('en');
-
-/** A message count in short form, as stop rows and run history show it: "1K", "12.5K". */
-export const compactCount = (n: number): string => COMPACT_NUMBER.format(n);
 
 export type StopConditionSummary = {
   /** Fits a one-line label, e.g. "1K msgs · idle 30s". */
