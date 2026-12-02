@@ -34,15 +34,6 @@ func WithEnvVarLookup(fn func(ctx context.Context, key string) (string, bool)) L
 	}
 }
 
-// NewLinter creates a linter for the full embedded schema.
-func NewLinter(opts ...LinterOption) (*Linter, error) {
-	catalog, err := fullCatalog()
-	if err != nil {
-		return nil, err
-	}
-	return catalog.NewLinter(opts...), nil
-}
-
 // LintYAMLConfig attempts to parse a config in YAML format and, if successful,
 // returns a slice of linting errors, or an error if the parsing failed.
 func (l *Linter) LintYAMLConfig(config []byte) ([]service.Lint, error) {
