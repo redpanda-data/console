@@ -223,6 +223,8 @@ function CommandGroupHeading({ children, separator }: { children: React.ReactNod
 type CommandMenuContentProps = {
   contextualVariables: Array<{ name: string }>;
   secrets: string[];
+  /** Without a secret store there is nothing to pick or create. */
+  secretsAvailable: boolean;
   allTopics: string[];
   users: string[];
   showCategoryFilter: boolean;
@@ -235,6 +237,7 @@ type CommandMenuContentProps = {
 function CommandMenuContent({
   contextualVariables,
   secrets,
+  secretsAvailable,
   allTopics,
   users,
   showCategoryFilter,
@@ -265,7 +268,7 @@ function CommandMenuContent({
           >
             <ToggleGroupItem value="all">All</ToggleGroupItem>
             <ToggleGroupItem value="variables">Variables</ToggleGroupItem>
-            <ToggleGroupItem value="secrets">Secrets</ToggleGroupItem>
+            {secretsAvailable ? <ToggleGroupItem value="secrets">Secrets</ToggleGroupItem> : null}
             <ToggleGroupItem value="topics">Topics</ToggleGroupItem>
             <ToggleGroupItem value="users">Users</ToggleGroupItem>
           </ToggleGroup>
@@ -314,9 +317,9 @@ function CommandMenuContent({
           </CommandGroup>
         ) : null}
       </CommandList>
-      {(show('secrets') || show('topics') || show('users')) && (
+      {((secretsAvailable && show('secrets')) || show('topics') || show('users')) && (
         <div className="flex flex-wrap gap-1 border-t !border-input bg-surface-recess px-2 py-1">
-          {show('secrets') && (
+          {secretsAvailable && show('secrets') && (
             <Button icon={<PlusIcon />} onClick={() => onOpenSubDialog('secrets')} variant="ghost">
               Create secret
             </Button>
@@ -398,7 +401,7 @@ function useCommandMenuSecrets(open: boolean, yamlContent: string) {
     const existingSet = new Set(secrets);
     return referenced.filter((name) => !existingSet.has(name));
   }, [yamlContent, secrets]);
-  return { secrets, missingSecrets };
+  return { secrets, missingSecrets, secretsAvailable };
 }
 
 function useCommandMenuTopics(open: boolean, yamlContent: string, hideInternal: boolean) {
@@ -690,7 +693,7 @@ export const PipelineCommandMenu = (props: PipelineCommandMenuProps) => {
   const isPopover = props.variant === 'popover';
   const [activeFilter, setActiveFilter] = useFilterResetOnOpen(open, initialFilter);
   const [subDialog, setSubDialog] = useState<SubDialog | null>(null);
-  const { secrets, missingSecrets } = useCommandMenuSecrets(open, yamlContent);
+  const { secrets, missingSecrets, secretsAvailable } = useCommandMenuSecrets(open, yamlContent);
   const allTopics = useCommandMenuTopics(open, yamlContent, hideInternal);
   const users = useCommandMenuUsers(open, hideInternal);
 
@@ -723,6 +726,7 @@ export const PipelineCommandMenu = (props: PipelineCommandMenuProps) => {
       }}
       onSelect={handleSelect}
       secrets={secrets}
+      secretsAvailable={secretsAvailable}
       showCategoryFilter={!isPopover}
       users={users}
     />
