@@ -147,7 +147,11 @@ func TestCatalogFieldExclusions(t *testing.T) {
 	assert.Contains(t, componentNames(t, restricted, "inputs"), "sql_raw")
 }
 
-func TestCatalogRejectsAnUnknownSection(t *testing.T) {
-	_, err := NewCatalog(Exclusions{Components: map[string][]string{"widgets": {"x"}}})
-	require.ErrorContains(t, err, `"widgets"`)
+func TestCatalogRejectsWhatTheSchemaDoesNotHave(t *testing.T) {
+	_, err := NewCatalog(Exclusions{
+		Components:        map[string][]string{"widgets": {"x"}, "processors": {"comand", "command"}},
+		BloblangFunctions: []string{"flie"},
+		Fields:            []string{"init_flies"},
+	})
+	require.EqualError(t, err, "the schema has no bloblang-functions/flie, fields/init_flies, processors/comand, widgets/x to exclude")
 }

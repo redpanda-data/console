@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/redpanda-data/benthos/v4/public/service"
 
@@ -98,35 +99,62 @@ func excludeFromSchema(raw []byte, ex Exclusions) ([]byte, error) {
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal schema: %w", err)
 	}
-	for section := range ex.Components {
-		if !slices.Contains(componentSections, section) {
-			return nil, fmt.Errorf("the schema has no %q section", section)
-		}
-	}
+	removed := removals{}
 	for _, section := range componentSections {
 		entries, ok := schema[section]
 		if !ok {
 			continue
 		}
-		out, err := filterSection(entries, ex.Components[section], ex.Fields)
+		out, err := filterSection(entries, section, ex.Components[section], ex.Fields, removed)
 		if err != nil {
 			return nil, fmt.Errorf("failed to filter schema section %q: %w", section, err)
 		}
 		schema[section] = out
 	}
 	if len(ex.BloblangFunctions) > 0 {
-		out, err := filterSection(schema["bloblang-functions"], ex.BloblangFunctions, nil)
+		out, err := filterSection(schema[bloblangFunctions], bloblangFunctions, ex.BloblangFunctions, nil, removed)
 		if err != nil {
 			return nil, fmt.Errorf("failed to filter Bloblang functions: %w", err)
 		}
-		schema["bloblang-functions"] = out
+		schema[bloblangFunctions] = out
+	}
+	if missing := removed.missing(ex); len(missing) > 0 {
+		return nil, fmt.Errorf("the schema has no %s to exclude", strings.Join(missing, ", "))
 	}
 	return json.Marshal(schema)
 }
 
+const bloblangFunctions = "bloblang-functions"
+
+// removals records what excludeFromSchema removed, keyed by section and name,
+// so that a misspelt or renamed exclusion fails instead of excluding nothing.
+type removals map[string]bool
+
+func (r removals) add(section, name string) {
+	r[section+"/"+name] = true
+}
+
+func (r removals) missing(ex Exclusions) []string {
+	var missing []string
+	check := func(section string, names []string) {
+		for _, name := range names {
+			if !r[section+"/"+name] {
+				missing = append(missing, section+"/"+name)
+			}
+		}
+	}
+	for section, names := range ex.Components {
+		check(section, names)
+	}
+	check(bloblangFunctions, ex.BloblangFunctions)
+	check("fields", ex.Fields)
+	slices.Sort(missing)
+	return missing
+}
+
 // filterSection drops the entries named in names, and the fields from the
 // config of the entries it keeps.
-func filterSection(raw json.RawMessage, names, fields []string) (json.RawMessage, error) {
+func filterSection(raw json.RawMessage, section string, names, fields []string, removed removals) (json.RawMessage, error) {
 	var items []json.RawMessage
 	if err := json.Unmarshal(raw, &items); err != nil {
 		return nil, err
@@ -140,10 +168,11 @@ func filterSection(raw json.RawMessage, names, fields []string) (json.RawMessage
 			return nil, err
 		}
 		if slices.Contains(names, entry.Name) {
+			removed.add(section, entry.Name)
 			continue
 		}
 		if len(fields) > 0 {
-			trimmed, err := dropFields(item, fields)
+			trimmed, err := dropFields(item, fields, removed)
 			if err != nil {
 				return nil, err
 			}
@@ -156,7 +185,7 @@ func filterSection(raw json.RawMessage, names, fields []string) (json.RawMessage
 
 // dropFields removes the named top-level fields from a component's config,
 // returning item itself when it has none of them.
-func dropFields(item json.RawMessage, fields []string) (json.RawMessage, error) {
+func dropFields(item json.RawMessage, fields []string, removed removals) (json.RawMessage, error) {
 	var component map[string]json.RawMessage
 	if err := json.Unmarshal(item, &component); err != nil {
 		return nil, err
@@ -185,7 +214,9 @@ func dropFields(item json.RawMessage, fields []string) (json.RawMessage, error) 
 		if err := json.Unmarshal(child, &named); err != nil {
 			return nil, err
 		}
-		if !slices.Contains(fields, named.Name) {
+		if slices.Contains(fields, named.Name) {
+			removed.add("fields", named.Name)
+		} else {
 			kept = append(kept, child)
 		}
 	}
