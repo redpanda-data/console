@@ -68,12 +68,12 @@ describe('useTopicSettingsStore messages view settings', () => {
     expect(useTopicSettingsStore.getState().getRowDensity('topic-b')).toBe(DEFAULT_ROW_DENSITY);
   });
 
-  test('getMessageColumns falls back to defaults when unset or empty', () => {
+  test('getMessageColumns reuses the default columns when unset or empty', () => {
     const store = useTopicSettingsStore.getState();
-    expect(store.getMessageColumns('unknown-topic')).toStrictEqual(DEFAULT_MESSAGE_COLUMNS);
+    expect(store.getMessageColumns('unknown-topic')).toBe(DEFAULT_MESSAGE_COLUMNS);
 
     store.setMessageColumns('topic-a', []);
-    expect(useTopicSettingsStore.getState().getMessageColumns('topic-a')).toStrictEqual(DEFAULT_MESSAGE_COLUMNS);
+    expect(useTopicSettingsStore.getState().getMessageColumns('topic-a')).toBe(DEFAULT_MESSAGE_COLUMNS);
   });
 
   test('setMessageColumns stores order and visibility; missing columns are restored on read', () => {

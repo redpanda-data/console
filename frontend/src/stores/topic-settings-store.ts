@@ -192,7 +192,7 @@ export const useTopicSettingsStore = create<TopicSettingsStore>()(
           const topic = get().perTopicSettings.find((t) => t.topicName === topicName);
           const columns = topic?.messageColumns;
           if (!columns || columns.length === 0) {
-            return structuredClone(DEFAULT_MESSAGE_COLUMNS);
+            return DEFAULT_MESSAGE_COLUMNS;
           }
           // Heal entries corrupted by the legacy assignDeep array merge (which
           // duplicated some column ids and dropped others): keep the first

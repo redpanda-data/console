@@ -11,14 +11,10 @@
 
 import { useParams } from '@tanstack/react-router';
 import { Spinner } from 'components/redpanda-ui/components/spinner';
-import { AuthenticationMethod } from 'protogen/redpanda/api/console/v1alpha1/authentication_pb';
 import { Component } from 'react';
-import { isObject } from 'utils/type-guards';
-import { z } from 'zod';
 
+import { assertLoginCallbackSucceeded } from './login-callback-response';
 import { appGlobal } from '../../state/app-global';
-import { api } from '../../state/backend-api';
-import type { UserData } from '../../state/rest-interfaces';
 import { uiState } from '../../state/ui-state';
 import { getBasePath } from '../../utils/env';
 import { fetchWithTimeout } from '../../utils/fetch-with-timeout';
@@ -35,29 +31,6 @@ function readOAuthError(searchParams: URLSearchParams): string {
     .trim();
 }
 
-const callbackUserDataSchema = z.object({
-  displayName: z.string(),
-  avatarUrl: z.string(),
-  canViewConsoleUsers: z.boolean(),
-  canListAcls: z.boolean(),
-  canListQuotas: z.boolean(),
-  canReassignPartitions: z.boolean(),
-  canPatchConfigs: z.boolean(),
-  canCreateRoles: z.boolean(),
-  canManageUsers: z.boolean(),
-  canViewPermissionsList: z.boolean(),
-  canManageLicense: z.boolean(),
-  canViewSchemas: z.boolean(),
-  canCreateSchemas: z.boolean(),
-  canDeleteSchemas: z.boolean(),
-  canManageSchemaRegistry: z.boolean(),
-  canViewDebugBundle: z.boolean(),
-  canListTransforms: z.boolean(),
-  canCreateTransforms: z.boolean(),
-  canDeleteTransforms: z.boolean(),
-  authenticationMethod: z.enum(AuthenticationMethod),
-});
-
 async function fetchLoginCallback(provider: string, query: string): Promise<void> {
   const url = `./auth/callbacks/${provider}${query}`;
 
@@ -66,16 +39,7 @@ async function fetchLoginCallback(provider: string, query: string): Promise<void
     cache: 'no-cache',
     mode: 'no-cors',
   });
-  const text = await response.text();
-  const obj: unknown = JSON.parse(text);
-  // console.log('complete login response: ' + text);
-  if (response.ok) {
-    const userData: UserData = callbackUserDataSchema.parse(obj);
-    api.userData = userData;
-  } else {
-    // try to read as error object
-    throw new Error(isObject(obj) && typeof obj.message === 'string' ? obj.message : 'Login callback failed');
-  }
+  await assertLoginCallbackSucceeded(response);
 }
 class LoginCompletePage extends Component<{
   provider: string;
