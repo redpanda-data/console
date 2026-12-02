@@ -10,10 +10,6 @@
 package rpconnect
 
 import (
-	"encoding/json"
-	"fmt"
-	"sync"
-
 	dataplanev1 "github.com/redpanda-data/console/backend/pkg/protogen/redpanda/api/dataplane/v1"
 )
 
@@ -106,19 +102,15 @@ type methodCategory struct {
 	Category string `json:"category"`
 }
 
-var componentList = sync.OnceValues(func() (*dataplanev1.ComponentList, error) {
-	var schema listSchema
-	if err := json.Unmarshal(schemaBytes, &schema); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal schema: %w", err)
-	}
-	return buildComponentList(schema), nil
-})
-
 // ListComponents returns the components of the embedded schema in the shape the
 // ListComponents endpoint serves. The returned message is shared; clone it
 // before mutating.
 func ListComponents() (*dataplanev1.ComponentList, error) {
-	return componentList()
+	catalog, err := fullCatalog()
+	if err != nil {
+		return nil, err
+	}
+	return catalog.Components(), nil
 }
 
 func buildComponentList(schema listSchema) *dataplanev1.ComponentList {

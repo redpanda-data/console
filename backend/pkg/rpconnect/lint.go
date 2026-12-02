@@ -34,18 +34,13 @@ func WithEnvVarLookup(fn func(ctx context.Context, key string) (string, bool)) L
 	}
 }
 
-// NewLinter creates a new Linter instance.
+// NewLinter creates a linter for the full embedded schema.
 func NewLinter(opts ...LinterOption) (*Linter, error) {
-	schema, err := parsedSchema()
+	catalog, err := fullCatalog()
 	if err != nil {
 		return nil, err
 	}
-
-	linter := schema.NewStreamConfigLinter()
-	for _, opt := range opts {
-		opt(linter)
-	}
-	return &Linter{linter: linter}, nil
+	return catalog.NewLinter(opts...), nil
 }
 
 // LintYAMLConfig attempts to parse a config in YAML format and, if successful,
