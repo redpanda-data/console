@@ -24,8 +24,10 @@ import { renderHook } from 'test-utils';
 
 import { isPipelineFeatureEnabled, usePipelineSecretsAvailable } from './pipeline-experience';
 
-const secretsAvailable = (secretStore: boolean) => {
-  useSupportedFeaturesStore.setState({ rpcnSecretsApi: secretStore });
+const LOADED = { kafkaVersion: '', endpoints: [] };
+
+const secretsAvailable = (secretStore: boolean, endpointCompatibility: typeof LOADED | null = LOADED) => {
+  useSupportedFeaturesStore.setState({ endpointCompatibility, rpcnSecretsApi: secretStore });
   return renderHook(() => usePipelineSecretsAvailable()).result.current;
 };
 
@@ -35,8 +37,9 @@ describe('pipeline experience', () => {
     mockIsFeatureFlagEnabled.mockClear().mockImplementation(() => false);
   });
 
+  const initialFeatures = useSupportedFeaturesStore.getState();
   afterEach(() => {
-    useSupportedFeaturesStore.setState({ rpcnSecretsApi: true });
+    useSupportedFeaturesStore.setState(initialFeatures, true);
   });
 
   test('standalone Console gets every pipeline feature without flags', () => {
@@ -54,9 +57,11 @@ describe('pipeline experience', () => {
     expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(false);
   });
 
-  test('standalone pipelines use secrets only when the backend serves a secret store', () => {
+  test('standalone pipelines use secrets only once the backend reports a secret store', () => {
     expect(secretsAvailable(false)).toBe(false);
     expect(secretsAvailable(true)).toBe(true);
+    // Before endpoint compatibility loads, every service reads as supported.
+    expect(secretsAvailable(true, null)).toBe(false);
   });
 
   test('embedded pipelines always have the Redpanda Cloud secret store', () => {

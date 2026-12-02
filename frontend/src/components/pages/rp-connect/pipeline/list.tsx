@@ -576,7 +576,8 @@ const RedpandaConnectContent = () => (
   </div>
 );
 
-export const PipelineListPage = () => {
+/** `defaultTab` opens the Kafka Connect tab, when Kafka Connect is configured. */
+export const PipelineListPage = ({ defaultTab }: { defaultTab?: string } = {}) => {
   const { data: kafkaConnectors, isLoading: isLoadingKafkaConnect } = useKafkaConnectConnectorsQuery();
 
   const isKafkaConnectEnabled = kafkaConnectors?.isConfigured === true;
@@ -602,7 +603,7 @@ export const PipelineListPage = () => {
         There are two ways to integrate your Redpanda data with data from external systems: Redpanda Connect and Kafka
         Connect.
       </div>
-      <Tabs defaultValue="redpanda-connect">
+      <Tabs defaultValue={defaultTab === 'kafka-connect' ? 'kafka-connect' : 'redpanda-connect'}>
         <TabsList variant="underline">
           <TabsTrigger value="redpanda-connect" variant="underline">
             Redpanda Connect
