@@ -47,6 +47,8 @@ import {
 } from 'utils/pipeline-throughput.utils';
 import { calculateTimeRange, getEvenlySpacedTimeTicks, getTimeRanges, type TimeRange } from 'utils/time-range';
 
+import { compactCount } from '../utils/read-until';
+
 // Cap at 12h: the range-query backend can't serve a wider window at its default resolution (Prometheus' 11k-point limit).
 const TIME_RANGES = getTimeRanges(12 * 60 * 60 * 1000);
 
@@ -141,7 +143,8 @@ const ThroughputContent: FC<ThroughputContentProps> = ({
           ticks={getEvenlySpacedTimeTicks(domain[0], domain[1])}
           type="number"
         />
-        <YAxis axisLine={false} tickLine={false} tickMargin={8} width={40} />
+        {/* Compact ticks ("12K") fit the axis width; full counts would clip. */}
+        <YAxis axisLine={false} tickFormatter={compactCount} tickLine={false} tickMargin={8} width={40} />
         <ChartTooltip
           content={
             <ChartTooltipContent
