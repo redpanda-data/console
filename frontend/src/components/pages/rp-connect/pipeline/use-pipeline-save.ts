@@ -638,13 +638,10 @@ function useErrorLintHints() {
   return { errorLintHints, setErrorLintHints, clearErrorLintHints };
 }
 
-function useClearWizardStore(isPipelineDiagramsEnabled: boolean) {
+function useClearWizardStore() {
   return useCallback(() => {
-    if (!isPipelineDiagramsEnabled) {
-      useRpcnWizardStore.getState().setYamlContent({ yamlContent: '' });
-    }
     useRpcnWizardStore.getState().setWizardData({ input: undefined, output: undefined });
-  }, [isPipelineDiagramsEnabled]);
+  }, []);
 }
 
 function usePipelineDelete(pipeline: Pipeline | undefined, onBeforeGuardedNavigate: (() => void) | undefined) {
@@ -682,7 +679,6 @@ export function usePipelineSave({
   mode,
   pipelineId,
   pipeline,
-  isPipelineDiagramsEnabled,
   onBeforeGuardedNavigate,
   saveContext,
   attachedServiceAccount,
@@ -693,7 +689,6 @@ export function usePipelineSave({
   mode: string;
   pipelineId: string | undefined;
   pipeline: Pipeline | undefined;
-  isPipelineDiagramsEnabled: boolean;
   /** Stands the unsaved-changes guard down before a navigation this page performs itself. */
   onBeforeGuardedNavigate?: () => void;
   saveContext: SaveContext;
@@ -704,7 +699,7 @@ export function usePipelineSave({
   const { createPipeline, updatePipeline, startPipeline, stopPipeline, isPending } = useSaveMutations();
   const { isNaming, assignUntitledName } = useUntitledNaming(form);
   const { errorLintHints, setErrorLintHints, clearErrorLintHints } = useErrorLintHints();
-  const clearWizardStore = useClearWizardStore(isPipelineDiagramsEnabled);
+  const clearWizardStore = useClearWizardStore();
   const markSaved = useMarkSaved({ editorStore, form, mode, pipelineId, attachedServiceAccount });
 
   const handleSave = useCallback(

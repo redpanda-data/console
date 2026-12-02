@@ -60,7 +60,7 @@ const generateToRedpandaLocal = `# cloudv2 local Tilt — needs ONE Console secr
 #        KUBECONFIG=/tmp/byoc-kubeconfig kubectl -n redpanda-connect \\
 #          get secret rpcn-sasl -o jsonpath='{.data.password}' | base64 -d
 #
-#   3. In Console UI go to /rp-connect/secrets → Create secret:
+#   3. In Console UI go to /secrets → Create secret:
 #        name:  LOCAL_RP_PASSWORD
 #        value: <paste from step 2>
 #

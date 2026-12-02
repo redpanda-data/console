@@ -97,6 +97,10 @@ export class Feature {
     endpoint: 'redpanda.api.dataplane.v1alpha3.SQLService',
     method: 'POST',
   };
+  static readonly ObservabilityService: FeatureEntry = {
+    endpoint: 'redpanda.api.dataplane.v1alpha3.ObservabilityService',
+    method: 'POST',
+  };
 }
 
 /**
@@ -115,6 +119,7 @@ function computeSupported(f: FeatureEntry, c: EndpointCompatibility | null): { s
       case Feature.GetQuotas.endpoint:
       case Feature.SchemaRegistryContexts.endpoint:
       case Feature.SQLService.endpoint:
+      case Feature.ObservabilityService.endpoint:
         return { supported: false };
       default:
         return { supported: true };
@@ -131,6 +136,7 @@ function computeSupported(f: FeatureEntry, c: EndpointCompatibility | null): { s
     f.endpoint.includes('.SecurityService') ||
     f.endpoint.includes('.SecretService') ||
     f.endpoint.includes('.SQLService') ||
+    f.endpoint === Feature.ObservabilityService.endpoint ||
     f.endpoint === Feature.ClusterFenceService.endpoint ||
     f.endpoint === Feature.ClusterFence.endpoint ||
     f.endpoint === Feature.ShadowLinkSchemaRegistrySync.endpoint ||

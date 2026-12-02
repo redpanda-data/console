@@ -9,11 +9,9 @@ export const FEATURE_FLAGS = {
   // Needs a dataplane with STATE_DRAFT; an older one deploys what was asked to be parked.
   enableRpcnPipelineDrafts: false,
   enableRpcnTemplateGallery: false,
-  enableRpcnVisualEditor: false,
   enableDataplaneObservabilityServerless: false,
   enableDataplaneObservability: false,
   enableNewPipelineLogs: false,
-  enablePipelineDiagrams: false,
   enableConnectSlashMenu: false,
   enableNewTopicMessagesPage: false,
   // Embedded only: self-hosted Console shows cluster fencing wherever the cluster supports it.

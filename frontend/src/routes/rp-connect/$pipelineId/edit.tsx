@@ -9,11 +9,8 @@
  * by the Apache License, Version 2.0
  */
 
-import { createFileRoute, useParams } from '@tanstack/react-router';
-import { isEmbedded, isFeatureFlagEnabled } from 'config';
+import { createFileRoute } from '@tanstack/react-router';
 import { lazy } from 'react';
-
-import RpConnectPipelinesEdit from '../../../components/pages/rp-connect/pipelines-edit';
 
 const PipelinePage = lazy(() => import('../../../components/pages/rp-connect/pipeline'));
 
@@ -21,15 +18,5 @@ export const Route = createFileRoute('/rp-connect/$pipelineId/edit')({
   staticData: {
     title: 'Edit Pipeline',
   },
-  component: PipelineEditRoute,
+  component: PipelinePage,
 });
-
-function PipelineEditRoute() {
-  const { pipelineId } = useParams({ from: '/rp-connect/$pipelineId/edit' });
-  // Tier 1: enablePipelineDiagrams → new pipeline page directly
-  // Tier 2: legacy form
-  if (isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded()) {
-    return <PipelinePage />;
-  }
-  return <RpConnectPipelinesEdit matchedPath={`/rp-connect/${pipelineId}/edit`} pipelineId={pipelineId} />;
-}

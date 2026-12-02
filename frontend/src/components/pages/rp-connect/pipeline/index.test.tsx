@@ -73,11 +73,25 @@ import {
 } from './draft-copy';
 import { MISSING_SERVICE_ACCOUNT_MESSAGE, NO_LONGER_DRAFT_MESSAGE } from './save-actions';
 import { AUTOSAVE_DEBOUNCE_MS } from './use-editor-autosave';
+import * as actualEditorStore from './use-pipeline-editor-store' with { rstest: 'importActual' };
 import { takeStartLintHints } from './use-start-draft';
 
 const mockUsePipelineMode = rs.fn(() => ({ mode: 'create' as const }));
 rs.mock('../utils/use-pipeline-mode', () => ({
   usePipelineMode: (...args: unknown[]) => mockUsePipelineMode(...args),
+}));
+
+// Most cases drive the YAML editor, so they open on its lane; a case clears this for the page's own
+// starting lane, Visual.
+const startLane: { value: 'yaml' | undefined } = { value: 'yaml' };
+function StartLaneEditorProvider(props: React.ComponentProps<typeof actualEditorStore.PipelineEditorProvider>) {
+  return (
+    <actualEditorStore.PipelineEditorProvider {...props} initialEditLane={startLane.value ?? props.initialEditLane} />
+  );
+}
+rs.mock('./use-pipeline-editor-store', () => ({
+  ...actualEditorStore,
+  PipelineEditorProvider: StartLaneEditorProvider,
 }));
 
 // Overridable per test so flags and embedded can be toggled.
@@ -258,7 +272,7 @@ function MockLogsTab() {
   return <div data-testid="logs-tab" />;
 }
 
-rs.mock('../pipelines-details', () => ({
+rs.mock('./topic-logs-tab', () => ({
   LogsTab: MockLogsTab,
 }));
 function MockLogExplorer() {
@@ -314,7 +328,7 @@ rs.mock('state/rpcn-wizard-store', () => ({
   useRpcnWizardStore: Object.assign(
     rs.fn(() => ''),
     {
-      getState: () => ({ setYamlContent: rs.fn(), yamlContent: '', setWizardData: rs.fn(), reset: rs.fn() }),
+      getState: () => ({ setWizardData: rs.fn(), reset: rs.fn() }),
     }
   ),
   getWizardConnectionData: () => ({ input: undefined, output: undefined }),
@@ -610,11 +624,12 @@ function resetToastAndRouterMocks() {
   mockBlocker.mockReturnValue({ status: 'idle', proceed: undefined, reset: undefined });
 }
 
-/** Back to a create page with every flag off, outside the embedded shell, with no editor listeners. */
+/** Back to a create page in the embedded shell with every Cloud flag off, with no editor listeners. */
 function resetPageEnvironment() {
   mockIsFeatureFlagEnabled.mockImplementation(() => false);
-  mockIsEmbedded.mockReturnValue(false);
+  mockIsEmbedded.mockReturnValue(true);
   mockUsePipelineMode.mockReturnValue({ mode: 'create' });
+  startLane.value = 'yaml';
   contentChangeListeners.length = 0;
   cursorPositionListeners.length = 0;
 }
@@ -1058,7 +1073,6 @@ describe('the PipelinePage', () => {
     });
 
     it('renders AddConnectorDialog inline and generates YAML on connector selection', () => {
-      mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'enablePipelineDiagrams');
       mockUsePipelineMode.mockReturnValue({ mode: 'create' });
 
       render(<PipelinePage />, { transport: createTransport() });
@@ -1100,9 +1114,6 @@ describe('the PipelinePage', () => {
 
     it('hydrates the sidebar structure tree from the pipeline config in view mode', async () => {
       mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
-      mockIsFeatureFlagEnabled.mockImplementation(
-        (flag: string) => flag === 'enablePipelineDiagrams' || flag === 'enableRpcnVisualEditor'
-      );
       mockIsEmbedded.mockReturnValue(true);
 
       render(<PipelinePage />, { transport: createTransport() });
@@ -1111,19 +1122,6 @@ describe('the PipelinePage', () => {
       await waitFor(() => expect(screen.getByText('stdin')).toBeInTheDocument());
       expect(screen.getByText('stdout')).toBeInTheDocument();
       expect(screen.getAllByRole('tree').length).toBeGreaterThan(0);
-    });
-
-    it('shows the structure-tree side-lane even when the visual editor flag is off', async () => {
-      // Diagrams on, visual-editor lane off → the sidebar still uses the structure outline, and the
-      // full Visual canvas stays hidden.
-      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
-      mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'enablePipelineDiagrams');
-      mockIsEmbedded.mockReturnValue(true);
-
-      render(<PipelinePage />, { transport: createTransport() });
-
-      await waitFor(() => expect(screen.getAllByRole('tree').length).toBeGreaterThan(0));
-      expect(screen.queryByTestId('flow-canvas')).not.toBeInTheDocument();
     });
 
     it('view page exposes Monitor and YAML lanes; YAML shows the config read-only', async () => {
@@ -1142,22 +1140,9 @@ describe('the PipelinePage', () => {
       expect(yaml.value).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}');
     });
 
-    it('hides the view-mode Visual lane unless the visual editor flag is enabled', async () => {
-      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
-
-      render(<PipelinePage />, { transport: createTransport() });
-
-      expect(await screen.findByRole('tab', { name: 'YAML' })).toBeInTheDocument();
-      expect(screen.queryByRole('tab', { name: 'Visual' })).not.toBeInTheDocument();
-    });
-
     it('view page Visual lane renders the full pipeline diagram from the pipeline config', async () => {
       const user = userEvent.setup();
       mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
-      // The visual editor builds on the diagrams flag, so both are required.
-      mockIsFeatureFlagEnabled.mockImplementation(
-        (flag: string) => flag === 'enableRpcnVisualEditor' || flag === 'enablePipelineDiagrams'
-      );
       mockIsEmbedded.mockReturnValue(true);
 
       render(<PipelinePage />, { transport: createTransport() });
@@ -1220,7 +1205,6 @@ describe('the PipelinePage', () => {
     });
 
     it('keeps the clicked tree row highlighted while its YAML is revealed in the editor', async () => {
-      mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'enablePipelineDiagrams');
       mockIsEmbedded.mockReturnValue(true);
 
       const { user } = renderPipelinePage('create');
@@ -1259,10 +1243,8 @@ describe('the PipelinePage', () => {
     it('offers a "Start from a template" entry in the sidebar visualizer while the pipeline is empty', async () => {
       const user = userEvent.setup();
       mockUsePipelineMode.mockReturnValue({ mode: 'create' });
-      mockIsFeatureFlagEnabled.mockImplementation(
-        (flag: string) =>
-          flag === 'enablePipelineDiagrams' || flag === 'enableRpcnVisualEditor' || flag === 'enableRpcnTemplateGallery'
-      );
+      mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'enableRpcnTemplateGallery');
+      startLane.value = undefined;
       mockIsEmbedded.mockReturnValue(true);
 
       render(<PipelinePage />, { transport: createTransport() });
@@ -1280,18 +1262,15 @@ describe('the PipelinePage', () => {
       await waitFor(() => expect(screen.queryByTestId('browse-templates-cta')).not.toBeInTheDocument());
     });
 
-    it('opens editing on the Visual lane when the visual editor is enabled, and YAML swaps in the editor', async () => {
+    it('opens editing on the Visual lane, and YAML swaps in the editor', async () => {
       const user = userEvent.setup();
       mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
-      // The visual editor builds on the diagrams flag, so both are required.
-      mockIsFeatureFlagEnabled.mockImplementation(
-        (flag: string) => flag === 'enableRpcnVisualEditor' || flag === 'enablePipelineDiagrams'
-      );
+      startLane.value = undefined;
       mockIsEmbedded.mockReturnValue(true);
 
       render(<PipelinePage />, { transport: createTransport() });
 
-      // Visual is the default edit lane when the flag is on — the editor is not shown.
+      // Visual is the default edit lane — the editor is not shown.
       expect(await screen.findByTestId('flow-canvas')).toBeInTheDocument();
       expect(screen.queryByTestId('yaml-editor')).not.toBeInTheDocument();
 
@@ -1415,9 +1394,7 @@ describe('the PipelinePage', () => {
   // outside the YAML has to reach the save as well.
   describe('add user quick action', () => {
     beforeEach(() => {
-      mockIsFeatureFlagEnabled.mockImplementation(
-        (flag: string) => flag === 'enableRpcnVisualEditor' || flag === 'enablePipelineDiagrams'
-      );
+      startLane.value = undefined;
       mockIsEmbedded.mockReturnValue(true);
       userStep.props = {};
       userStep.submission = {
@@ -2335,13 +2312,12 @@ describe('pipelinePage saving and recovering work', () => {
     });
 
     describe('when it is offered', () => {
-      it('is offered while editing, even without the visual editor', async () => {
+      it('is offered while editing', async () => {
         mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
 
         render(<PipelinePage />, { transport: createTransport() });
 
         expect(await screen.findByRole('tab', { name: /unsaved changes/i })).toBeInTheDocument();
-        expect(screen.queryByRole('tab', { name: 'Visual' })).not.toBeInTheDocument();
       });
 
       // Nothing to compare against on a read-only page.

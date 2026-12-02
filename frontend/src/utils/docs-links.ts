@@ -43,6 +43,7 @@ export const docsLinks = {
     rpkInstall: `${DOCS_ROOT}/streaming/current/get-started/rpk-install/`,
     console: `${DOCS_ROOT}/streaming/current/manage/console/`,
     consoleConfig: `${DOCS_ROOT}/streaming/current/console/config/configure-console/`,
+    kafkaConnect: `${DOCS_ROOT}/streaming/current/deploy/kafka-connect/`,
     enterpriseEdition: `${DOCS_ROOT}/streaming/current/get-started/licensing/overview/#enterprise-edition`,
     rbac: `${DOCS_ROOT}/streaming/current/manage/security/authorization/rbac/`,
     acl: `${DOCS_ROOT}/streaming/current/manage/security/authorization/acl/`,
