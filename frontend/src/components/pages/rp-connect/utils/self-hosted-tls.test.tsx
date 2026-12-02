@@ -20,9 +20,10 @@ rs.mock('./pipeline-experience', () => ({
   isSelfHostedPipelines: () => selfHosted.value,
 }));
 
+import { mockComponents } from './__fixtures__/component-schemas';
 import { operatorTlsConfig } from './pipeline-experience';
 import { generateDefaultValue } from './schema';
-import { patchRedpandaConfig } from './yaml';
+import { buildInsertableComponent, patchRedpandaConfig } from './yaml';
 import type { RawFieldSpec } from '../types/schema';
 
 const tlsSpec = { name: 'tls', type: 'object', kind: 'scalar' } as RawFieldSpec;
@@ -51,6 +52,15 @@ describe('the TLS defaults', () => {
   test('a top-level redpanda output connected as a user gets its TLS from the operator', () => {
     const result = patchRedpandaConfig('output:\n  redpanda:\n    topic: orders\n', 'output', 'redpanda', { sasl });
     expect(parseYaml(result ?? '').output.redpanda.tls).toBeUndefined();
+  });
+
+  test('a redpanda output inserted into a broker or a switch reads the TLS variables', () => {
+    const inserted = buildInsertableComponent('redpanda', 'output', Object.values(mockComponents));
+    expect((inserted?.redpanda as { tls?: unknown } | undefined)?.tls).toEqual(operatorTlsConfig());
+
+    selfHosted.value = false;
+    const cloud = buildInsertableComponent('redpanda', 'output', Object.values(mockComponents));
+    expect((cloud?.redpanda as { tls?: unknown } | undefined)?.tls).not.toEqual(operatorTlsConfig());
   });
 
   test('a redpanda input wrapped in read_until reads the TLS variables', () => {

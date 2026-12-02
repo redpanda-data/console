@@ -1431,6 +1431,7 @@ export function appendResource(
 /**
  * Build the bare component object to splice in for a freshly chosen connector, e.g.
  * `{ mapping: '...' }`. Reuses `getConnectTemplate` so insert output matches templates elsewhere.
+ * The result always goes into a list (a broker, fallback or switch case, a step, a resource).
  */
 export function buildInsertableComponent(
   connectionName: string,
@@ -1443,10 +1444,26 @@ export function buildInsertableComponent(
   }
   try {
     const parsed = parseYaml(yaml) as Record<string, unknown> | null;
-    return parsed ? templateComponent(parsed, connectionType) : undefined;
+    const component = parsed ? templateComponent(parsed, connectionType) : undefined;
+    return component && withNestedOperatorTls(component);
   } catch {
     // Unparseable template: nothing to insert, as when no template exists.
   }
+}
+
+// The Redpanda Operator merges the cluster's TLS only into a top-level `redpanda` input or output, and an
+// inserted component is never one, so self-hosted it reads the operator's TLS variables like any other.
+// `redpanda_common` is left alone: its TLS is the top-level `redpanda:` block's, which the operator merges.
+function withNestedOperatorTls(component: Record<string, unknown>): Record<string, unknown> {
+  if (!(isSelfHostedPipelines() && 'redpanda' in component)) {
+    return component;
+  }
+  // A component with no fields set renders as `redpanda: null`.
+  const config = component.redpanda ?? {};
+  if (typeof config !== 'object' || 'tls' in config) {
+    return component;
+  }
+  return { ...component, redpanda: { ...config, tls: operatorTlsConfig() } };
 }
 
 type InsertableComponentType = 'processor' | 'cache' | 'rate_limit' | 'input' | 'output';
