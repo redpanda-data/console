@@ -37,6 +37,28 @@ browser ──> Console ──(token + user)──> Kubernetes pipeline API ─�
 - The pipeline API ships in the Console Enterprise image as `/app/kubernetes-pipeline-api`. The
   Redpanda Operator is expected to deploy it next to Console; until it does, deploy it as below.
 
+Each part has one job, which is also where to look when something breaks:
+
+| Part | Owns | Does not |
+|---|---|---|
+| Console | Login, RBAC (`admin` to change pipelines), the UI | Talk to Kubernetes; it has no Kubernetes client at all |
+| Kubernetes pipeline API | The dataplane pipeline and secret API on `Pipeline` resources: mapping, validation (component catalog, lint, the superuser check), Kubernetes Secrets, pod logs | Log users in or authorize them; it trusts Console's token and forwarded user |
+| Redpanda Operator | Running pipelines: Deployments, the lint init container, cluster binding, status | Know about Console |
+
+The pipeline API serves the component list, config schema and lint, as Cloud's pipeline service
+does, so they match the Connect image pipelines run and the components it turns off.
+
+### Troubleshooting
+
+- **"The Kubernetes pipeline API at … is unreachable"** in Console: the pipeline API pod, its Service, or
+  the NetworkPolicy. Console's `redpandaConnect.kubernetes.address` must match the Service.
+- **"The Kubernetes pipeline API rejected Console's token"**: the two tokens differ.
+- **The pipeline API pod is not ready**: `/readyz` says why, usually the Role or a missing `Pipeline` CRD.
+- **Who changed a pipeline**: the pipeline API logs every change at info level with the Console user
+  (`pipeline api call`, `principal`); reads are logged at debug level, failures at warn.
+- **A pipeline does not start**: its logs in Console include the lint init container, and
+  `kubectl describe rpcn <id>` shows the operator's conditions.
+
 ## Requirements
 
 - Redpanda Operator 26.3 or later, with the Connect controller enabled:
@@ -154,7 +176,9 @@ spec:
             - name: REDPANDA_CONNECT_API_TOKEN
               valueFrom: {secretKeyRef: {name: redpanda-connect-api-token, key: token}}
           ports: [{name: http, containerPort: 8080}]
-          readinessProbe: {httpGet: {path: /healthz, port: http}}
+          # /readyz fails until the API can list Pipelines: a missing CRD or Role shows on the pod.
+          readinessProbe: {httpGet: {path: /readyz, port: http}}
+          livenessProbe: {httpGet: {path: /healthz, port: http}}
           volumeMounts: [{name: config, mountPath: /etc/pipeline-api}]
       volumes: [{name: config, configMap: {name: redpanda-connect-api}}]
 ---
