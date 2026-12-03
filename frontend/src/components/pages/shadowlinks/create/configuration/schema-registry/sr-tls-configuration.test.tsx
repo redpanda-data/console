@@ -85,6 +85,29 @@ describe('the SrTlsConfiguration', () => {
     expect(screen.getByText('Configured certificate')).toBeInTheDocument();
   });
 
+  test('removes a hydrated CA certificate', async () => {
+    const user = userEvent.setup();
+    let formValues: FormValues | undefined;
+    render(
+      <TestWrapper
+        defaultValues={apiModeValues({
+          mtls: { ...initialValues.schemaRegistry.mtls, ca: { pemContent: 'CA_PEM', fileName: '' } },
+        })}
+        onFormChange={(values) => {
+          formValues = values;
+        }}
+      />
+    );
+
+    await user.click(screen.getByTestId('remove-sr-ca-button'));
+
+    await waitFor(() => {
+      expect(formValues?.schemaRegistry.mtls.ca).toBeUndefined();
+    });
+    expect(screen.getByTestId('add-sr-ca-button')).toBeInTheDocument();
+    expect(screen.queryByText('Configured certificate')).not.toBeInTheDocument();
+  });
+
   test('shows the kept server-side key with its fingerprint and removes it', async () => {
     const user = userEvent.setup();
     let formValues: FormValues | undefined;
