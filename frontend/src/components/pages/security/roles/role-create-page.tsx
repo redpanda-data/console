@@ -68,8 +68,17 @@ const RoleCreatePage = () => {
       () => true,
       () => false
     );
-    if (created) {
+    if (!created) {
+      return;
+    }
+    try {
       await addRoleAcls(roleName, principal, host, rules);
+    } catch (error) {
+      showToast({
+        status: 'error',
+        title: `Failed to create ACLs for role "${roleName}"`,
+        description: error instanceof Error ? error.message : String(error),
+      });
     }
   };
 
