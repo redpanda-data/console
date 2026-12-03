@@ -58,7 +58,7 @@ import {
   useRpcnEditorAutosaveStore,
 } from 'state/rpcn-editor-autosave';
 import { useSupportedFeaturesStore } from 'state/supported-features';
-import { type BreadcrumbEntry, useUIStateStore } from 'state/ui-state';
+import { type BreadcrumbEntry, setPageHeader } from 'state/ui-state';
 import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
 import { useShallow } from 'zustand/react/shallow';
@@ -2183,9 +2183,7 @@ function usePipelineBreadcrumbs(name: string | undefined) {
       return;
     }
     if (mode === 'create' || !pipelineId) {
-      useUIStateStore
-        .getState()
-        .setPageState('Create pipeline', [CONNECT_BREADCRUMB, { title: 'Create pipeline', linkTo: '' }]);
+      setPageHeader('Create pipeline', [CONNECT_BREADCRUMB, { title: 'Create pipeline', linkTo: '' }]);
       return;
     }
     const title = name || pipelineId;
@@ -2193,7 +2191,7 @@ function usePipelineBreadcrumbs(name: string | undefined) {
     if (mode === 'edit') {
       breadcrumbs.push({ title: 'Edit', linkTo: `/rp-connect/${pipelineId}/edit` });
     }
-    useUIStateStore.getState().setPageState(title, breadcrumbs);
+    setPageHeader(title, breadcrumbs);
   }, [mode, pipelineId, name]);
 }
 
