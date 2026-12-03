@@ -10,6 +10,7 @@
  */
 
 import { type FeatureFlagKey, isEmbedded, isFeatureFlagEnabled } from 'config';
+import { useListSecretsQuery } from 'react-query/api/secret';
 import { useSupportedFeaturesStore } from 'state/supported-features';
 
 /** Pipeline features Redpanda Cloud rolls out with LaunchDarkly. */
@@ -27,7 +28,12 @@ export const isPipelineFeatureEnabled = (flag: PipelineFeatureFlag): boolean =>
  * Console only once its backend reports serving one, as the Secrets Store sidebar entry does.
  */
 export const usePipelineSecretsAvailable = (): boolean => {
-  // Before endpoint compatibility loads, every service reads as supported.
-  const secretStore = useSupportedFeaturesStore((s) => s.endpointCompatibility !== null && s.rpcnSecretsApi);
+  const secretStore = useSupportedFeaturesStore((s) => s.rpcnSecretsApi);
   return isEmbedded() || secretStore;
+};
+
+/** The pipeline secrets, never asked of a backend without a secret store. */
+export const usePipelineSecretsQuery = (enabled = true) => {
+  const secretsAvailable = usePipelineSecretsAvailable();
+  return useListSecretsQuery({}, { enabled: enabled && secretsAvailable });
 };

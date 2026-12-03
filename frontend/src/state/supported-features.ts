@@ -120,6 +120,7 @@ function computeSupported(f: FeatureEntry, c: EndpointCompatibility | null): { s
       case Feature.SchemaRegistryContexts.endpoint:
       case Feature.SQLService.endpoint:
       case Feature.ObservabilityService.endpoint:
+      case Feature.SecretService.endpoint:
         return { supported: false };
       default:
         return { supported: true };
