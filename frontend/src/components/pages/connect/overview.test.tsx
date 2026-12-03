@@ -18,6 +18,7 @@ import { ListPipelinesResponseSchema } from 'protogen/redpanda/api/console/v1alp
 import { listPipelines } from 'protogen/redpanda/api/console/v1alpha1/pipeline-PipelineService_connectquery';
 import { aToast, spyOnToasts } from 'test-toasts';
 import { cleanup, renderWithFileRoutes, screen, waitFor } from 'test-utils';
+import { docsLinks } from 'utils/docs-links';
 
 rs.mock('config', () => ({
   ...rs.requireActual<typeof import('config')>('config'),
@@ -36,10 +37,14 @@ const transport = createRouterTransport(({ rpc }) => {
   rpc(listPipelines, () => create(ListPipelinesResponseSchema, { response: {} }));
 });
 
-const renderPage = (embedded: boolean) => {
+const renderPage = (embedded: boolean, defaultTab?: 'kafka-connect') => {
   rs.mocked(isEmbedded).mockReturnValue(embedded);
-  renderWithFileRoutes(<KafkaConnectOverview matchedPath="/connect-clusters" />, { transport });
+  renderWithFileRoutes(<KafkaConnectOverview defaultTab={defaultTab} matchedPath="/connect-clusters" />, {
+    transport,
+  });
 };
+
+let kafkaConnectConfigured = false;
 
 describe('connect overview mount', () => {
   const initialState = useApiStore.getState();
@@ -48,7 +53,9 @@ describe('connect overview mount', () => {
     const originalFetch = config.fetch;
     rs.spyOn(config, 'fetch').mockImplementation((input, init) => {
       if (input === `${config.restBasePath}/kafka-connect/connectors` && init?.method === 'GET') {
-        return Promise.resolve(Response.json({ isConfigured: false, clusters: null } satisfies KafkaConnectors));
+        return Promise.resolve(
+          Response.json({ isConfigured: kafkaConnectConfigured, clusters: null } satisfies KafkaConnectors)
+        );
       }
       return originalFetch(input, init);
     });
@@ -57,6 +64,7 @@ describe('connect overview mount', () => {
     // Unmount first: resetting the feature store re-renders the page, which would fetch past the mocks.
     cleanup();
     rs.restoreAllMocks();
+    kafkaConnectConfigured = false;
     useApiStore.setState(initialState, true);
     useSupportedFeaturesStore.setState(initialFeatures, true);
   });
@@ -103,26 +111,46 @@ describe('connect overview mount', () => {
     expect(screen.queryByRole('button', { name: NEW_LIST_CTA })).not.toBeInTheDocument();
   });
 
-  it('closes the clusters load-error toast once a refresh gets through', async () => {
-    const toasts = spyOnToasts();
-    const closedToasts = rs.spyOn(toast, 'close');
-    const refreshConnectClusters = rs
-      .fn<() => Promise<void>>()
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockResolvedValue(undefined);
-    useApiStore.setState({ refreshConnectClusters });
-    useSupportedFeaturesStore.setState({ pipelinesApi: false });
-    renderPage(false);
+  describe('the Kafka Connect tab', () => {
+    it('closes the clusters load-error toast once a refresh gets through', async () => {
+      const toasts = spyOnToasts();
+      const closedToasts = rs.spyOn(toast, 'close');
+      const refreshConnectClusters = rs
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockResolvedValue(undefined);
+      useApiStore.setState({ refreshConnectClusters });
+      useSupportedFeaturesStore.setState({ pipelinesApi: false });
+      renderPage(false);
 
-    await waitFor(() =>
-      expect(toasts).toHaveBeenCalledWith(
-        aToast('error', 'Failed to load Kafka Connect clusters', { id: 'connect-clusters-load-error' })
-      )
+      await waitFor(() =>
+        expect(toasts).toHaveBeenCalledWith(
+          aToast('error', 'Failed to load Kafka Connect clusters', { id: 'connect-clusters-load-error' })
+        )
+      );
+      expect(closedToasts).not.toHaveBeenCalled();
+
+      appGlobal.onRefresh();
+
+      await waitFor(() => expect(closedToasts).toHaveBeenCalledWith('connect-clusters-load-error'));
+    });
+
+    it.each([
+      [true, 'Kafka Connect is our set of managed connectors.', docsLinks.cloud.managedConnectors],
+      [false, 'Kafka Connect runs connectors on your own Kafka Connect clusters.', docsLinks.selfManaged.kafkaConnect],
+    ])(
+      'describes Kafka Connect beside the pipelines list where Console runs (embedded: %s)',
+      async (embedded, copy, href) => {
+        kafkaConnectConfigured = true;
+        useSupportedFeaturesStore.setState({
+          endpointCompatibility: { kafkaVersion: '', endpoints: [] },
+          pipelinesApi: true,
+        });
+        renderPage(embedded, 'kafka-connect');
+
+        const description = await screen.findByText(copy, { exact: false });
+        expect(description.querySelector('a')).toHaveAttribute('href', href);
+      }
     );
-    expect(closedToasts).not.toHaveBeenCalled();
-
-    appGlobal.onRefresh();
-
-    await waitFor(() => expect(closedToasts).toHaveBeenCalledWith('connect-clusters-load-error'));
   });
 });
