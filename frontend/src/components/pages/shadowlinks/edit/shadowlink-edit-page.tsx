@@ -19,7 +19,7 @@ import { useEffect, useState } from 'react';
 import { type FieldErrors, useForm } from 'react-hook-form';
 import { useSupportedFeaturesStore } from 'state/supported-features';
 import { uiState } from 'state/ui-state';
-import { showToast } from 'utils/toast.utils';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 import { ShadowingTab } from './shadowing-tab';
 import { SourceTab } from './source-tab';
@@ -122,6 +122,8 @@ const useShadowLinkUpdateFeedback = (
   }, [dataplaneUpdate.error, controlplaneUpdate.error]);
 };
 
+const VALIDATION_ERRORS_TOAST_ID = 'shadowlink-validation-errors';
+
 /**
  * Handle validation errors on form submit
  * Navigate to the tab containing the first error
@@ -145,7 +147,7 @@ const reportValidationErrors = (errors: FieldErrors<FormValues>, showTab: (tab: 
 
     // Show toast notification with tab information; the id updates it on each submit instead of stacking
     showToast({
-      id: 'shadowlink-validation-errors',
+      id: VALIDATION_ERRORS_TOAST_ID,
       status: 'error',
       title: `Found ${errorCount} validation ${errorCount === 1 ? 'error' : 'errors'}`,
       description: `Navigated to ${tabName} tab`,
@@ -199,6 +201,7 @@ const ShadowLinkEditForm = ({ name, formValues, isUpdating, updateShadowLink }: 
   });
 
   const onSubmit = async (values: FormValues) => {
+    closeToast(VALIDATION_ERRORS_TOAST_ID);
     await updateShadowLink(values);
   };
 

@@ -43,6 +43,7 @@ rs.mock('state/ui-state', () => ({
   },
 }));
 
+import { toast } from 'components/redpanda-ui/components/toast/manager';
 import { listShadowLinks } from 'protogen/redpanda/api/console/v1alpha1/shadowlink-ShadowLinkService_connectquery';
 import { useClusterFenceStatusQuery } from 'react-query/api/cluster-fence';
 import { useListShadowLinksQuery } from 'react-query/api/shadowlink';
@@ -78,6 +79,7 @@ const mockFence = (status: { available: boolean; known?: boolean; phase?: string
   } as unknown as ReturnType<typeof useClusterFenceStatusQuery>);
 
 const toasts = spyOnToasts();
+const closedToasts = rs.spyOn(toast, 'close');
 
 describe('the ShadowLinkListPage', () => {
   beforeEach(() => {
@@ -119,6 +121,19 @@ describe('the ShadowLinkListPage', () => {
     expect(await screen.findByTestId('shadowlink-error-card')).toBeInTheDocument();
     expect(screen.queryByTestId('shadowlink-no-permission-card')).not.toBeInTheDocument();
     await waitFor(() => expect(toasts).toHaveBeenCalledWith(aToast('error', 'Failed to load shadowlinks')));
+  });
+
+  test('closes the load-error toast once a refetch succeeds', async () => {
+    const error = new ConnectError('boom', Code.Internal);
+    mockedUseListShadowLinksQuery.mockReturnValue(mockQueryResult({ error }));
+    const { rerender } = renderWithFileRoutes(<ShadowLinkListPage />);
+    await waitFor(() => expect(toasts).toHaveBeenCalledWith(aToast('error', 'Failed to load shadowlinks')));
+    expect(closedToasts).not.toHaveBeenCalled();
+
+    mockedUseListShadowLinksQuery.mockReturnValue(mockQueryResult({ data: { shadowLinks: [] } as never }));
+    rerender(<ShadowLinkListPage />);
+
+    await waitFor(() => expect(closedToasts).toHaveBeenCalledWith('shadowlinks-load-error'));
   });
 });
 
