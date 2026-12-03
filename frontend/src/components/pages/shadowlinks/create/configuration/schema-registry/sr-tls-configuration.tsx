@@ -396,7 +396,17 @@ export const SrTlsConfiguration = () => {
                 testId="sr-tls-ca-disclosure"
                 triggerTestId="sr-tls-ca-disclosure-trigger"
               >
-                <SrCertificateDropzone certType="ca" optional />
+                {/* Registered like the client pair: RHF 7.90 throws when a shouldDirty setValue clears an
+                    unregistered field whose default is an object, such as a hydrated CA. */}
+                <FormField
+                  control={control}
+                  name="schemaRegistry.mtls.ca"
+                  render={() => (
+                    <FormItem>
+                      <SrCertificateDropzone certType="ca" optional />
+                    </FormItem>
+                  )}
+                />
               </DisclosureRow>
 
               <DisclosureRow
