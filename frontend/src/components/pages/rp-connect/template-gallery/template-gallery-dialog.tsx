@@ -24,7 +24,6 @@ import { QuickAddSecrets } from 'components/ui/secret/quick-add-secrets';
 import { ArrowLeft, KeyRound } from 'lucide-react';
 import { Scope } from 'protogen/redpanda/api/dataplane/v1/secret_pb';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useListSecretsQuery } from 'react-query/api/secret';
 import { toast } from 'sonner';
 
 import type { PipelineTemplate } from './pipeline-template-types';
@@ -37,7 +36,7 @@ import {
 import { TemplateGalleryGrid } from './template-gallery-grid';
 import { AddTopicStep } from '../onboarding/add-topic-step';
 import type { AddTopicFormData, BaseStepRef, StepSubmissionResult } from '../types/wizard';
-import { usePipelineSecretsAvailable } from '../utils/pipeline-experience';
+import { usePipelineSecretsQuery } from '../utils/pipeline-experience';
 
 export type TemplateGalleryDialogProps = {
   open: boolean;
@@ -157,8 +156,7 @@ const useTemplateDialogSteps = (open: boolean) => {
 };
 
 const useExistingSecretIds = (open: boolean) => {
-  const secretsAvailable = usePipelineSecretsAvailable();
-  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: open && secretsAvailable });
+  const { data: secretsResponse } = usePipelineSecretsQuery(open);
   return useMemo(() => (secretsResponse?.secrets ?? []).map((s) => s?.id ?? '').filter(Boolean), [secretsResponse]);
 };
 

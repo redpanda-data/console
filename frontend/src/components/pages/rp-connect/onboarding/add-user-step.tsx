@@ -53,7 +53,7 @@ import {
   useState,
 } from 'react';
 import { type Resolver, type UseFormReturn, useForm, useWatch } from 'react-hook-form';
-import { useCreateSecretMutation, useListSecretsQuery } from 'react-query/api/secret';
+import { useCreateSecretMutation } from 'react-query/api/secret';
 import { useListUsersQuery } from 'react-query/api/user';
 import { LONG_LIVED_CACHE_STALE_TIME } from 'react-query/react-query.utils';
 import { toast } from 'sonner';
@@ -75,7 +75,7 @@ import {
   type CreatableSelectionType,
   type ServiceAccountSubmissionData,
 } from '../types/wizard';
-import { usePipelineSecretsAvailable } from '../utils/pipeline-experience';
+import { usePipelineSecretsAvailable, usePipelineSecretsQuery } from '../utils/pipeline-experience';
 import {
   checkUserHasConsumerGroupPermissions,
   checkUserHasTopicPermissions,
@@ -292,8 +292,7 @@ function useConsumerGroupAccess({
 
 // The pipeline reads a user's credentials from secrets, which only exist for users created here.
 function useMissingUserSecrets(existingUserSelected?: User) {
-  const secretsAvailable = usePipelineSecretsAvailable();
-  const { data: secretsData } = useListSecretsQuery({}, { enabled: secretsAvailable && Boolean(existingUserSelected) });
+  const { data: secretsData } = usePipelineSecretsQuery(Boolean(existingUserSelected));
   return useMemo(() => {
     if (!(existingUserSelected && secretsData)) {
       return [];
@@ -345,6 +344,14 @@ function useServiceAccountDraft({
 }
 
 type ServiceAccountDraft = ReturnType<typeof useServiceAccountDraft>;
+
+/** Without a secret store the step can never succeed, so it never reports valid. */
+function useAddUserFormValid(form: UserForm) {
+  const secretsAvailable = usePipelineSecretsAvailable();
+  // Read on every render: react-hook-form only validates on mount once `isValid` has been read.
+  const { isValid } = form.formState;
+  return secretsAvailable && isValid;
+}
 
 function useReportStepValidity({
   authMethod,
@@ -1206,8 +1213,7 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
       hasServiceAccount,
       serviceAccountName: serviceAccount.serviceAccountName,
       isServiceAccountPending: serviceAccount.isServiceAccountPending,
-      // Without a secret store the step can never succeed, so it never reports valid.
-      isFormValid: usePipelineSecretsAvailable() && form.formState.isValid,
+      isFormValid: useAddUserFormValid(form),
       onValidityChange,
     });
 
