@@ -25,6 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from 'c
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { Link } from 'components/redpanda-ui/components/typography';
 import { FadePresence } from 'components/ui/fade-presence';
+import { isEmbedded } from 'config';
 import { AlertCircle, Search, X } from 'lucide-react';
 import type { Pipeline as APIPipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import {
@@ -71,7 +72,7 @@ import {
   pipelineListEmptyText,
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
-import { TabKafkaConnect } from '../../connect/overview';
+import { KafkaConnectDescription, TabKafkaConnect } from '../../connect/overview';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
 // flag gates making drafts, not seeing the ones already made — turning it back off must not strand a
@@ -568,7 +569,11 @@ const RedpandaConnectContent = () => (
       Redpanda Connect is a data streaming service for building scalable, high-performance data pipelines that drive
       real-time analytics and actionable business insights. Integrate data across systems with hundreds of prebuilt
       connectors, change data capture (CDC) capabilities, and YAML-configurable pipelines.{' '}
-      <Link href={docsLinks.cloud.connectAbout} rel="noopener noreferrer" target="_blank">
+      <Link
+        href={isEmbedded() ? docsLinks.cloud.connectAbout : docsLinks.connect.home}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
         Learn more
       </Link>
     </div>
@@ -621,13 +626,7 @@ export const PipelineListPage = ({ defaultTab }: { defaultTab?: string } = {}) =
             </TabsContent>
             <TabsContent value="kafka-connect">
               <div className="flex flex-col gap-6">
-                <div className="text-body">
-                  Kafka Connect is our set of managed connectors. These provide a way to integrate your Redpanda data
-                  with different data systems.{' '}
-                  <Link href={docsLinks.cloud.managedConnectors} rel="noopener noreferrer" target="_blank">
-                    Learn more
-                  </Link>
-                </div>
+                <KafkaConnectDescription />
                 <TabKafkaConnect />
               </div>
             </TabsContent>

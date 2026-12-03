@@ -156,13 +156,7 @@ class KafkaConnectOverview extends PageComponent<{
         title: <div className="min-w-[180px]">Kafka Connect</div>,
         content: (
           <div className="flex flex-col gap-4">
-            <div className="text-body">
-              Kafka Connect runs connectors on your own Kafka Connect clusters. These provide a way to integrate your
-              Redpanda data with different data systems.{' '}
-              <Link href={docsLinks.selfManaged.kafkaConnect} rel="noopener noreferrer" target="_blank">
-                Learn more.
-              </Link>
-            </div>
+            <KafkaConnectDescription />
             <TabKafkaConnect />
           </div>
         ),
@@ -465,6 +459,23 @@ class TabTasks extends Component {
     );
   }
 }
+
+/** Embedded, Cloud manages the connectors; standalone, they run on the user's own Kafka Connect clusters. */
+export const KafkaConnectDescription = () => (
+  <div className="text-body">
+    {isEmbedded()
+      ? 'Kafka Connect is our set of managed connectors.'
+      : 'Kafka Connect runs connectors on your own Kafka Connect clusters.'}{' '}
+    These provide a way to integrate your Redpanda data with different data systems.{' '}
+    <Link
+      href={isEmbedded() ? docsLinks.cloud.managedConnectors : docsLinks.selfManaged.kafkaConnect}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      Learn more
+    </Link>
+  </div>
+);
 
 // biome-ignore lint/complexity/noBannedTypes: empty object represents pages with no route params
 export const TabKafkaConnect = (_p: {}) => {
