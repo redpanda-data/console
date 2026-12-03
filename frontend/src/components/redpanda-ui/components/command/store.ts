@@ -4,11 +4,14 @@
 export type CommandFilter = (value: string, search: string, keywords?: string[]) => number;
 
 const SEPARATORS = /[\s-]+/gu;
+const SEPARATOR = /[\s-]/u;
 const EXACT_SCORE = 1;
 const PREFIX_SCORE = 0.9;
 const WORD_PREFIX_SCORE = 0.8;
 const SUBSTRING_SCORE = 0.7;
 const SUBSEQUENCE_SCORE = 0.5;
+/** A match that needs normalising ranks just below the same literal match: `.prod-us` beats `.prod--us`. */
+const NORMALIZED_MATCH_WEIGHT = 0.99;
 
 /** Whitespace and hyphens compare equal, so `data table` finds `data-table`. */
 function normalize(text: string): string {
@@ -24,7 +27,7 @@ function scoreText(text: string, query: string): number {
   }
   const index = text.indexOf(query);
   if (index > 0) {
-    return text.charAt(index - 1) === ' ' ? WORD_PREFIX_SCORE : SUBSTRING_SCORE;
+    return SEPARATOR.test(text.charAt(index - 1)) ? WORD_PREFIX_SCORE : SUBSTRING_SCORE;
   }
   // Typeahead abbreviations: every query character, in order, anywhere in the text.
   let cursor = 0;
@@ -42,19 +45,27 @@ function scoreText(text: string, query: string): number {
   return SUBSEQUENCE_SCORE * (query.length / (cursor - start));
 }
 
-// [upstream] Pending ui-registry fix/command-filter-typed-separator: trim before normalising. Drop this
-// marker once a release has it.
+function scoreCandidate(candidate: string, literal: string, query: string): number {
+  return Math.max(
+    scoreText(candidate.toLowerCase(), literal),
+    NORMALIZED_MATCH_WEIGHT * scoreText(normalize(candidate), query)
+  );
+}
+
+// [upstream] Trim before normalising: ui-registry #402, merged after 8.2.0. Literal matches ranking first:
+// not yet upstream. Drop this marker once a release has both.
 /**
  * Case-insensitive, in-order character matching against the value and its keywords; closer matches score higher.
  * Whitespace around the search is ignored, but a typed hyphen still separates: `prod-` finds `.prod-us`, not `.prod`.
  */
 export function defaultCommandFilter(value: string, search: string, keywords: string[] = []): number {
-  const query = normalize(search.trim());
+  const literal = search.trim().toLowerCase();
+  const query = normalize(literal);
   if (query === '') {
     return EXACT_SCORE;
   }
   const candidates = keywords.length === 0 ? [value] : [value, ...keywords, [value, ...keywords].join(' ')];
-  return Math.max(0, ...candidates.map((candidate) => scoreText(normalize(candidate), query)));
+  return Math.max(0, ...candidates.map((candidate) => scoreCandidate(candidate, literal, query)));
 }
 
 /** cmdk's name for the default scorer, for filters that wrap it. Lives here because component modules export only components and hooks. */

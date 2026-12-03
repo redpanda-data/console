@@ -57,6 +57,12 @@ const PROD_CONTEXTS: DerivedContext[] = [
   { id: '.prod-us', label: '.prod-us', subjectCount: 1, mode: 'READWRITE', compatibility: 'BACKWARD' },
 ];
 
+// Both normalise to `.prod us`; `.prod--us` renders first, so a tied score highlights it.
+const SEPARATOR_RUN_CONTEXTS: DerivedContext[] = [
+  { id: '.prod--us', label: '.prod--us', subjectCount: 1, mode: 'READWRITE', compatibility: 'BACKWARD' },
+  { id: '.prod-us', label: '.prod-us', subjectCount: 1, mode: 'READWRITE', compatibility: 'BACKWARD' },
+];
+
 describe('the SchemaContextSelector', () => {
   test('renders selected context label in trigger button', () => {
     renderSelector({ contexts: makeContexts(), onContextChange: rs.fn(), selectedContext: DEFAULT_CONTEXT_ID });
@@ -106,6 +112,24 @@ describe('the SchemaContextSelector', () => {
     const options = screen.getAllByRole('option');
     expect(options).toHaveLength(1);
     expect(options[0]).toHaveTextContent('.prod-us');
+    await user.keyboard('{Enter}');
+    expect(onContextChange).toHaveBeenCalledWith('.prod-us');
+  });
+
+  test.each([
+    ['the full name', '.prod-us'],
+    ['a prefix', '.prod-u'],
+  ])('a literal match on %s outranks a separator run, so Enter picks it', async (_, search) => {
+    const user = userEvent.setup();
+    const onContextChange = rs.fn();
+    renderSelector({ contexts: SEPARATOR_RUN_CONTEXTS, onContextChange, selectedContext: ALL_CONTEXT_ID });
+
+    await user.click(screen.getByTestId('schema-context-selector'));
+    await user.type(screen.getByPlaceholderText('Search contexts...'), search);
+
+    // Ranking reorders with CSS `order`, not the DOM, so check the highlight.
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('.prod-us');
     await user.keyboard('{Enter}');
     expect(onContextChange).toHaveBeenCalledWith('.prod-us');
   });
