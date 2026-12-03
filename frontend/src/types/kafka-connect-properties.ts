@@ -162,7 +162,7 @@ function firstHelpfulErrorIndex(errors: string[]): number {
     return 0;
   }
   const betterStartValue = errors.findIndex((x) => !x.includes('which has no default value'));
-  return betterStartValue > -1 ? betterStartValue : 0;
+  return betterStartValue === -1 ? 0 : betterStartValue;
 }
 
 export function updatePropertyErrors(target: Property, errors: string[]) {

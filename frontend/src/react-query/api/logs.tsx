@@ -338,7 +338,7 @@ function reportLiveError(errMsg: string, dispatch: React.Dispatch<LiveAction>) {
 }
 
 function handleLiveMessage(res: ListMessagesResponse, opts: LiveStreamOpts) {
-  if (!(opts.isMountedRef.current === true)) {
+  if (opts.isMountedRef.current !== true) {
     return;
   }
   switch (res.controlMessage.case) {

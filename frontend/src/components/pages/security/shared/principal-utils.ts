@@ -15,7 +15,7 @@
  */
 export function parsePrincipalFromParam(aclName: string): { principalType: string; principalName: string } {
   const colonIdx = aclName.indexOf(':');
-  if (colonIdx >= 0) {
+  if (colonIdx !== -1) {
     return { principalType: aclName.slice(0, colonIdx), principalName: aclName.slice(colonIdx + 1) };
   }
   return { principalType: 'User', principalName: aclName };

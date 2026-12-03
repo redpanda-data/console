@@ -250,7 +250,7 @@ class CacheEntry {
       .finally(() => {
         this.lastRequestDurationMs = this.timeSinceRequestStarted.value;
         const index = _activeRequests.indexOf(this);
-        if (index > -1) {
+        if (index !== -1) {
           _activeRequests.splice(index, 1);
         }
         this.isPending = false;

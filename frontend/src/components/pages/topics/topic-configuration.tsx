@@ -134,9 +134,7 @@ function getValueTypeOptions(entry: ConfigEntryExtended): Array<{
   value: Inputs['valueType'];
 }> {
   const hasInfiniteValue =
-    entry.frontendFormat &&
-    ['BYTE_SIZE', 'DURATION'].includes(entry.frontendFormat) &&
-    !(entry.noInfiniteValue === true);
+    entry.frontendFormat && ['BYTE_SIZE', 'DURATION'].includes(entry.frontendFormat) && entry.noInfiniteValue !== true;
   const valueTypeOptions: Array<{
     label: string;
     value: Inputs['valueType'];

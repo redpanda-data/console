@@ -203,7 +203,7 @@ function JsonCellPopover({ value, name, typeLabel }: { value: string; name: stri
         </div>
         <SyncCodeBlock
           allowCopy={false}
-          className="!my-0"
+          className="my-0!"
           code={pretty}
           keepBackground
           lang="json"

@@ -180,7 +180,7 @@ const ConnectorActions = ({ connectClusterStore, connector, connectorName, setS 
         <NoEditPermissionTooltip canEdit={canEdit}>
           <Button
             className="min-w-32"
-            disabled={!(canEdit === true)}
+            disabled={canEdit !== true}
             onClick={() => {
               setS({ pausingConnector: connector });
             }}
@@ -195,7 +195,7 @@ const ConnectorActions = ({ connectClusterStore, connector, connectorName, setS 
       <NoEditPermissionTooltip canEdit={canEdit}>
         <Button
           className="min-w-32"
-          disabled={!(canEdit === true)}
+          disabled={canEdit !== true}
           onClick={() => {
             setS({ restartingConnector: connector });
           }}
@@ -209,7 +209,7 @@ const ConnectorActions = ({ connectClusterStore, connector, connectorName, setS 
       <NoEditPermissionTooltip canEdit={canEdit}>
         <Button
           className="min-w-32"
-          disabled={!(canEdit === true)}
+          disabled={canEdit !== true}
           onClick={() => {
             setS({ deletingConnector: connectorName });
           }}
@@ -268,7 +268,7 @@ const ConnectorTabs = ({
                 <NoEditPermissionTooltip canEdit={canEdit}>
                   <Button
                     className="w-[200px]"
-                    disabled={!(canEdit === true)}
+                    disabled={canEdit !== true}
                     onClick={() => {
                       setS({ updatingConnector: { clusterName, connectorName } });
                     }}

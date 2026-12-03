@@ -181,7 +181,7 @@ const useVirtualTopicRows = ({
     }
 
     // When last visible item is near the end, fetch more
-    const canFetch = hasNextPage === true && !(isFetchingNextPage === true) && nextPageError === null;
+    const canFetch = hasNextPage === true && isFetchingNextPage !== true && nextPageError === null;
     if (lastItem.index >= rowCount - 1 && canFetch === true && getNextTopicPage) {
       getNextTopicPage().catch((error: unknown) => {
         setNextPageError(error instanceof Error ? error.message : String(error));

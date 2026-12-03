@@ -7,7 +7,7 @@ let setModalsState: React.Dispatch<React.SetStateAction<Modal[]>> | null = null;
 
 function removeModal(id: number) {
   const index = modals.findIndex((x) => x.id === id);
-  if (index < 0) {
+  if (index === -1) {
     return;
   }
   modals.splice(index, 1);

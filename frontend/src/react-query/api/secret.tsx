@@ -156,7 +156,7 @@ export const useCreateSecretMutation = (options?: { skipInvalidation?: boolean }
 
   return useMutation(createSecret, {
     onSuccess: async () => {
-      if (!(options?.skipInvalidation === true)) {
+      if (options?.skipInvalidation !== true) {
         await queryClient.invalidateQueries({
           queryKey: createConnectQueryKey({
             schema: SecretService.method.listSecrets,
@@ -202,7 +202,7 @@ export const useDeleteSecretMutation = (options?: { skipInvalidation?: boolean }
 
   return useMutation(deleteSecret, {
     onSuccess: async () => {
-      if (!(options?.skipInvalidation === true)) {
+      if (options?.skipInvalidation !== true) {
         await queryClient.invalidateQueries({
           queryKey: createConnectQueryKey({
             schema: SecretService.method.listSecrets,

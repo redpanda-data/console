@@ -464,7 +464,7 @@ export function removeNamespace(className: string): string {
   }
 
   const lastDot = className.lastIndexOf('.');
-  if (lastDot >= 0) {
+  if (lastDot !== -1) {
     return className.slice(lastDot + 1, undefined);
   }
 

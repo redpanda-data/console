@@ -598,7 +598,7 @@ export function CatalogTree({
           role="tree"
         >
           {isLoading === true && catalogs.length === 0 ? <LoadingRow label="Loading catalogs…" /> : null}
-          {!(isLoading === true) && catalogs.length === 0 ? <EmptyNote>No catalogs</EmptyNote> : null}
+          {isLoading !== true && catalogs.length === 0 ? <EmptyNote>No catalogs</EmptyNote> : null}
           {catalogs.map((catalog) => (
             <CatalogNode catalog={catalog} key={catalog.name} />
           ))}

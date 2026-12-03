@@ -79,7 +79,7 @@ describe('the PIPELINE_TEMPLATES registry', () => {
     test('every required slot is referenced by a slot token in its baseYaml', () => {
       for (const t of PIPELINE_TEMPLATES) {
         for (const s of t.slots) {
-          if (!(s.required === true)) {
+          if (s.required !== true) {
             continue;
           }
           const token = ['$', '{slot.', s.id, '}'].join('');

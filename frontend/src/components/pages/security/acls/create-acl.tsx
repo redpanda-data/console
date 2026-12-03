@@ -254,7 +254,7 @@ const ResourceTypeSelection = ({
                   </ToggleGroupItem>
                 }
               />
-              <TooltipContent hidden={!(disabled === true)}>
+              <TooltipContent hidden={disabled !== true}>
                 <p className="max-w-xs">{tooltipText}</p>
               </TooltipContent>
             </Tooltip>

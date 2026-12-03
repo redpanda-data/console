@@ -680,7 +680,7 @@ function MockRouterProvider({ children }: { children?: React.ReactNode }) {
   if (reportBreadcrumbsDuringRender) {
     rs.mocked(setup).mock.calls[0]?.[0]?.setBreadcrumbs?.([]);
   }
-  return <div data-testid="router-provider">{pendingTopic ? <MockTopicQuery /> : children}</div>;
+  return <div data-testid="router-provider">{pendingTopic === undefined ? children : <MockTopicQuery />}</div>;
 }
 
 function MockNotFoundPage() {

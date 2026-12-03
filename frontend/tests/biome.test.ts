@@ -514,6 +514,11 @@ test('requires explicit test runner imports', () => {
 
 test.each([
   [
+    'noTanstackQueryUnstableDeps',
+    "const useRow = () => { const query = useQuery({ queryKey: ['row'], queryFn: () => Promise.resolve('row') }); useEffect(() => console.log(query.data), [query]); };",
+    "const useRow = () => { const { data } = useQuery({ queryKey: ['row'], queryFn: () => Promise.resolve('row') }); useEffect(() => console.log(data), [data]); };",
+  ],
+  [
     'useTanstackQueryExhaustiveDependencies',
     "const useRow = (id: string) => useQuery({ queryKey: ['row'], queryFn: () => Promise.resolve(id) });",
     "const useRow = (id: string) => useQuery({ queryKey: ['row', id], queryFn: () => Promise.resolve(id) });",
@@ -525,12 +530,30 @@ test.each([
   ],
 ])('enforces %s without rearranging unrelated keys', (rule, rejected, accepted) => {
   const source = (declaration: string) =>
-    `import { useMutation, useQuery } from '@tanstack/react-query';\n${declaration}`;
+    `import { useMutation, useQuery } from '@tanstack/react-query';\nimport { useEffect } from 'react';\n${declaration}`;
   expect(ruleFailures(lint(source(rejected)), [rule])).toContain(rule);
   expect(ruleFailures(lint(source(accepted)), [rule])).toStrictEqual([]);
 });
 
 test.each([
+  [
+    'noCollectionBracketAccess',
+    'probe.ts',
+    'const rows = new Map<string, string>(); export const row = rows["row"];',
+    'const rows = new Map<string, string>(); export const row = rows.get("row");',
+  ],
+  [
+    'noTailwindLegacyImportant',
+    'probe.tsx',
+    'export const Card = () => <div className="!my-0" />;',
+    'export const Card = () => <div className="my-0!" />;',
+  ],
+  [
+    'noScssDeprecatedColorFunctions',
+    'probe.scss',
+    '$red: red(#333);',
+    '@use "sass:color"; $red: color.channel(#333, "red", $space: rgb);',
+  ],
   ['useConsistentObjectKeys', 'probe.json', '{"caf\u0065\u0301":"espresso"}', '{"caf\u00e9":"espresso"}'],
   [
     'useBetterDomTraversing',

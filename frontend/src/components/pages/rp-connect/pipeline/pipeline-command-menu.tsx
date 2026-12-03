@@ -249,7 +249,7 @@ function CommandMenuContent({
   return (
     <>
       {showCategoryFilter ? (
-        <div className="border-b !border-input bg-surface-recess px-2 py-1.5">
+        <div className="border-b border-input! bg-surface-recess px-2 py-1.5">
           <ToggleGroup
             attached={false}
             onValueChange={([v]) => {
@@ -311,7 +311,7 @@ function CommandMenuContent({
         ) : null}
       </CommandList>
       {(show('secrets') || show('topics') || show('users')) && (
-        <div className="flex flex-wrap gap-1 border-t !border-input bg-surface-recess px-2 py-1">
+        <div className="flex flex-wrap gap-1 border-t border-input! bg-surface-recess px-2 py-1">
           {show('secrets') && (
             <Button icon={<PlusIcon />} onClick={() => onOpenSubDialog('secrets')} variant="ghost">
               Create secret

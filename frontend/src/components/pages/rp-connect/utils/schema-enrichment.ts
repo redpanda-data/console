@@ -146,7 +146,7 @@ function stampFromConfigSchema(
   components: ConnectComponentSpec[],
   configSchema: string | undefined
 ): ConnectComponentSpec[] {
-  if (!(configSchema?.includes('"required"') === true)) {
+  if (configSchema?.includes('"required"') !== true) {
     return components;
   }
   let definitions: Record<string, JsonSchemaNode> | undefined;

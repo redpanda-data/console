@@ -31,8 +31,8 @@ export const WizardSteps = ({ steps, currentStep }: { steps: { title: string }[]
           <span
             className={cn(
               'flex size-8 shrink-0 items-center justify-center rounded-full border text-body-sm',
-              isComplete && '!border-brand-line bg-brand text-brand-foreground',
-              isActive && '!border-brand-line text-brand',
+              isComplete && 'border-brand-line! bg-brand text-brand-foreground',
+              isActive && 'border-brand-line! text-brand',
               !(isComplete || isActive) && 'text-subtle'
             )}
           >

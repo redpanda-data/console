@@ -26,7 +26,7 @@ function useChipDismissal(open: boolean, setOpen: (next: boolean) => void) {
       return;
     }
     const onPointerDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !(containerRef.current?.contains(e.target) === true)) {
+      if (e.target instanceof Node && containerRef.current?.contains(e.target) !== true) {
         setOpen(false);
       }
     };

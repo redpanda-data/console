@@ -145,7 +145,7 @@ const onClose = (key: number) => {
 
 const afterClose = (key: number) => {
   const idx = errorModals.findIndex((x) => x.key === key);
-  if (idx > -1) {
+  if (idx !== -1) {
     errorModals.splice(idx, 1);
   }
   notifySubscribers();

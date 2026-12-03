@@ -669,12 +669,12 @@ export function MessageSearchControls(props: MessageSearchControlsProps) {
           onSave={(filter) => {
             // Check if filter exists in the array by ID
             const existingIndex = filters.findIndex((f) => f.id === filter.id);
-            if (existingIndex >= 0) {
-              // Update existing filter
-              setFilters(filters.map((f) => (f.id === filter.id ? filter : f)));
-            } else {
+            if (existingIndex === -1) {
               // Add new filter
               setFilters([...filters, filter]);
+            } else {
+              // Update existing filter
+              setFilters(filters.map((f) => (f.id === filter.id ? filter : f)));
             }
             search.searchFunc('manual');
           }}

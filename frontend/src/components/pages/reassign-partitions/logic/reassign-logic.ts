@@ -437,7 +437,7 @@ function balancePartitionLeader(
 function swapLeader(newBrokers: ExBroker[], betterLeader: ExBroker, replicaSize: number) {
   const plannedLeader = newBrokers[0];
   const betterLeaderIndex = newBrokers.indexOf(betterLeader);
-  if (betterLeaderIndex < 0) {
+  if (betterLeaderIndex === -1) {
     throw new Error('cannot find new/best leader in exBroker array');
   }
 

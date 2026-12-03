@@ -1388,7 +1388,6 @@ async function cleanupOnFailure(state) {
       },
     });
   } catch (forcedCleanupError) {
-    // biome-ignore lint/style/useErrorCause: Biome 2.6.7 does not recognize AggregateError's third-argument cause; both failures are retained.
     throw new AggregateError(
       [...gracefulCleanupErrors, forcedCleanupError],
       'Failed to clean up partially started Playwright resources',
@@ -1628,7 +1627,6 @@ async function cleanupAfterSetupFailure(error, state) {
   try {
     await cleanupOnFailure(state);
   } catch (cleanupError) {
-    // biome-ignore lint/style/useErrorCause: Biome 2.6.7 does not recognize AggregateError's third-argument cause; both failures are retained.
     throw new AggregateError([error, cleanupError], 'Test environment setup and cleanup both failed', {
       cause: cleanupError,
     });

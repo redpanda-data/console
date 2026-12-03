@@ -109,7 +109,7 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
     () => (brokers.length > 0 ? brokers.map((broker) => broker.nodeId) : [undefined]),
     [brokers]
   );
-  const results = useQueries({
+  return useQueries({
     queries: targets.map((nodeId) => ({
       queryKey: [
         ...createConnectQueryKey({
@@ -125,9 +125,7 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
       retry: false,
       refetchInterval: NO_LEADER_POLL_MS,
     })),
-  });
-  return useMemo<BrokerOwnCopy[]>(
-    () =>
+    combine: (results): BrokerOwnCopy[] =>
       enabled
         ? results.map((result, index) => {
             const broker = result.data?.broker;
@@ -145,8 +143,7 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
             };
           })
         : [],
-    [enabled, results, targets]
-  );
+  });
 };
 
 /**

@@ -65,7 +65,7 @@ export const KowlJsonView = (props: {
   const lastSizeRef = useRef({ width: 0, height: 0 });
   const str = useMemo(() => {
     const raw = typeof props.srcObj === 'string' ? props.srcObj : JSON.stringify(props.srcObj, undefined, 4);
-    if (!(props.escapeLatin1 === true)) {
+    if (props.escapeLatin1 !== true) {
       return raw;
     }
     return raw.replace(/[\u0080-\u00ff]/g, (c) => `\\u00${c.charCodeAt(0).toString(16).padStart(2, '0')}`);

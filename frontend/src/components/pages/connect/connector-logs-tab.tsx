@@ -119,7 +119,7 @@ function useConnectorLogs(connectorName: string): ConnectorLogs {
       setLogState((prev) => {
         const updated = [...prev.messages];
         const idx = updated.findIndex((x) => x.partitionID === partitionID && x.offset === offset);
-        if (idx > -1) {
+        if (idx !== -1) {
           updated[idx] = result[0];
         }
         return { ...prev, messages: updated };

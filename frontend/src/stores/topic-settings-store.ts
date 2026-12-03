@@ -111,7 +111,7 @@ function updateTopicEntry(
 ): TopicSettings[] {
   const index = topics.findIndex((topic) => topic.topicName === topicName);
   const next = update(topics[index] ?? createDefaultTopicSettings(topicName));
-  return index < 0 ? [...topics, next] : topics.map((topic, current) => (current === index ? next : topic));
+  return index === -1 ? [...topics, next] : topics.map((topic, current) => (current === index ? next : topic));
 }
 
 export const useTopicSettingsStore = create<TopicSettingsStore>()(

@@ -501,7 +501,7 @@ export const PipelineEditor = (p: {
                   wrapperProps={{ className: 'kowlEditor flex min-w-0 w-full' }}
                 />
 
-                {!(p.isDisabled === true) && (
+                {p.isDisabled !== true && (
                   <QuickActions
                     editorInstance={editorInstance}
                     resetAutocompleteSecrets={asyncEvent(async () => {

@@ -85,8 +85,7 @@ async function allocatePorts(keys, taken, ports = {}) {
 function resolveDynamicPorts(variant) {
   const staticPorts = variant.config.ports ?? {};
   const useDynamic =
-    process.env.E2E_DYNAMIC_PORTS === '1' ||
-    (!((process.env.CI ?? '') !== '') && process.env.E2E_DYNAMIC_PORTS !== '0');
+    process.env.E2E_DYNAMIC_PORTS === '1' || ((process.env.CI ?? '') === '' && process.env.E2E_DYNAMIC_PORTS !== '0');
   if (!useDynamic) {
     return Promise.resolve(null);
   }
@@ -161,7 +160,7 @@ async function resolvePortEnv(variant) {
   const portEnv = {};
   if (dynamicPorts) {
     portEnv.E2E_PORTS_OVERRIDE = JSON.stringify(dynamicPorts);
-    if (dynamicPorts.backend !== undefined && !((process.env.REACT_APP_ORIGIN ?? '') !== '')) {
+    if (dynamicPorts.backend !== undefined && (process.env.REACT_APP_ORIGIN ?? '') === '') {
       portEnv.REACT_APP_ORIGIN = `http://localhost:${dynamicPorts.backend}`;
     }
     console.log(`Using dynamic host ports: ${JSON.stringify(dynamicPorts)}`);

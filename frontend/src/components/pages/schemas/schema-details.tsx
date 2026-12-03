@@ -253,7 +253,7 @@ const SchemaDetailsView: React.FC<{
         <Separator className="h-[2ch]" orientation="vertical" />
 
         <SmallStat title="Active Versions">
-          {arrayCount(subject.schemas, (x: { isSoftDeleted?: boolean }) => !(x.isSoftDeleted === true))}
+          {arrayCount(subject.schemas, (x: { isSoftDeleted?: boolean }) => x.isSoftDeleted !== true)}
         </SmallStat>
       </div>
       {/* Buttons */}

@@ -71,7 +71,7 @@ const PIPELINE_NAME_FIELD = '__pipelineName';
 // A slot's presence check. Optional slots accept anything; a comma-separated list needs one
 // non-blank entry (",," must not pass).
 const requiredSlotSchema = (slot: TemplateSlot, isList: boolean): z.ZodType<string, string> => {
-  if (!(slot.required === true)) {
+  if (slot.required !== true) {
     return z.string();
   }
   if (isList) {

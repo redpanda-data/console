@@ -28,13 +28,13 @@ export type SecretReference = {
  */
 function parseSecretReference(fullReference: string, referencePath: string): SecretReference {
   const separator = referencePath.indexOf(':');
-  const secretPath = separator >= 0 ? referencePath.slice(0, separator) : referencePath;
+  const secretPath = separator === -1 ? referencePath : referencePath.slice(0, separator);
   const [secretName, ...nestedParts] = secretPath.split('.');
   return {
     secretName,
     nestedKey: nestedParts.join('.') || undefined,
     fullReference,
-    defaultValue: separator >= 0 ? referencePath.slice(separator + 1) : undefined,
+    defaultValue: separator === -1 ? undefined : referencePath.slice(separator + 1),
   };
 }
 

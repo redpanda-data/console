@@ -102,7 +102,7 @@ function cellValueForColumn(value: SqlValue, column: ColumnDef): CellValue {
   let cell: CellValue = value.nullValue ? null : (value.value ?? null);
   // Arrays keep their raw string form — only scalar bools coerce. Case-insensitive
   // so 'TRUE'/'T'/'True' don't slip through as a falsey render.
-  if (cell !== null && column.kind === 'bool' && !(column.isArray === true)) {
+  if (cell !== null && column.kind === 'bool' && column.isArray !== true) {
     const v = cell.toLowerCase();
     cell = v === 'true' || v === 't';
   }

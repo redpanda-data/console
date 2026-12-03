@@ -56,7 +56,7 @@ type ControlplaneClientOptions = NonNullable<ControlplaneShadowLink['clientOptio
 function mapControlplaneTlsSettings(
   tlsSettings: ControlplaneClientOptions['tlsSettings']
 ): UnifiedTLSSettings | undefined {
-  if (!(tlsSettings?.enabled === true)) {
+  if (tlsSettings?.enabled !== true) {
     return;
   }
   return {

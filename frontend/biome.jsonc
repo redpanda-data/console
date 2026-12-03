@@ -140,6 +140,18 @@
         "noNamespaceImport": "error"
       },
       "nursery": {
+        // Biome 2.6.10: guard supported module, query, and stylesheet patterns.
+        "noAmd": "error",
+        "noBreakInNestedLoop": "error",
+        "noCollectionBracketAccess": "error",
+        "noDuplicateExports": "error",
+        "noDuplicateIfBranches": "error",
+        "noNegatedComparison": "error",
+        "noScssDeprecatedColorFunctions": "error",
+        "noTailwindLegacyImportant": "error",
+        "noTanstackQueryUnstableDeps": "error",
+        "noUselessReExportAll": "error",
+        "useConsistentExistenceIndexCheck": "error",
         // Normalizing keys or changing DOM traversal can change values; diagnose only.
         "useConsistentObjectKeys": { "level": "error", "fix": "none" },
         "useBetterDomTraversing": { "level": "error", "fix": "none" },

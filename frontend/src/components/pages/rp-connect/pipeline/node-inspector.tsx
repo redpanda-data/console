@@ -327,7 +327,7 @@ function useNodeLintMapping({
 }) {
   const componentValue = component[componentName];
   const rendersFieldAnchors =
-    !(readOnly === true) &&
+    readOnly !== true &&
     isPresent(spec?.config?.children) &&
     spec?.config?.children.length > 0 &&
     !Array.isArray(componentValue);
@@ -497,7 +497,7 @@ function ComponentInspector(props: ComponentInspectorProps) {
       />
       {/* Field-anchored problems render under their fields; the banner keeps only what didn't map. */}
       {lintMapping.unmapped.length > 0 ? <InspectorLintErrors hints={lintMapping.unmapped} /> : null}
-      {danglingRef && !(readOnly === true) ? (
+      {danglingRef && readOnly !== true ? (
         <DanglingRefBanner
           onCreate={() => {
             const next = yamlWithMissingResource(yaml, danglingRef, components);

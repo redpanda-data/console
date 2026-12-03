@@ -132,7 +132,7 @@ export const AuthenticationSection = () => {
         <div className="space-y-4" data-testid="auth-credentials-form">
           <Alert data-testid="auth-source-cluster-callout" variant="informative">
             <AlertTitle>The user must exist on the source cluster.</AlertTitle>
-            <AlertDescription className="!block">
+            <AlertDescription className="block!">
               <p className="leading-relaxed">
                 Provide credentials for a service account on the source cluster (the one being shadowed) with ACLs to
                 manage shadow link replication.{' '}

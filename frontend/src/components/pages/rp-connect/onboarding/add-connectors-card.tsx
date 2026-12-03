@@ -53,7 +53,7 @@ export const AddConnectorsCard = memo(
         : false;
 
     return (
-      <div className="border-t !border-border p-4">
+      <div className="border-t border-border! p-4">
         <div className="flex flex-col gap-2">
           <h5 className="mb-2 text-heading-xs text-muted-foreground">Connectors</h5>
           <div className="flex flex-wrap gap-2">
@@ -65,8 +65,8 @@ export const AddConnectorsCard = memo(
           {hideInputOutput === true || (hasInput === true && hasOutput === true) ? null : (
             <div className="flex flex-col gap-2">
               <Separator className="mb-2" />
-              {!(hasInput === true) && <AddConnectorButton onClick={onAddConnector} type="input" variant="outline" />}
-              {!(hasOutput === true) && <AddConnectorButton onClick={onAddConnector} type="output" variant="outline" />}
+              {hasInput !== true && <AddConnectorButton onClick={onAddConnector} type="input" variant="outline" />}
+              {hasOutput !== true && <AddConnectorButton onClick={onAddConnector} type="output" variant="outline" />}
             </div>
           )}
         </div>

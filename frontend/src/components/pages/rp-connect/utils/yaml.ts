@@ -160,7 +160,7 @@ const isScannerSnippet = (newConfigObject: Partial<ConnectConfigObject>, doc?: D
     keys.length === 1 &&
     Boolean(doc?.has('input')) &&
     Boolean(keys[0]) &&
-    ROOT_SECTION_KEYS.every((key) => !(key === keys[0]))
+    ROOT_SECTION_KEYS.every((key) => key !== keys[0])
   );
 };
 

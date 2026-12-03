@@ -141,7 +141,7 @@ export const useCreateServiceAccountMutation = (options?: {
 
   return useMutation(createServiceAccount, {
     onSuccess: async () => {
-      if (!(options?.skipInvalidation === true)) {
+      if (options?.skipInvalidation !== true) {
         await invalidate();
       }
     },
@@ -230,7 +230,7 @@ export const useDeleteServiceAccountMutation = (options?: {
 
   return useMutation(deleteServiceAccount, {
     onSuccess: async () => {
-      if (!(options?.skipInvalidation === true)) {
+      if (options?.skipInvalidation !== true) {
         await invalidate();
       }
     },

@@ -100,7 +100,7 @@ async function loadLargeMessage({
       const indexOfOldMessage = prev.messages.findIndex(
         (x) => x.partitionID === messagePartitionID && x.offset === offset
       );
-      if (indexOfOldMessage > -1) {
+      if (indexOfOldMessage !== -1) {
         const newMessages = [...prev.messages];
         newMessages[indexOfOldMessage] = result[0];
         return { ...prev, messages: newMessages };

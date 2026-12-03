@@ -65,7 +65,7 @@ function listAllRoleNames(client: SecurityClient, onError: (error: ConnectError)
 // "User:alice" → { principalType: 'User', name: 'alice' }; anything else is logged and skipped.
 function parseRolePrincipal(roleName: string, principal: string): RolePrincipal | null {
   const colonIdx = principal.indexOf(':');
-  if (colonIdx < 0) {
+  if (colonIdx === -1) {
     // biome-ignore lint/suspicious/noConsole: intentional console usage
     console.error('failed to split principal of role', { roleName, principal });
     return null;

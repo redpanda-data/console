@@ -142,7 +142,7 @@ function EmbeddedApp({ basePath = '', ...p }: EmbeddedProps) {
     [basePath, dataplaneTransport]
   );
 
-  if (!(p.isConsoleReadyToMount === true)) {
+  if (p.isConsoleReadyToMount !== true) {
     return null;
   }
 

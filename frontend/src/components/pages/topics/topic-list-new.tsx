@@ -136,7 +136,7 @@ function useDeleteTopic(onDeleted: () => void) {
 function useVisibleTopics(topics: Topic[] | undefined, showInternalTopics: boolean | null) {
   const allTopics = useMemo(() => {
     let filtered = topics ?? [];
-    if (!(showInternalTopics === true)) {
+    if (showInternalTopics !== true) {
       filtered = filtered.filter((x) => !(x.isInternal || x.topicName.startsWith('_')));
     }
     return filtered;
