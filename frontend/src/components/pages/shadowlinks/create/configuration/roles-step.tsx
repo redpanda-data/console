@@ -152,7 +152,7 @@ export const RolesStep = () => {
                     index={index}
                     key={field.id}
                     onRemove={() => remove(index)}
-                    viewType={true}
+                    viewType
                   >
                     <RoleFilterNameInput control={control} index={index} />
                   </FilterItem>

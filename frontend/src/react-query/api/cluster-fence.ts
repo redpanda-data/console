@@ -12,7 +12,7 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type Transport } from '@connectrpc/connect';
 import { callUnaryMethod, createConnectQueryKey, useQuery, useTransport } from '@connectrpc/connect-query';
-import { type QueryClient, useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type UseQueryResult, useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   type BrokerProgress,
   type FencePhase,
@@ -28,7 +28,10 @@ import {
   UNFENCED_SUMMARY,
 } from 'components/cluster-fence/cluster-fence-model';
 import { isEmbedded, isFeatureFlagEnabled, isServerless } from 'config';
-import type { GetClusterFenceStatusResponse } from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
+import type {
+  GetClusterFenceBrokerStatusResponse,
+  GetClusterFenceStatusResponse,
+} from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
 import {
   fence,
   getClusterFenceBrokerStatus,
@@ -109,23 +112,8 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
     () => (brokers.length > 0 ? brokers.map((broker) => broker.nodeId) : [undefined]),
     [brokers]
   );
-  return useQueries({
-    queries: targets.map((nodeId) => ({
-      queryKey: [
-        ...createConnectQueryKey({
-          schema: getClusterFenceBrokerStatus,
-          transport,
-          input: { nodeId },
-          cardinality: 'finite',
-        }),
-        since,
-      ],
-      queryFn: () => callUnaryMethod(transport, getClusterFenceBrokerStatus, { nodeId }),
-      enabled,
-      retry: false,
-      refetchInterval: NO_LEADER_POLL_MS,
-    })),
-    combine: (results): BrokerOwnCopy[] =>
+  const combine = useCallback(
+    (results: UseQueryResult<GetClusterFenceBrokerStatusResponse>[]): BrokerOwnCopy[] =>
       enabled
         ? results.map((result, index) => {
             const broker = result.data?.broker;
@@ -143,6 +131,25 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
             };
           })
         : [],
+    [enabled, targets]
+  );
+  return useQueries({
+    queries: targets.map((nodeId) => ({
+      queryKey: [
+        ...createConnectQueryKey({
+          schema: getClusterFenceBrokerStatus,
+          transport,
+          input: { nodeId },
+          cardinality: 'finite',
+        }),
+        since,
+      ],
+      queryFn: () => callUnaryMethod(transport, getClusterFenceBrokerStatus, { nodeId }),
+      enabled,
+      retry: false,
+      refetchInterval: NO_LEADER_POLL_MS,
+    })),
+    combine,
   });
 };
 

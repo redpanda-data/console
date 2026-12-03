@@ -44,7 +44,7 @@ describe('the PageColumn', () => {
   });
 
   test('re-measures when the column remounts after an error page', () => {
-    const { container, rerender } = render(<Harness erroring={true} />);
+    const { container, rerender } = render(<Harness erroring />);
 
     rerender(<Harness />);
 

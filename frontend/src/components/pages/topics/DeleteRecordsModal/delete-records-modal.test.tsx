@@ -40,9 +40,7 @@ describe('the DeleteRecordsModal', () => {
 
   test('renders all expected elements in step 1', () => {
     mockPartitionsFetch();
-    render(
-      <DeleteRecordsModal afterClose={rs.fn()} onCancel={rs.fn()} onFinish={rs.fn()} topic={testTopic} visible={true} />
-    );
+    render(<DeleteRecordsModal afterClose={rs.fn()} onCancel={rs.fn()} onFinish={rs.fn()} topic={testTopic} visible />);
 
     expect(screen.getByText('Delete records in topic')).toBeInTheDocument();
     expect(screen.getByText('All Partitions')).toBeInTheDocument();

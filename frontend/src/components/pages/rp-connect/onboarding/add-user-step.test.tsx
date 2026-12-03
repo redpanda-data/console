@@ -408,12 +408,9 @@ describe('the AddUserStep', () => {
     test('5. consumer group fields shown when showConsumerGroupFields=true', async () => {
       const { transport } = buildTransport();
 
-      renderWithFileRoutes(
-        <TestHarness onResult={() => undefined} selectionMode="new" showConsumerGroupFields={true} />,
-        {
-          transport,
-        }
-      );
+      renderWithFileRoutes(<TestHarness onResult={() => undefined} selectionMode="new" showConsumerGroupFields />, {
+        transport,
+      });
 
       const consumerGroupInput = await screen.findByPlaceholderText('Enter a consumer group name');
       expect(consumerGroupInput).toBeInTheDocument();
@@ -455,7 +452,7 @@ describe('the AddUserStep', () => {
           defaultConsumerGroup="orders-readers"
           onResult={rs.fn()}
           selectionMode="new"
-          showConsumerGroupFields={true}
+          showConsumerGroupFields
           topicName="orders"
         />,
         { transport }

@@ -29,7 +29,7 @@ describe('the CreateACL - principal field composability', () => {
     test('disables the principal type selector when edit is true', async () => {
       renderWithFileRoutes(
         <CreateACL
-          edit={true}
+          edit
           onCancel={noop}
           principalType={PrincipalTypeUser}
           sharedConfig={{ principal: 'User:test', host: '*' }}
@@ -77,7 +77,7 @@ describe('the CreateACL - principal field composability', () => {
     test('passes disabled=true when edit is true', async () => {
       renderWithFileRoutes(
         <CreateACL
-          edit={true}
+          edit
           onCancel={noop}
           principalType={PrincipalTypeRedpandaRole}
           renderPrincipal={({ disabled }) => (

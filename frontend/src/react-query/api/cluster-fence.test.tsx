@@ -94,6 +94,12 @@ const refetchUntil = async (result: ReturnType<typeof renderStatusQuery>['result
   await waitFor(until);
 };
 
+function expectStableOwnCopies({ result, rerender }: ReturnType<typeof renderStatusQuery>) {
+  const copies = result.current.ownCopies;
+  rerender();
+  expect(result.current.ownCopies).toBe(copies);
+}
+
 describe('useClusterFenceStatusQuery', () => {
   beforeEach(() => {
     flags.enableClusterFencing = true;
@@ -138,13 +144,17 @@ describe('useClusterFenceStatusQuery', () => {
         })
       );
     });
-    const { result } = renderStatusQuery(transport);
-    await waitFor(() => expect(result.current.known).toBe(true));
-    expect(result.current.blocking).toBe(false);
-    await act(() => result.current.refetch());
-    await waitFor(() => expect(result.current.ownCopies).toStrictEqual([{ nodeId: 1, phase: 'fenced', revision: 2n }]));
-    expect(result.current.known).toBe(false);
-    expect(result.current.blocking).toBe(true);
+    const view = renderStatusQuery(transport);
+    await waitFor(() => expect(view.result.current.known).toBe(true));
+    expect(view.result.current.blocking).toBe(false);
+    await act(() => view.result.current.refetch());
+    await waitFor(() =>
+      expect(view.result.current.ownCopies).toStrictEqual([{ nodeId: 1, phase: 'fenced', revision: 2n }])
+    );
+    expect(view.result.current.known).toBe(false);
+    expect(view.result.current.blocking).toBe(true);
+
+    expectStableOwnCopies(view);
   });
 
   test.each<[string, () => GetClusterFenceBrokerStatusResponse | Promise<GetClusterFenceBrokerStatusResponse>]>([

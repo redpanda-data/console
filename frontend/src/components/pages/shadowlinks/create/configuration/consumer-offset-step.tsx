@@ -123,7 +123,7 @@ export const ConsumerOffsetStep = () => {
                     index={index}
                     key={field.id}
                     onRemove={() => remove(index)}
-                    viewType={true}
+                    viewType
                   >
                     <FormField
                       control={control}

@@ -268,7 +268,7 @@ describe('log explorer', () => {
       // Simulate pipeline starting: enableLiveView transitions false → true
       rerender(
         <TooltipProvider delayDuration={0}>
-          <LogExplorer enableLiveView={true} pipeline={pipeline} />
+          <LogExplorer enableLiveView pipeline={pipeline} />
         </TooltipProvider>
       );
 

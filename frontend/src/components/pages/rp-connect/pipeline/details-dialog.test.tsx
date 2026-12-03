@@ -21,7 +21,7 @@ import { DetailsDialog } from './details-dialog';
 function renderDetailsDialog(props: Partial<ComponentProps<typeof DetailsDialog>> = {}) {
   return render(
     <TooltipProvider>
-      <DetailsDialog onOpenChange={rs.fn()} open={true} {...props} />
+      <DetailsDialog onOpenChange={rs.fn()} open {...props} />
     </TooltipProvider>
   );
 }

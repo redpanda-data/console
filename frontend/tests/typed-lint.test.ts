@@ -98,42 +98,50 @@ test('accepts a constructed class instance', () => {
   expect(result.exitCode).toBe(0);
 });
 
-test('requires self-scheduling animation effects to cancel the latest frame', () => {
-  const rule = 'react-doctor(effect-raf-loop-needs-cancel)';
-  const source = (effect: string) => `
-    import { useEffect } from 'react';
-    export function Animation() {
-      useEffect(() => { ${effect} }, []);
-      return <div />;
-    }
-  `;
-  const broken = lint(source('function frame() { requestAnimationFrame(frame); } requestAnimationFrame(frame);'));
-  const fixed = lint(
-    source(
-      'let id = requestAnimationFrame(frame); function frame() { id = requestAnimationFrame(frame); } return () => cancelAnimationFrame(id);'
-    )
-  );
-  expect(broken.rules).toContain(rule);
-  expect(broken.exitCode).toBe(1);
-  expect(fixed.rules).toStrictEqual([]);
-  expect(fixed.exitCode).toBe(0);
-});
+const animation = (effect: string) => `
+  import { useEffect } from 'react';
+  export function Animation() {
+    useEffect(() => { ${effect} }, []);
+    return <div />;
+  }
+`;
 
-test('requires Blob download URLs to be revoked', () => {
-  const rule = 'react-doctor(no-create-object-url-without-revoke)';
-  const source = (cleanup: string) => `
-    export function download(blob: Blob) {
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.click();
-      ${cleanup}
-    }
-  `;
-  const broken = lint(source(''));
-  const fixed = lint(source('setTimeout(() => URL.revokeObjectURL(url), 0);'));
-  expect(broken.rules).toContain(rule);
-  expect(broken.exitCode).toBe(1);
-  expect(fixed.rules).toStrictEqual([]);
-  expect(fixed.exitCode).toBe(0);
+const download = (cleanup: string) => `
+  export function downloadBlob(blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.click();
+    ${cleanup}
+  }
+`;
+
+test.each<[string, string, string | undefined]>([
+  [
+    'rejects a self-scheduling animation effect without cancellation',
+    animation('function frame() { requestAnimationFrame(frame); } requestAnimationFrame(frame);'),
+    'react-doctor(effect-raf-loop-needs-cancel)',
+  ],
+  [
+    'accepts an animation effect that cancels the latest frame',
+    animation(
+      'let id = requestAnimationFrame(frame); function frame() { id = requestAnimationFrame(frame); } return () => cancelAnimationFrame(id);'
+    ),
+    undefined,
+  ],
+  ['rejects a Blob download that leaks its URL', download(''), 'react-doctor(no-create-object-url-without-revoke)'],
+  [
+    'accepts a Blob download that revokes its URL',
+    download('setTimeout(() => URL.revokeObjectURL(url), 0);'),
+    undefined,
+  ],
+])('%s', (_, source, rule) => {
+  const result = lint(source);
+  if (rule !== undefined) {
+    expect(result.rules).toContain(rule);
+    expect(result.exitCode).toBe(1);
+    return;
+  }
+  expect(result.rules).toStrictEqual([]);
+  expect(result.exitCode).toBe(0);
 });

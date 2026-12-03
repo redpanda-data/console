@@ -91,7 +91,7 @@ const RpConnectSecretUpdateContent = ({ secretId }: { secretId: string }) => {
           </FieldLabel>
           <Input
             className="w-[500px]"
-            disabled={true}
+            disabled
             id="secretId"
             pattern="^[A-Z][A-Z0-9_]*$"
             placeholder="Enter a secret name..."

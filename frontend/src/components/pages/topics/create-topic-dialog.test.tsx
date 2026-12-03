@@ -367,7 +367,7 @@ describe('the CreateTopicDialog', () => {
 
       // Reopening the dialog (e.g. after closing it without a page refresh) must
       // re-fetch the cluster overview rather than relying on a stale cached value.
-      rerender(<CreateTopicDialog isOpen={true} onClose={onClose} />);
+      rerender(<CreateTopicDialog isOpen onClose={onClose} />);
 
       await waitFor(() => {
         expect(api.refreshClusterOverview).toHaveBeenCalledWith();

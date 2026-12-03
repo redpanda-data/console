@@ -543,6 +543,18 @@ test.each([
     'const rows = new Map<string, string>(); export const row = rows.get("row");',
   ],
   [
+    'useConsistentBooleanProps',
+    'probe.tsx',
+    'export const Card = () => <Panel expanded={true} />;',
+    'export const Card = () => <Panel expanded />;',
+  ],
+  [
+    'noTailwindConflictingClasses',
+    'probe.tsx',
+    'export const Card = () => <div className="bg-brand bg-primary" />;',
+    'export const Card = () => <div className="bg-brand md:bg-primary" />;',
+  ],
+  [
     'noTailwindLegacyImportant',
     'probe.tsx',
     'export const Card = () => <div className="!my-0" />;',

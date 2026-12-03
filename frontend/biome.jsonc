@@ -142,7 +142,8 @@
       "nursery": {
         // Biome 2.6.10: guard supported module, query, and stylesheet patterns.
         "noAmd": "error",
-        "noBreakInNestedLoop": "error",
+        // A switch break can be valid inside nested loops.
+        "noBreakInNestedLoop": "off",
         "noCollectionBracketAccess": "error",
         "noDuplicateExports": "error",
         "noDuplicateIfBranches": "error",
@@ -150,7 +151,9 @@
         "noScssDeprecatedColorFunctions": "error",
         "noTailwindLegacyImportant": "error",
         "noTanstackQueryUnstableDeps": "error",
-        "noUselessReExportAll": "error",
+        // noReExportAll already rejects wildcard re-exports.
+        "noUselessReExportAll": "off",
+        "useConsistentBooleanProps": { "level": "error", "options": { "mode": "implicit" } },
         "useConsistentExistenceIndexCheck": "error",
         // Normalizing keys or changing DOM traversal can change values; diagnose only.
         "useConsistentObjectKeys": { "level": "error", "fix": "none" },
