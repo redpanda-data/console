@@ -60,14 +60,13 @@ const reportRevalidationError = (error: unknown) => {
 };
 
 /**
- * Trash affordance overlaid on the top-right corner of a dropzone or
+ * Trash affordance overlaid on the trailing edge of a dropzone or
  * configured-material row. Stops propagation so the click never reaches the
  * dropzone's file picker underneath.
  */
 const RemoveMaterialButton = ({ label, onRemove, testId }: { label: string; onRemove: () => void; testId: string }) => (
   <Button
     aria-label={label}
-    className="absolute top-1/2 right-2 z-10 -translate-y-1/2"
     onClick={(e) => {
       e.stopPropagation();
       onRemove();
@@ -148,21 +147,21 @@ function SrCertificateDropzone({ certType, optional }: { certType: SrCertificate
         <span className="text-body font-medium">{label}</span>
         {optional && <span className="text-body-sm text-muted-foreground">· optional</span>}
       </div>
-      <div className="relative">
-        <CertificateUploadRow
-          fileName={fileName}
-          onDrop={handleDrop}
-          onError={handleUploadError}
-          testId={hasCert ? `sr-${certType}-status` : `add-sr-${certType}-button`}
-        />
-        {hasCert && (
-          <RemoveMaterialButton
-            label={`Remove ${label}`}
-            onRemove={handleRemove}
-            testId={`remove-sr-${certType}-button`}
-          />
-        )}
-      </div>
+      <CertificateUploadRow
+        action={
+          hasCert ? (
+            <RemoveMaterialButton
+              label={`Remove ${label}`}
+              onRemove={handleRemove}
+              testId={`remove-sr-${certType}-button`}
+            />
+          ) : undefined
+        }
+        fileName={fileName}
+        onDrop={handleDrop}
+        onError={handleUploadError}
+        testId={hasCert ? `sr-${certType}-status` : `add-sr-${certType}-button`}
+      />
       {uploadError && (
         <div className="text-body text-destructive" data-testid={`sr-${certType}-upload-error`}>
           {uploadError}
@@ -218,11 +217,13 @@ const ExistingKeyRow = () => {
         >
           <UploadedFileName>Configured</UploadedFileName>
         </div>
-        <RemoveMaterialButton
-          label="Remove client private key"
-          onRemove={handleRemove}
-          testId="remove-sr-existing-key-button"
-        />
+        <div className="absolute top-1/2 right-2 z-10 -translate-y-1/2">
+          <RemoveMaterialButton
+            label="Remove client private key"
+            onRemove={handleRemove}
+            testId="remove-sr-existing-key-button"
+          />
+        </div>
       </div>
       {fingerprint && (
         <div
