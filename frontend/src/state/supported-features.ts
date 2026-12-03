@@ -215,6 +215,8 @@ function computeAllFeatures(c: EndpointCompatibility | null) {
 type SupportedFeaturesStore = {
   // State
   endpointCompatibility: EndpointCompatibility | null;
+  /** The endpoint compatibility request failed, so `endpointCompatibility` stays null. */
+  endpointCompatibilityFailed: boolean;
   featureErrors: string[];
 
   // Feature flags (recomputed when endpointCompatibility changes)
@@ -246,6 +248,7 @@ type SupportedFeaturesStore = {
 
   // Actions
   setEndpointCompatibility: (ec: EndpointCompatibility) => void;
+  setEndpointCompatibilityFailed: () => void;
   addFeatureError: (error: string) => void;
   clearFeatureErrors: () => void;
 };
@@ -255,14 +258,17 @@ const initialFeatures = computeAllFeatures(null);
 export const useSupportedFeaturesStore = create<SupportedFeaturesStore>((set) => ({
   // Initial state
   endpointCompatibility: null,
+  endpointCompatibilityFailed: false,
   ...initialFeatures,
 
   // Actions
   setEndpointCompatibility: (ec: EndpointCompatibility) =>
     set({
       endpointCompatibility: ec,
+      endpointCompatibilityFailed: false,
       ...computeAllFeatures(ec),
     }),
+  setEndpointCompatibilityFailed: () => set({ endpointCompatibilityFailed: true }),
 
   addFeatureError: (error: string) =>
     set((state) => ({

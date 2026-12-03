@@ -59,50 +59,31 @@ const TABLE_OPTIONS = {
 const ConnectView = {
   KafkaConnect: 'kafka-connect',
   RedpandaConnect: 'redpanda-connect',
-  RedpandaConnectSecret: 'redpanda-connect-secret',
 } as const;
 
 type ConnectView = (typeof ConnectView)[keyof typeof ConnectView];
 
-/**
- * The Redpanda Connect Secret Manager introduces a new tab in Redpanda Connect.
- * this logic determines which tab should be opened based on the `defaultTab`
- * query parameter in the URL.
- */
-const getDefaultView = (defaultView: string): { initialTab: ConnectView; redpandaConnectTab: ConnectView } => {
-  const showKafkaTab = { initialTab: ConnectView.KafkaConnect, redpandaConnectTab: ConnectView.RedpandaConnect };
-  const showRedpandaConnectTab = {
-    initialTab: ConnectView.RedpandaConnect,
-    redpandaConnectTab: ConnectView.RedpandaConnect,
-  };
-
-  switch (defaultView) {
-    case 'kafka-connect':
-      return showKafkaTab;
-    case 'redpanda-connect':
-      return showRedpandaConnectTab;
-    case 'redpanda-connect-secret':
-      return { initialTab: ConnectView.RedpandaConnect, redpandaConnectTab: ConnectView.RedpandaConnectSecret };
-    default:
-      return showRedpandaConnectTab;
-  }
-};
+/** The tab `?defaultTab=` opens. Old `redpanda-connect-secret` links open Redpanda Connect. */
+const getDefaultView = (defaultView: string): ConnectView =>
+  defaultView === ConnectView.KafkaConnect ? ConnectView.KafkaConnect : ConnectView.RedpandaConnect;
 
 const WrapKafkaConnectOverview: FunctionComponent<{
   matchedPath: string;
-  defaultTab?: ConnectView;
+  defaultTab?: string;
 }> = (props) => {
   const { data: kafkaConnectors, isLoading: isLoadingKafkaConnectors } = useKafkaConnectConnectorsQuery();
 
   const isKafkaConnectEnabled = kafkaConnectors?.isConfigured === true;
   const hasPipelinesApi = useSupportedFeaturesStore((s) => s.pipelinesApi);
-  // Before endpoint compatibility loads, every service reads as supported.
-  const endpointsLoaded = useSupportedFeaturesStore((s) => s.endpointCompatibility !== null);
+  // Until endpoint compatibility loads, every service reads as supported; a failed load stays that way.
+  const endpointsSettled = useSupportedFeaturesStore(
+    (s) => s.endpointCompatibility !== null || s.endpointCompatibilityFailed
+  );
 
   return (
     <KafkaConnectOverview
       defaultView={props.defaultTab ?? ''}
-      endpointsLoaded={endpointsLoaded}
+      endpointsSettled={endpointsSettled}
       hasPipelinesApi={hasPipelinesApi}
       isKafkaConnectEnabled={isKafkaConnectEnabled}
       isLoadingKafkaConnectors={isLoadingKafkaConnectors}
@@ -113,7 +94,7 @@ const WrapKafkaConnectOverview: FunctionComponent<{
 
 class KafkaConnectOverview extends PageComponent<{
   defaultView: string;
-  endpointsLoaded: boolean;
+  endpointsSettled: boolean;
   hasPipelinesApi: boolean;
   isKafkaConnectEnabled: boolean;
   isLoadingKafkaConnectors: boolean;
@@ -133,18 +114,14 @@ class KafkaConnectOverview extends PageComponent<{
     });
   }
 
-  // Wherever pipelines exist, the new list. Standalone waits for endpoint compatibility to know.
-  renderPipelineList() {
-    if (!(isEmbedded() || this.props.endpointsLoaded)) {
+  render() {
+    // Standalone waits for endpoint compatibility to know whether its backend serves pipelines.
+    if (!(isEmbedded() || this.props.endpointsSettled)) {
       return <WaitingRedpanda />;
     }
-    return <PipelineListPage defaultTab={getDefaultView(this.props.defaultView).initialTab} />;
-  }
-
-  render() {
-    // Without pipelines, the Redpanda Connect intro and Kafka Connect tabs.
-    if (isEmbedded() || !this.props.endpointsLoaded || this.props.hasPipelinesApi) {
-      return this.renderPipelineList();
+    // Wherever pipelines exist, the pipeline list; without them, the Redpanda Connect intro and Kafka Connect tabs.
+    if (isEmbedded() || this.props.hasPipelinesApi) {
+      return <PipelineListPage defaultTab={getDefaultView(this.props.defaultView)} />;
     }
     if (this.props.isLoadingKafkaConnectors) {
       return <WaitingRedpanda />;
@@ -206,7 +183,7 @@ class KafkaConnectOverview extends PageComponent<{
         )}
         {(() => {
           if (tabs.length !== 1) {
-            return <Tabs defaultSelectedTabKey={getDefaultView(this.props.defaultView).initialTab} tabs={tabs} />;
+            return <Tabs defaultSelectedTabKey={getDefaultView(this.props.defaultView)} tabs={tabs} />;
           }
 
           const tabContent = tabs[0].content;

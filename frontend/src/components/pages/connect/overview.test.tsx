@@ -82,6 +82,14 @@ describe('connect overview mount', () => {
     expect(screen.queryByText('Using Redpanda Connect')).not.toBeInTheDocument();
   });
 
+  // A failed load leaves every service reading as supported, so the list shows its own errors.
+  it('stops waiting standalone when endpoint compatibility fails to load', async () => {
+    useSupportedFeaturesStore.setState({ endpointCompatibility: null, endpointCompatibilityFailed: true });
+    renderPage(false);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: NEW_LIST_CTA })).toBeInTheDocument());
+  });
+
   it('shows the Redpanda Connect intro standalone without pipelines', async () => {
     useSupportedFeaturesStore.setState({
       endpointCompatibility: { kafkaVersion: '', endpoints: [] },
