@@ -29,7 +29,7 @@ import { useClusterFenceStatusQuery } from 'react-query/api/cluster-fence';
 import { useListShadowLinksQuery } from 'react-query/api/shadowlink';
 import { uiState } from 'state/ui-state';
 import { useClusterFenceStore } from 'stores/cluster-fence-store';
-import { showToast } from 'utils/toast.utils';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 import {
   ShadowLinkEmptyState,
@@ -122,18 +122,23 @@ const useShadowLinksPageTitle = () => {
 
 type ShadowLinksQueryError = ReturnType<typeof useListShadowLinksQuery>['error'];
 
+const SHADOW_LINKS_ERROR_TOAST_ID = 'shadowlinks-load-error';
+
 // Show toast on error (except for feature-disabled or unavailable admin API errors)
 const useShadowLinksErrorToast = (error: ShadowLinksQueryError) => {
   useEffect(() => {
+    if (!error) {
+      closeToast(SHADOW_LINKS_ERROR_TOAST_ID);
+      return;
+    }
     if (
-      error &&
       error.code !== Code.FailedPrecondition &&
       error.code !== Code.Unavailable &&
       error.code !== Code.PermissionDenied
     ) {
-      // Each refetch brings a new error; the id keeps one toast up.
+      // Each refetch brings a new error; the id keeps one toast up until a refetch succeeds.
       showToast({
-        id: 'shadowlinks-load-error',
+        id: SHADOW_LINKS_ERROR_TOAST_ID,
         status: 'error',
         title: 'Failed to load shadowlinks',
         description: error.message,

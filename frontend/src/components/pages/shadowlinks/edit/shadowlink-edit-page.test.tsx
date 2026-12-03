@@ -67,8 +67,10 @@ rs.mock('@tanstack/react-router', () => {
   };
 });
 
+import { toast } from 'components/redpanda-ui/components/toast/manager';
 import { useEditShadowLink } from 'react-query/api/shadowlink';
 import { useSupportedFeaturesStore } from 'state/supported-features';
+import { aToast, spyOnToasts } from 'test-toasts';
 import { renderWithFileRoutes } from 'test-utils';
 
 import { buildDefaultFormValues } from '../mappers/dataplane';
@@ -337,6 +339,8 @@ const replaceInputValue = async (user: ReturnType<typeof userEvent.setup>, input
   await user.type(input, value);
 };
 
+const toasts = spyOnToasts();
+
 describe('the ShadowLinkEditPage', () => {
   const mockUpdateShadowLink = rs.fn();
 
@@ -461,6 +465,26 @@ describe('the ShadowLinkEditPage', () => {
         expect(screen.getByText('Password is required when HTTP Basic is enabled')).toBeInTheDocument();
       });
       expect(mockUpdateShadowLink).not.toHaveBeenCalled();
+    });
+
+    test('a valid save closes the validation summary toast', async () => {
+      const closedToasts = rs.spyOn(toast, 'close');
+      const { user } = await renderApiModeSyncBehavior();
+
+      await user.click(screen.getByText('Save'));
+      await waitFor(() => {
+        expect(toasts).toHaveBeenCalledWith(aToast('error', 'Found 1 validation error'));
+      });
+      expect(closedToasts).not.toHaveBeenCalled();
+
+      await user.type(screen.getByTestId('sr-basic-password-input'), 'retyped-secret');
+      await user.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockUpdateShadowLink).toHaveBeenCalledTimes(1);
+      });
+      expect(closedToasts).toHaveBeenCalledWith('shadowlink-validation-errors');
+      closedToasts.mockRestore();
     });
 
     test('keeps the read-only card for an api-mode link when the gate is closed', async () => {
