@@ -688,7 +688,8 @@ function SidebarPanel({
   const showTemplateCta = canEdit && Boolean(onBrowseTemplates) && offerTemplate;
 
   return (
-    <div className="flex w-[300px] shrink-0 flex-col overflow-hidden border-r border-border!">
+    // Below md the sidebar hides so the editor keeps the width.
+    <div className="hidden w-[300px] shrink-0 flex-col overflow-hidden border-r border-border! md:flex">
       {/* Relative so the template entry point can float pinned at the bottom with an enter/exit animation. */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <ScrollShadow className="h-full overflow-x-hidden">
@@ -1735,7 +1736,12 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
       {lanes.showSidebar ? (
         // The monitor lane is document-height, so the structure tree is absolute: with intrinsic
         // height, a huge pipeline would stretch the page far past the metrics.
-        <div className={cn(lanes.isMonitorLane && 'relative w-[300px] shrink-0', !lanes.isMonitorLane && 'contents')}>
+        <div
+          className={cn(
+            lanes.isMonitorLane && 'relative hidden w-[300px] shrink-0 md:block',
+            !lanes.isMonitorLane && 'contents'
+          )}
+        >
           <div className={cn(lanes.isMonitorLane ? 'absolute inset-0 flex' : 'contents')}>
             <SidebarPanel
               errorNodeIds={documentSession.errorNodeIds}
