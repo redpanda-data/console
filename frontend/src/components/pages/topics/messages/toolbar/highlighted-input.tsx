@@ -46,7 +46,8 @@ const buildSegments = (text: string, ranges: readonly HighlightRange[]) => {
  * editing behavior stay 100% native; highlighting never adds or removes anything from the DOM the
  * user is typing into. Implemented as an absolutely-positioned transparent-text overlay behind a
  * real `<input>` — later DOM order wins the paint order for same-level positioned elements, so the
- * input's own glyphs paint over the overlay.
+ * input's own glyphs paint over the overlay. The registry has no equivalent, so the filter bar keeps
+ * its own.
  */
 const HighlightedInput = forwardRef<HTMLInputElement, HighlightedInputProps>(
   (

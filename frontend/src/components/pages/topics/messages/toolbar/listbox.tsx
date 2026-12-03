@@ -6,7 +6,8 @@ import type React from 'react';
  * option rows with an active/hover state. Unlike `Command`, it owns no state of its own — no
  * internal input, filtering, or keyboard navigation — so a caller that already drives its own
  * active-index/keyboard handling (e.g. a custom-controlled autocomplete input) can render into it
- * without fighting a second, conflicting source of truth.
+ * without fighting a second, conflicting source of truth. The registry has no such shell, so the
+ * filter bar keeps its own.
  */
 function Listbox({ className, testId, ...props }: React.ComponentProps<'div'> & SharedProps) {
   return (
