@@ -15,7 +15,7 @@ import userEvent from '@testing-library/user-event';
 import { Form } from 'components/redpanda-ui/components/form';
 import { isEmbedded } from 'config';
 import { useForm } from 'react-hook-form';
-import { render, screen, waitFor } from 'test-utils';
+import { render, screen, waitFor, within } from 'test-utils';
 
 import { SrTlsConfiguration } from './sr-tls-configuration';
 import { FormSchema, type FormValues, initialValues, SCHEMA_REGISTRY_MODE } from '../../model';
@@ -68,6 +68,17 @@ const TestWrapper = ({
   );
 };
 
+/** Picks `file` in the dropzone whose upload action has `testId`, and returns the dropzone. */
+const uploadInto = async (user: ReturnType<typeof userEvent.setup>, testId: string, file: File) => {
+  const dropzone = screen.getByTestId(testId).closest<HTMLElement>('[data-slot="dropzone"]');
+  const input = dropzone?.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!(dropzone && input)) {
+    throw new Error(`Expected a dropzone with a file input around ${testId}`);
+  }
+  await user.upload(input, file);
+  return dropzone;
+};
+
 describe('the SrTlsConfiguration', () => {
   test('shows a generic label for a hydrated certificate without a file name', () => {
     render(
@@ -106,6 +117,31 @@ describe('the SrTlsConfiguration', () => {
     });
     expect(screen.getByTestId('add-sr-ca-button')).toBeInTheDocument();
     expect(screen.queryByText('Configured certificate')).not.toBeInTheDocument();
+  });
+
+  test('removing a certificate clears a rejected replacement', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    render(
+      <TestWrapper
+        defaultValues={apiModeValues({
+          mtls: { ...initialValues.schemaRegistry.mtls, ca: { pemContent: 'CA_PEM', fileName: 'ca.pem' } },
+        })}
+      />
+    );
+
+    const dropzone = await uploadInto(user, 'sr-ca-status', new File(['not a certificate'], 'notes.txt'));
+
+    // The rejection leaves the configured certificate in place.
+    await waitFor(() => {
+      expect(within(dropzone).getByRole('alert')).toHaveTextContent('notes.txt');
+    });
+    expect(screen.getByTestId('sr-ca-status')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('ca.pem')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('remove-sr-ca-button'));
+
+    expect(screen.getByTestId('add-sr-ca-button')).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   test('shows the kept server-side key with its fingerprint and removes it', async () => {
