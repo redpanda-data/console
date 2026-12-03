@@ -19,8 +19,8 @@ import { Scope } from 'protogen/redpanda/api/dataplane/v1/secret_pb';
 import { useCallback, useMemo, useState } from 'react';
 import { useFormContext, useFormState, useWatch } from 'react-hook-form';
 import { useListSecretsQuery } from 'react-query/api/secret';
-import { toast } from 'sonner';
 import { docsLinks } from 'utils/docs-links';
+import { showToast } from 'utils/toast.utils';
 
 import { CertificateUploadRow, ConfiguredBadge, UploadedFileName } from '../../certificate-upload';
 import { extractSecretId, toSecretReference } from '../../connection/secret-reference';
@@ -56,18 +56,17 @@ const CERTIFICATE_PAIR_SIBLING: Partial<Record<SrCertificateType, SrCertificateT
 // trigger() runs detached from these handlers and rejects only if the resolver
 // itself throws; report that instead of dropping it.
 const reportRevalidationError = (error: unknown) => {
-  toast.error('Failed to validate the form', { description: String(error) });
+  showToast({ status: 'error', title: 'Failed to validate the form', description: String(error) });
 };
 
 /**
- * Trash affordance overlaid on the top-right corner of a dropzone or
+ * Trash affordance overlaid on the trailing edge of a dropzone or
  * configured-material row. Stops propagation so the click never reaches the
  * dropzone's file picker underneath.
  */
 const RemoveMaterialButton = ({ label, onRemove, testId }: { label: string; onRemove: () => void; testId: string }) => (
   <Button
     aria-label={label}
-    className="absolute top-1/2 right-2 z-10 -translate-y-1/2"
     onClick={(e) => {
       e.stopPropagation();
       onRemove();
@@ -128,8 +127,9 @@ function SrCertificateDropzone({ certType, optional }: { certType: SrCertificate
     [certType, label, setValue, trigger]
   );
 
-  const handleUploadError = useCallback((error: Error) => {
-    setUploadError(error.message || 'File was not accepted.');
+  // Dropzone reports a rejected file itself; clear a stale read error so only one shows.
+  const handleUploadError = useCallback(() => {
+    setUploadError(null);
   }, []);
 
   const handleRemove = useCallback(() => {
@@ -147,21 +147,21 @@ function SrCertificateDropzone({ certType, optional }: { certType: SrCertificate
         <span className="text-body font-medium">{label}</span>
         {optional && <span className="text-body-sm text-muted-foreground">· optional</span>}
       </div>
-      <div className="relative">
-        <CertificateUploadRow
-          fileName={fileName}
-          onDrop={handleDrop}
-          onError={handleUploadError}
-          testId={hasCert ? `sr-${certType}-status` : `add-sr-${certType}-button`}
-        />
-        {hasCert && (
-          <RemoveMaterialButton
-            label={`Remove ${label}`}
-            onRemove={handleRemove}
-            testId={`remove-sr-${certType}-button`}
-          />
-        )}
-      </div>
+      <CertificateUploadRow
+        action={
+          hasCert ? (
+            <RemoveMaterialButton
+              label={`Remove ${label}`}
+              onRemove={handleRemove}
+              testId={`remove-sr-${certType}-button`}
+            />
+          ) : undefined
+        }
+        fileName={fileName}
+        onDrop={handleDrop}
+        onError={handleUploadError}
+        testId={hasCert ? `sr-${certType}-status` : `add-sr-${certType}-button`}
+      />
       {uploadError && (
         <div className="text-body text-destructive" data-testid={`sr-${certType}-upload-error`}>
           {uploadError}
@@ -217,11 +217,13 @@ const ExistingKeyRow = () => {
         >
           <UploadedFileName>Configured</UploadedFileName>
         </div>
-        <RemoveMaterialButton
-          label="Remove client private key"
-          onRemove={handleRemove}
-          testId="remove-sr-existing-key-button"
-        />
+        <div className="absolute top-1/2 right-2 z-10 -translate-y-1/2">
+          <RemoveMaterialButton
+            label="Remove client private key"
+            onRemove={handleRemove}
+            testId="remove-sr-existing-key-button"
+          />
+        </div>
       </div>
       {fingerprint && (
         <div
@@ -395,7 +397,17 @@ export const SrTlsConfiguration = () => {
                 testId="sr-tls-ca-disclosure"
                 triggerTestId="sr-tls-ca-disclosure-trigger"
               >
-                <SrCertificateDropzone certType="ca" optional />
+                {/* Registered like the client pair: RHF 7.90 throws when a shouldDirty setValue clears an
+                    unregistered field whose default is an object, such as a hydrated CA. */}
+                <FormField
+                  control={control}
+                  name="schemaRegistry.mtls.ca"
+                  render={() => (
+                    <FormItem>
+                      <SrCertificateDropzone certType="ca" optional />
+                    </FormItem>
+                  )}
+                />
               </DisclosureRow>
 
               <DisclosureRow
