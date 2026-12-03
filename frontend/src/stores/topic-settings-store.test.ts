@@ -9,24 +9,17 @@
  * by the Apache License, Version 2.0
  */
 
-import { installUISettingsSideEffects, useUISettingsStore } from '../state/ui';
-import { createTopicDetailsSettings, decodeTopicSettings } from '../types/topic-settings';
-import { decodeUiSettings } from '../types/ui-settings';
-/**
- * Copyright 2026 Redpanda Data, Inc.
- *
- * Use of this software is governed by the Business Source License
- * included in the file https://github.com/redpanda-data/redpanda/blob/dev/licenses/bsl.md
- *
- * As of the Change Date specified in that file, in accordance with
- * the Business Source License, use of this software will be governed
- * by the Apache License, Version 2.0
- */
-
 import { MAX_PER_TOPIC_SETTINGS, useTopicSettingsStore } from './topic-settings-store';
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { PayloadEncoding } from '../protogen/redpanda/api/console/v1alpha1/common_pb';
-import { DEFAULT_MESSAGE_COLUMNS, DEFAULT_ROW_DENSITY } from '../types/topic-settings';
+import { installUISettingsSideEffects, useUISettingsStore } from '../state/ui';
+import {
+  createTopicDetailsSettings,
+  DEFAULT_MESSAGE_COLUMNS,
+  DEFAULT_ROW_DENSITY,
+  decodeTopicSettings,
+} from '../types/topic-settings';
+import { decodeUiSettings } from '../types/ui-settings';
 import { compareStrings } from '../utils/string-utils';
 
 describe('useTopicSettingsStore perTopicSettings cap', () => {
