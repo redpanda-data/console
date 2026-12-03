@@ -62,6 +62,8 @@ import {
 import * as React from 'react';
 import { toast } from 'sonner';
 import { rpcnEditorAutosave, useRpcnEditorAutosaveStore } from 'state/rpcn-editor-autosave';
+import { useSupportedFeaturesStore } from 'state/supported-features';
+import { useUIStateStore } from 'state/ui-state';
 import { act, fireEvent, render, screen, waitFor } from 'test-utils';
 
 import {
@@ -254,7 +256,7 @@ function MockAddUserStep({ ref, ...props }: Record<string, unknown> & { ref?: Re
 rs.mock('../onboarding/add-user-step', () => ({ AddUserStep: MockAddUserStep }));
 
 function MockPipelineThroughputCard() {
-  return null;
+  return <div data-testid="throughput-card" />;
 }
 
 rs.mock('./pipeline-throughput-card', () => ({ PipelineThroughputCard: MockPipelineThroughputCard }));
@@ -1379,6 +1381,66 @@ describe('the PipelinePage', () => {
       await waitFor(() => {
         expect(yamlEditor.value).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}');
       });
+    });
+  });
+
+  // Standalone Console has no flag service and keeps its own breadcrumb row above the page.
+  describe('standalone Console', () => {
+    const initialFeatures = useSupportedFeaturesStore.getState();
+    const initialUIState = useUIStateStore.getState();
+    beforeEach(() => {
+      mockIsEmbedded.mockReturnValue(false);
+    });
+    afterEach(() => {
+      useSupportedFeaturesStore.setState(initialFeatures, true);
+      useUIStateStore.setState(initialUIState, true);
+    });
+
+    it.each([
+      ['create', undefined, 'Create pipeline', ['Redpanda Connect', 'Create pipeline']],
+      ['view', 'test-pipeline', 'Test Pipeline', ['Redpanda Connect', 'Test Pipeline']],
+      ['edit', 'test-pipeline', 'Test Pipeline', ['Redpanda Connect', 'Test Pipeline', 'Edit']],
+    ] as const)('names the %s page in the breadcrumb row', async (mode, pipelineId, title, crumbs) => {
+      mockUsePipelineMode.mockReturnValue({ mode, pipelineId });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      await waitFor(() => expect(document.title).toBe(`${title} - Redpanda Console`));
+      expect(useUIStateStore.getState().pageBreadcrumbs.map((crumb) => crumb.title)).toEqual(crumbs);
+    });
+
+    it('has the features Cloud flags gate, with every flag off', async () => {
+      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      expect(await screen.findByTestId('log-explorer')).toBeInTheDocument();
+      expect(screen.queryByTestId('logs-tab')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [true, 'shows'],
+      [false, 'hides'],
+    ])('with the observability service %s, %s throughput', async (observabilityApi) => {
+      useSupportedFeaturesStore.setState({ observabilityApi });
+      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      expect(await screen.findByTestId('log-explorer')).toBeInTheDocument();
+      expect(screen.queryByTestId('throughput-card') !== null).toBe(observabilityApi);
+    });
+
+    it.each([
+      [true, 'offers'],
+      [false, 'hides'],
+    ])('with a secret store %s, %s Secrets beside the editor', async (rpcnSecretsApi) => {
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      expect(await screen.findByRole('button', { name: 'Variables' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Secrets' }) !== null).toBe(rpcnSecretsApi);
     });
   });
 
