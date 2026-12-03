@@ -346,6 +346,9 @@ rs.mock('sonner', () => {
 import PipelinePage from '.';
 
 // What a draft-capable backend returns: the console backend drops `create_time` when it predates drafts.
+/** The save button's label when saving deploys rather than parks a draft. */
+const DEPLOYING_SAVE = /^Save$/;
+
 const DRAFT_ERA_PIPELINE = create(PipelineSchema, {
   id: 'existing',
   displayName: 'Existing pipeline',
@@ -1716,7 +1719,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         await setPipelineNameViaDialog(user, 'my-pipeline');
         await waitFor(() => expect(listPipelinesMock).toHaveBeenCalled());
-        expect(screen.getByTestId('save-pipeline')).toHaveTextContent(/^Save$/);
+        expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE);
       });
 
       // A brand-new cluster has no pipeline to lend an answer, and hiding drafts there would hide them
@@ -1742,6 +1745,34 @@ describe('pipelinePage saving and recovering work', () => {
         await waitFor(() => expect(screen.getByTestId('save-pipeline')).toHaveTextContent('Save draft'), {
           timeout: 5000,
         });
+      });
+
+      // Standalone has no flag to vouch for the backend, so only a pipeline from it proves drafts.
+      it.each([
+        ['has no pipelines yet', () => rs.fn().mockReturnValue(listPipelinesResponse([]))],
+        ['fails the sample', () => rs.fn().mockRejectedValue(new ConnectError('unavailable', Code.Unavailable))],
+      ])('offers no draft standalone when the cluster %s', async (_case, makeListMock) => {
+        mockIsEmbedded.mockReturnValue(false);
+        const user = userEvent.setup();
+        const listPipelinesMock = makeListMock();
+
+        render(<PipelinePage />, { transport: createTransport({ listPipelinesMock }) });
+
+        await setPipelineNameViaDialog(user, 'my-pipeline');
+        await waitFor(() => expect(listPipelinesMock).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE), {
+          timeout: 5000,
+        });
+      });
+
+      it('offers a draft standalone once a pipeline proves the backend stores them', async () => {
+        mockIsEmbedded.mockReturnValue(false);
+        const user = userEvent.setup();
+
+        render(<PipelinePage />, { transport: createTransport() });
+
+        await setPipelineNameViaDialog(user, 'my-pipeline');
+        await waitFor(() => expect(screen.getByTestId('save-pipeline')).toHaveTextContent('Save draft'));
       });
 
       // Until the sample answers, the primary save would deploy, so a quick click or ⌘S has to wait.
