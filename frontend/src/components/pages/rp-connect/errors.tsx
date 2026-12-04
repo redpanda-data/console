@@ -6,10 +6,6 @@ import { ConnectError } from '@connectrpc/connect';
  * Extracts lint hints from a ConnectError for display in LintResults component.
  * Converts all errors (validation errors, field violations, and generic errors) to lint hints.
  *
- * Key differences from formatPipelineError:
- * - Returns structured LintHint objects (for LintResults component)
- * - formatPipelineError returns JSX (for toast erroring messaging)
- *
  * Leverages ConnectError properties:
  * - err.code: gRPC status code (e.g., "invalid_argument", "not_found")
  * - err.message: Human-readable error message
@@ -25,26 +21,6 @@ export function extractLintHintsFromError(err: unknown): Record<string, LintHint
   // back to a generic error hint with additional context.
   const hints = lintHintsFromDetails(err.details);
   return toHintRecord(hints.length > 0 ? hints : [errorHint(connectErrorHintText(err))]);
-}
-
-export function formatPipelineError(err: unknown): React.ReactNode {
-  const message = err instanceof ConnectError ? err.message : String(err);
-  const details = err instanceof ConnectError ? lintHintsFromDetails(err.details).map(lintHintText) : [];
-  if (details.length === 0) {
-    return <span className="text-body">{message}</span>;
-  }
-  return (
-    <>
-      <span className="text-body">{message}</span>
-      <ul>
-        {details.map((detail) => (
-          <li key={detail} style={{ listStylePosition: 'inside' }}>
-            {detail}
-          </li>
-        ))}
-      </ul>
-    </>
-  );
 }
 
 function errorHint(hint: string): LintHint {
@@ -75,10 +51,6 @@ function connectErrorHintText(err: ConnectError): string {
     return `[${code}] ${err.message}`;
   }
   return err.message || err.rawMessage || String(err);
-}
-
-function lintHintText(hint: LintHint): string {
-  return hint.line > 0 ? `Line ${hint.line}, Col ${hint.column}: ${hint.hint}` : hint.hint;
 }
 
 type BadRequest = {
