@@ -913,7 +913,9 @@ type StreamPipelineLogsRequest struct {
 	// Defaults to 1000.
 	TailLines int32 `protobuf:"varint,2,opt,name=tail_lines,json=tailLines,proto3" json:"tail_lines,omitempty"`
 	// Keeps the stream open and sends lines as they are written, including the
-	// lines of pods that start later.
+	// lines of pods that start later. The server may end a followed stream with
+	// OK, for example after 30 minutes; reconnect to keep following. Responses
+	// without entries keep an idle stream open.
 	Follow        bool `protobuf:"varint,3,opt,name=follow,proto3" json:"follow,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
