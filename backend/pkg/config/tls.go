@@ -42,9 +42,7 @@ func (c *TLS) Validate() error {
 // TLSConfig returns the TLS Config from the configured parameters
 func (c *TLS) TLSConfig(overrides ...func(cfg *tls.Config) error) (*tls.Config, error) {
 	if !c.Enabled {
-		return &tls.Config{
-			MinVersion: tls.VersionTLS12,
-		}, nil
+		return tlspkg.ApplyTLSPolicy(&tls.Config{}), nil
 	}
 
 	opts := []tlscfg.Opt{
@@ -67,7 +65,7 @@ func (c *TLS) TLSConfig(overrides ...func(cfg *tls.Config) error) (*tls.Config, 
 		return nil, err
 	}
 
-	return tlsconfig, nil
+	return tlspkg.ApplyTLSPolicy(tlsconfig), nil
 }
 
 // TLSConfigWithReloader returns the TLS Config from the configured parameters
@@ -75,9 +73,7 @@ func (c *TLS) TLSConfig(overrides ...func(cfg *tls.Config) error) (*tls.Config, 
 // RefreshInterval
 func (c *TLS) TLSConfigWithReloader(ctx context.Context, logger *slog.Logger, hostname string, overrides ...func(cfg *tls.Config) error) (*tls.Config, error) {
 	if !c.Enabled {
-		return &tls.Config{
-			MinVersion: tls.VersionTLS12,
-		}, nil
+		return tlspkg.ApplyTLSPolicy(&tls.Config{}), nil
 	}
 
 	opts := []tlscfg.Opt{
@@ -117,7 +113,7 @@ func (c *TLS) TLSConfigWithReloader(ctx context.Context, logger *slog.Logger, ho
 		return nil, err
 	}
 
-	return tlsconfig, nil
+	return tlspkg.ApplyTLSPolicy(tlsconfig), nil
 }
 
 // RegisterFlags for all sensitive Kafka TLS configs
