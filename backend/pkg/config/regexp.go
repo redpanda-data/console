@@ -39,6 +39,15 @@ func (r Regexp) MarshalText() ([]byte, error) {
 	return nil, nil
 }
 
+// AppendText shadows the embedded method, which panics on a nil regexp.
+func (r Regexp) AppendText(b []byte) ([]byte, error) {
+	if r.Regexp != nil {
+		return append(b, r.String()...), nil
+	}
+
+	return b, nil
+}
+
 // RegexpOrLiteral adds unmarshalling from json for regexp.Regexp or Literal type.
 type RegexpOrLiteral struct {
 	literal string
@@ -72,4 +81,13 @@ func (r RegexpOrLiteral) MarshalText() ([]byte, error) {
 	}
 
 	return []byte(r.literal), nil
+}
+
+// AppendText shadows the embedded method, which panics on a nil regexp.
+func (r RegexpOrLiteral) AppendText(b []byte) ([]byte, error) {
+	if r.Regexp != nil {
+		return append(b, r.String()...), nil
+	}
+
+	return append(b, r.literal...), nil
 }
