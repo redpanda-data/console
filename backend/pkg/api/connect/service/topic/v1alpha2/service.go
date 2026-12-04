@@ -11,12 +11,13 @@
 package topic
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,8 +73,8 @@ func (s *Service) ListTopics(ctx context.Context, req *connect.Request[v1alpha2.
 	// Add pagination
 	var nextPageToken string
 	if req.Msg.GetPageSize() > 0 {
-		sort.SliceStable(topics, func(i, j int) bool {
-			return topics[i].Name < topics[j].Name
+		slices.SortStableFunc(topics, func(a, b *v1alpha2.ListTopicsResponse_Topic) int {
+			return cmp.Compare(a.Name, b.Name)
 		})
 		page, token, err := pagination.SliceToPaginatedWithToken(topics, int(req.Msg.PageSize), req.Msg.GetPageToken(), "name", func(x *v1alpha2.ListTopicsResponse_Topic) string {
 			return x.GetName()

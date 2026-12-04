@@ -197,7 +197,7 @@ func TestProtobufSchemaSerde_DeserializePayload(t *testing.T) {
 				resultWithoutWhitespace := strings.ReplaceAll(string(payload.NormalizedPayload), `, "`, `,"`)
 				assert.Equal(t, `{"id":"111","createdAt":"2023-06-10T13:00:00Z"}`, resultWithoutWhitespace)
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 
 				assert.Equal(t, `111`, obj["id"])

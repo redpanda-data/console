@@ -343,7 +343,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				mdCalls.Add(1)
 
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				return nil, nil, false
 			case *kmsg.ListOffsetsRequest:
@@ -435,7 +435,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				return nil, nil, false
 			case *kmsg.MetadataRequest:
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				mdRes := v.ResponseKind().(*kmsg.MetadataResponse)
 				mdRes.Topics = make([]kmsg.MetadataResponseTopic, 1)
@@ -506,7 +506,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				return nil, nil, false
 			case *kmsg.MetadataRequest:
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				return nil, nil, false
 

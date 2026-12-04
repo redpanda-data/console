@@ -31,7 +31,7 @@ func (r *Regexp) UnmarshalText(b []byte) error {
 }
 
 // MarshalText marshals regexp.Regexp as string
-func (r *Regexp) MarshalText() ([]byte, error) {
+func (r Regexp) MarshalText() ([]byte, error) {
 	if r.Regexp != nil {
 		return []byte(r.String()), nil
 	}
@@ -66,7 +66,7 @@ func (r *RegexpOrLiteral) UnmarshalText(b []byte) error {
 }
 
 // MarshalText marshals regexp.Regexp as string
-func (r *RegexpOrLiteral) MarshalText() ([]byte, error) {
+func (r RegexpOrLiteral) MarshalText() ([]byte, error) {
 	if r.Regexp != nil {
 		return []byte(r.String()), nil
 	}

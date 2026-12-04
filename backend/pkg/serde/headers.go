@@ -10,7 +10,8 @@
 package serde
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -34,8 +35,8 @@ func recordHeaders(record *kgo.Record) []RecordHeader {
 		}
 	}
 
-	sort.Slice(headers, func(i, j int) bool {
-		return headers[i].Key < headers[j].Key
+	slices.SortFunc(headers, func(a, b RecordHeader) int {
+		return cmp.Compare(a.Key, b.Key)
 	})
 
 	return headers

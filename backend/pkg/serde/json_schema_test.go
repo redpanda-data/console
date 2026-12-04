@@ -71,7 +71,7 @@ func TestJsonSchemaSerde_DeserializePayload(t *testing.T) {
 
 				assert.Equal(t, `{"foo":"bar"}`, string(payload.NormalizedPayload))
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 				assert.Equal(t, "bar", obj["foo"])
 			},

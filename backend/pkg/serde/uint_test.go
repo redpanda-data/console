@@ -42,7 +42,7 @@ func TestUintSerde_DeserializePayload(t *testing.T) {
 				assert.Nil(t, payload.SchemaID)
 				assert.Equal(t, PayloadEncodingUint, payload.Encoding)
 
-				val, ok := (payload.DeserializedPayload).(uint32)
+				val, ok := payload.DeserializedPayload.(uint32)
 				require.Truef(t, ok, "parsed payload is not of type uint32")
 				assert.Equal(t, uint32(1952807028), val)
 

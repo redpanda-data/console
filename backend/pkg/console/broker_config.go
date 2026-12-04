@@ -72,7 +72,7 @@ func (s *Service) GetAllBrokerConfigs(ctx context.Context) (map[int32]BrokerConf
 			cfg, restErr := s.GetBrokerConfig(ctx, bID)
 			errMsg := ""
 			if restErr != nil {
-				s.logger.Warn("failed to describe broker config", slog.Int("broker_id", int(bID)), slog.Any("error", restErr.Err))
+				s.logger.WarnContext(ctx, "failed to describe broker config", slog.Int("broker_id", int(bID)), slog.Any("error", restErr.Err))
 				errMsg = restErr.Err.Error()
 			}
 			resCh <- BrokerConfig{

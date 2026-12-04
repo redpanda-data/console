@@ -2306,7 +2306,6 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		require.NoError(err)
 
 		for _, cr := range records {
-
 			if string(cr.Key) == msg.Id {
 				dr := serdeSvc2.DeserializeRecord(t.Context(), cr, DeserializationOptions{Troubleshoot: true})
 				require.NotNil(dr)

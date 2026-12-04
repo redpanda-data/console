@@ -38,7 +38,7 @@ func TestTextSerde_DeserializePayload(t *testing.T) {
 				assert.Nil(t, payload.SchemaID)
 				assert.Equal(t, PayloadEncodingText, payload.Encoding)
 
-				val, ok := (payload.DeserializedPayload).(string)
+				val, ok := payload.DeserializedPayload.(string)
 				require.Truef(t, ok, "parsed payload is not of type string")
 				assert.Equal(t, "\n", val)
 
@@ -57,7 +57,7 @@ func TestTextSerde_DeserializePayload(t *testing.T) {
 				assert.Nil(t, payload.SchemaID)
 				assert.Equal(t, PayloadEncodingText, payload.Encoding)
 
-				val, ok := (payload.DeserializedPayload).(string)
+				val, ok := payload.DeserializedPayload.(string)
 				require.Truef(t, ok, "parsed payload is not of type string")
 				assert.Equal(t, " [^[:cntrl:]]*$", val)
 
@@ -76,7 +76,7 @@ func TestTextSerde_DeserializePayload(t *testing.T) {
 				assert.Nil(t, payload.SchemaID)
 				assert.Equal(t, PayloadEncodingText, payload.Encoding)
 
-				val, ok := (payload.DeserializedPayload).(string)
+				val, ok := payload.DeserializedPayload.(string)
 				require.Truef(t, ok, "parsed payload is not of type string")
 				assert.Equal(t, " [^[:cntrl:]]*$", val)
 

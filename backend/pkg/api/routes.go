@@ -521,7 +521,7 @@ func (api *API) routes() *chi.Mux {
 		AllowOriginFunc: func(r *http.Request, _ string) bool {
 			isAllowed := checkOriginFn(r)
 			if !isAllowed {
-				api.Logger.Debug("CORS check failed", slog.String("request_origin", r.Header.Get("Origin")))
+				api.Logger.DebugContext(r.Context(), "CORS check failed", slog.String("request_origin", r.Header.Get("Origin")))
 			}
 			return isAllowed
 		},
@@ -539,7 +539,7 @@ func (api *API) routes() *chi.Mux {
 	baseRouter.Group(func(router chi.Router) {
 		// Init middlewares - Do set up of any shared/third-party middleware and handlers
 		if api.Cfg.REST.CompressionLevel > 0 {
-			api.Logger.Debug("using compression for all http routes", slog.Int("level", api.Cfg.REST.CompressionLevel))
+			api.Logger.Debug("using compression for all http routes", slog.Int("compression_level", api.Cfg.REST.CompressionLevel))
 			compressor := chimiddleware.NewCompressor(api.Cfg.REST.CompressionLevel)
 			router.Use(compressor.Handler)
 		}

@@ -10,11 +10,11 @@
 package guide
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 
 	"golang.org/x/exp/maps"
-	"golang.org/x/exp/slices"
 
 	"github.com/redpanda-data/console/backend/pkg/connector/model"
 )
@@ -144,10 +144,8 @@ func (g *DefaultGuide) KafkaConnectValidateToConsole(pluginClassName string, pat
 	// Sort by groupname asc
 	slices.Sort(groupNames)
 	// Sort by number of required props
-	sort.SliceStable(groupNames, func(a, b int) bool {
-		grpNameA := groupNames[a]
-		grpNameB := groupNames[b]
-		return importanceScoreByGroupName[grpNameA] > importanceScoreByGroupName[grpNameB]
+	slices.SortStableFunc(groupNames, func(a, b string) int {
+		return cmp.Compare(importanceScoreByGroupName[b], importanceScoreByGroupName[a])
 	})
 
 	// 4. Convert all configs that are grouped by their group name into step groups

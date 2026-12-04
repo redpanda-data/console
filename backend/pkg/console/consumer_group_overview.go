@@ -10,13 +10,13 @@
 package console
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
-	"sort"
 
 	"github.com/cloudhut/common/rest"
 	"github.com/twmb/franz-go/pkg/kadm"
@@ -113,7 +113,7 @@ func (s *Service) GetConsumerGroupsOverview(ctx context.Context, groupIDs []stri
 			TopicOffsets:  groupLags[id],
 		})
 	}
-	sort.Slice(res, func(i, j int) bool { return res[i].GroupID < res[j].GroupID })
+	slices.SortFunc(res, func(a, b ConsumerGroupOverview) int { return cmp.Compare(a.GroupID, b.GroupID) })
 
 	return res, nil
 }
@@ -294,7 +294,7 @@ func convertConsumerGroupMembers(members []kadm.ConsumerGroupMember) []GroupMemb
 			SubscribedTopics:  subscribed,
 		})
 	}
-	sort.Slice(response, func(i, j int) bool { return response[i].ID < response[j].ID })
+	slices.SortFunc(response, func(a, b GroupMemberDescription) int { return cmp.Compare(a.ID, b.ID) })
 	return response
 }
 
@@ -333,8 +333,8 @@ func (*Service) convertGroupMembers(members []kadm.DescribedGroupMember) []Group
 		}
 
 		// Sort all assignments by topicname
-		sort.Slice(convertedAssignments, func(i, j int) bool {
-			return convertedAssignments[i].TopicName < convertedAssignments[j].TopicName
+		slices.SortFunc(convertedAssignments, func(a, b GroupMemberAssignment) int {
+			return cmp.Compare(a.TopicName, b.TopicName)
 		})
 
 		response = append(response, GroupMemberDescription{

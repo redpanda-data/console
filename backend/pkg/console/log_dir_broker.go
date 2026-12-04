@@ -10,9 +10,9 @@
 package console
 
 import (
+	"cmp"
 	"context"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/twmb/franz-go/pkg/kerr"
@@ -236,8 +236,8 @@ func unifyLogDirs(logDirs []kmsg.DescribeLogDirsResponseDir) []kmsg.DescribeLogD
 				Partitions: logDirPartitions,
 			})
 		}
-		sort.Slice(logDirTopics, func(i, j int) bool {
-			return logDirTopics[i].Topic < logDirTopics[j].Topic
+		slices.SortFunc(logDirTopics, func(a, b kmsg.DescribeLogDirsResponseDirTopic) int {
+			return cmp.Compare(a.Topic, b.Topic)
 		})
 
 		unifiedLogDirs = append(unifiedLogDirs, kmsg.DescribeLogDirsResponseDir{

@@ -11,10 +11,11 @@
 package quota
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/redpanda-data/common-go/api/pagination"
@@ -82,11 +83,11 @@ func (s *Service) ListQuotas(ctx context.Context, req *connect.Request[v1.ListQu
 	// Add pagination
 	var nextPageToken string
 	if req.Msg.GetPageSize() > 0 {
-		sort.SliceStable(quotaEntries, func(i, j int) bool {
-			if quotaEntries[i].Entity.EntityType != quotaEntries[j].Entity.EntityType {
-				return quotaEntries[i].Entity.EntityType < quotaEntries[j].Entity.EntityType
-			}
-			return quotaEntries[i].Entity.EntityName < quotaEntries[j].Entity.EntityName
+		slices.SortStableFunc(quotaEntries, func(a, b *v1.ListQuotasResponse_QuotaEntry) int {
+			return cmp.Or(
+				cmp.Compare(a.Entity.EntityType, b.Entity.EntityType),
+				cmp.Compare(a.Entity.EntityName, b.Entity.EntityName),
+			)
 		})
 		page, token, err := pagination.SliceToPaginatedWithToken(quotaEntries, int(req.Msg.PageSize), req.Msg.GetPageToken(), "quotaEntry", func(x *v1.ListQuotasResponse_QuotaEntry) string {
 			return fmt.Sprintf("%d_%s", x.Entity.EntityType, x.Entity.EntityName)

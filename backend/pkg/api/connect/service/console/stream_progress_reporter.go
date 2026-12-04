@@ -79,13 +79,14 @@ func (p *streamProgressReporter) reportProgress() {
 		BytesConsumed:    p.bytesConsumed.Load(),
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Progress{
 				Progress: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream reportProgress", slog.Any("error", err))
 	}
 }
@@ -98,13 +99,14 @@ func (p *streamProgressReporter) OnPhase(name string) {
 		Phase: name,
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Phase{
 				Phase: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnPhase", slog.Any("error", err))
 	}
 }
@@ -202,13 +204,14 @@ func (p *streamProgressReporter) OnMessage(message *console.TopicMessage) {
 		)
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Data{
 				Data: data,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnMessage", slog.Any("error", err))
 	}
 }
@@ -225,13 +228,14 @@ func (p *streamProgressReporter) OnComplete(elapsedMs int64, isCancelled bool, n
 		NextPageToken:    nextPageToken,
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Done{
 				Done: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnComplete", slog.Any("error", err))
 	}
 }
@@ -244,13 +248,14 @@ func (p *streamProgressReporter) OnError(message string) {
 		Message: message,
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Error{
 				Error: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnError", slog.Any("error", err))
 	}
 }
