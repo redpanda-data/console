@@ -1823,9 +1823,9 @@ describe('pipelinePage saving and recovering work', () => {
 
         await setPipelineNameViaDialog(user, 'my-pipeline');
         await waitFor(() => expect(listPipelinesMock).toHaveBeenCalled());
-        await waitFor(() => expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE), {
-          timeout: 5000,
-        });
+        // Save stays disabled, and reads "Save", while the sample (retried once) is in flight.
+        await waitFor(() => expect(screen.getByTestId('save-pipeline')).toBeEnabled(), { timeout: 5000 });
+        expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE);
       });
 
       it('offers a draft for the first self-hosted pipeline, since the operator always stores them', async () => {
