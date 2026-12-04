@@ -15,6 +15,7 @@ import {
   stringify as yamlStringify,
 } from 'yaml';
 
+import { isSelfHostedPipelines, operatorTlsConfig } from './pipeline-experience';
 import { schemaToConfig } from './schema';
 import {
   CLOUD_SERVICE_ACCOUNT_SASL_MECHANISM,
@@ -871,7 +872,7 @@ export function hasSeedBrokers(component: unknown): boolean {
 
 /**
  * Points a component that would otherwise borrow the shared client at the cluster itself, so the SASL
- * user just written is the one it connects as. Only those generated brokers get Cloud's TLS default.
+ * user just written is the one it connects as. Only those generated brokers get a TLS default.
  * Returns the added keys. `resolved` is the component with aliases and merge keys applied, as the flow
  * parser reads it.
  */
@@ -889,7 +890,7 @@ function ensureOwnConnection(
     return [];
   }
   setGeneratedSeedBrokers(doc, component);
-  return ensureTlsDefault(doc, component, resolved) ? ['seed_brokers', 'tls'] : ['seed_brokers'];
+  return ensureTlsDefault(doc, componentPath, component, resolved) ? ['seed_brokers', 'tls'] : ['seed_brokers'];
 }
 
 function setGeneratedSeedBrokers(doc: Document.Parsed, component: YAMLMap): void {
@@ -901,19 +902,33 @@ function setGeneratedSeedBrokers(doc: Document.Parsed, component: YAMLMap): void
   }
 }
 
-// Cloud's TLS default for generated brokers: enabled unless the component already decides. Returns
-// whether a `tls` key was added.
-function ensureTlsDefault(doc: Document.Parsed, component: YAMLMap, resolved: unknown): boolean {
+// The TLS default for generated brokers, unless the component already decides: Cloud's is enabled. The
+// Redpanda Operator merges the cluster's TLS into a top-level input or output, so in self-hosted mode only a
+// wrapped one (read_until) gets the operator's TLS variables. Returns whether a `tls` key was added.
+function ensureTlsDefault(
+  doc: Document.Parsed,
+  componentPath: string[],
+  component: YAMLMap,
+  resolved: unknown
+): boolean {
   const resolvedTls = (resolved as { tls?: unknown } | undefined)?.tls;
-  if (resolvedTls === undefined || resolvedTls === null) {
-    component.set('tls', doc.createNode({ enabled: true }));
-    return true;
+  const hasTls = resolvedTls !== undefined && resolvedTls !== null;
+  if (isSelfHostedPipelines()) {
+    return !hasTls && componentPath.length > 2 && setTls(doc, component, operatorTlsConfig());
+  }
+  if (!hasTls) {
+    return setTls(doc, component, { enabled: true });
   }
   const tls = component.get('tls', true);
   if (isMap(tls) && (resolvedTls as { enabled?: unknown }).enabled === undefined) {
     tls.set('enabled', true);
   }
   return false;
+}
+
+function setTls(doc: Document.Parsed, component: YAMLMap, tls: Record<string, unknown>): true {
+  component.set('tls', doc.createNode(tls));
+  return true;
 }
 
 export function patchRedpandaConfig(
@@ -1416,6 +1431,7 @@ export function appendResource(
 /**
  * Build the bare component object to splice in for a freshly chosen connector, e.g.
  * `{ mapping: '...' }`. Reuses `getConnectTemplate` so insert output matches templates elsewhere.
+ * The result always goes into a list (a broker, fallback or switch case, a step, a resource).
  */
 export function buildInsertableComponent(
   connectionName: string,
@@ -1428,10 +1444,26 @@ export function buildInsertableComponent(
   }
   try {
     const parsed = parseYaml(yaml) as Record<string, unknown> | null;
-    return parsed ? templateComponent(parsed, connectionType) : undefined;
+    const component = parsed ? templateComponent(parsed, connectionType) : undefined;
+    return component && withNestedOperatorTls(component);
   } catch {
     // Unparseable template: nothing to insert, as when no template exists.
   }
+}
+
+// The Redpanda Operator merges the cluster's TLS only into a top-level `redpanda` input or output, and an
+// inserted component is never one, so self-hosted it reads the operator's TLS variables like any other.
+// `redpanda_common` is left alone: its TLS is the top-level `redpanda:` block's, which the operator merges.
+function withNestedOperatorTls(component: Record<string, unknown>): Record<string, unknown> {
+  if (!(isSelfHostedPipelines() && 'redpanda' in component)) {
+    return component;
+  }
+  // A component with no fields set renders as `redpanda: null`.
+  const config = component.redpanda ?? {};
+  if (typeof config !== 'object' || 'tls' in config) {
+    return component;
+  }
+  return { ...component, redpanda: { ...config, tls: operatorTlsConfig() } };
 }
 
 type InsertableComponentType = 'processor' | 'cache' | 'rate_limit' | 'input' | 'output';

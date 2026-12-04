@@ -65,6 +65,7 @@ import { rpcnEditorAutosave, useRpcnEditorAutosaveStore } from 'state/rpcn-edito
 import { useSupportedFeaturesStore } from 'state/supported-features';
 import { useUIStateStore } from 'state/ui-state';
 import { act, fireEvent, render, screen, waitFor } from 'test-utils';
+import { AppFeatures } from 'utils/env';
 
 import {
   DRAFT_UNSUPPORTED_MESSAGE,
@@ -1825,6 +1826,23 @@ describe('pipelinePage saving and recovering work', () => {
         // Save stays disabled, and reads "Save", while the sample (retried once) is in flight.
         await waitFor(() => expect(screen.getByTestId('save-pipeline')).toBeEnabled(), { timeout: 5000 });
         expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE);
+      });
+
+      it('offers a draft for the first self-hosted pipeline, since the operator always stores them', async () => {
+        mockIsEmbedded.mockReturnValue(false);
+        AppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
+        try {
+          const user = userEvent.setup();
+          const listPipelinesMock = rs.fn().mockReturnValue(listPipelinesResponse([]));
+
+          render(<PipelinePage />, { transport: createTransport({ listPipelinesMock }) });
+
+          await setPipelineNameViaDialog(user, 'my-pipeline');
+          await waitFor(() => expect(screen.getByTestId('save-pipeline')).toBeEnabled());
+          expect(screen.getByTestId('save-pipeline')).toHaveTextContent('Save draft');
+        } finally {
+          AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+        }
       });
 
       it('offers a draft standalone once a pipeline proves the backend stores them', async () => {

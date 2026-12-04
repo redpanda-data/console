@@ -10,6 +10,7 @@
  */
 
 import baseYaml from './config.yaml?raw';
+import { isSelfHostedPipelines } from '../../../utils/pipeline-experience';
 import type { PipelineTemplate } from '../../pipeline-template-types';
 import { targetTopicSlot } from '../shared-slots';
 
@@ -29,7 +30,10 @@ export const httpTemplate: PipelineTemplate = {
       kind: 'string',
       label: 'Listen address',
       description: 'TCP address the HTTP server should bind to.',
-      default: '0.0.0.0:4195',
+      // On Kubernetes, Redpanda Connect's own HTTP server (health and metrics) holds 4195.
+      get default() {
+        return isSelfHostedPipelines() ? '0.0.0.0:8080' : '0.0.0.0:4195';
+      },
       required: true,
       schemaField: 'address',
     },

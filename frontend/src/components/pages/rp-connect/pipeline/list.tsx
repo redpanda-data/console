@@ -25,7 +25,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from 'c
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { Link } from 'components/redpanda-ui/components/typography';
 import { FadePresence } from 'components/ui/fade-presence';
-import { isEmbedded } from 'config';
 import { AlertCircle, Search, X } from 'lucide-react';
 import type { Pipeline as APIPipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import {
@@ -48,7 +47,6 @@ import {
 } from 'react-query/api/pipeline';
 import { appGlobal } from 'state/app-global';
 import { useResetRpcnWizardStore } from 'state/rpcn-wizard-store';
-import { docsLinks } from 'utils/docs-links';
 import { isModifiedClick } from 'utils/mouse-events';
 import { showToast } from 'utils/toast.utils';
 
@@ -73,6 +71,7 @@ import {
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
 import { KafkaConnectDescription, TabKafkaConnect } from '../../connect/overview';
+import { pipelineDocsLinks } from '../utils/pipeline-experience';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
 // flag gates making drafts, not seeing the ones already made — turning it back off must not strand a
@@ -569,11 +568,7 @@ const RedpandaConnectContent = () => (
       Redpanda Connect is a data streaming service for building scalable, high-performance data pipelines that drive
       real-time analytics and actionable business insights. Integrate data across systems with hundreds of prebuilt
       connectors, change data capture (CDC) capabilities, and YAML-configurable pipelines.{' '}
-      <Link
-        href={isEmbedded() ? docsLinks.cloud.connectAbout : docsLinks.connect.home}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
+      <Link href={pipelineDocsLinks().about} rel="noopener noreferrer" target="_blank">
         Learn more
       </Link>
     </div>

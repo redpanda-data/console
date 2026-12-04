@@ -12,6 +12,14 @@
 import { type FeatureFlagKey, isEmbedded, isFeatureFlagEnabled } from 'config';
 import { useListSecretsQuery } from 'react-query/api/secret';
 import { useSupportedFeaturesStore } from 'state/supported-features';
+import { docsLinks } from 'utils/docs-links';
+import { AppFeatures } from 'utils/env';
+
+/**
+ * Self-hosted Console whose pipelines are Pipeline resources the Redpanda Operator deploys. The backend
+ * bakes `REDPANDA_CONNECT_KUBERNETES` into index.html when `redpandaConnect.kubernetes` is enabled.
+ */
+export const isSelfHostedPipelines = (): boolean => AppFeatures.REDPANDA_CONNECT_KUBERNETES && !isEmbedded();
 
 /** Pipeline features Redpanda Cloud rolls out with LaunchDarkly. */
 type PipelineFeatureFlag = Extract<
@@ -31,6 +39,35 @@ export const usePipelineSecretsAvailable = (): boolean => {
   const secretStore = useSupportedFeaturesStore((s) => s.rpcnSecretsApi);
   return isEmbedded() || secretStore;
 };
+
+/**
+ * Docs for the pipeline pages. Self-hosted Redpanda Connect runs the full component set, much of which
+ * the Redpanda Cloud docs do not cover, so it links the platform-agnostic Connect docs.
+ */
+export const pipelineDocsLinks = () =>
+  isSelfHostedPipelines()
+    ? {
+        about: docsLinks.connect.home,
+        gettingStarted: docsLinks.connect.configuration,
+        components: docsLinks.connect.components,
+      }
+    : {
+        about: docsLinks.cloud.connectAbout,
+        gettingStarted: docsLinks.cloud.connectQuickstart,
+        components: docsLinks.cloud.connectComponents,
+      };
+
+/**
+ * TLS for a component the Redpanda Operator does not merge the bound cluster's TLS into, from the variables
+ * it sets on the pod. It merges only into a top-level `input.redpanda`, `output.redpanda` and the shared
+ * `redpanda:` client.
+ */
+export const operatorTlsConfig = () => ({
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: Connect interpolation syntax, not a JS template
+  enabled: '${RPK_TLS_ENABLED:false}',
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: Connect interpolation syntax, not a JS template
+  root_cas_file: '${RPK_TLS_ROOT_CAS_FILE:}',
+});
 
 /** The pipeline secrets, never asked of a backend without a secret store. */
 export const usePipelineSecretsQuery = (enabled = true) => {
