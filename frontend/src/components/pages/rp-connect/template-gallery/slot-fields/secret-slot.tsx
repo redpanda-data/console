@@ -22,10 +22,9 @@ import {
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Control, FieldValues } from 'react-hook-form';
-import { useListSecretsQuery } from 'react-query/api/secret';
 
 import { AddSecretsDialog } from '../../onboarding/add-secrets-dialog';
-import { usePipelineSecretsAvailable } from '../../utils/pipeline-experience';
+import { usePipelineSecretsAvailable, usePipelineSecretsQuery } from '../../utils/pipeline-experience';
 import type { SecretSlot } from '../pipeline-template-types';
 
 export type SecretSlotFieldProps = {
@@ -40,7 +39,7 @@ export type SecretSlotFieldProps = {
 
 export const SecretSlotField = ({ slot, control, onSecretCreated, onRequestCreateSecret }: SecretSlotFieldProps) => {
   const secretsAvailable = usePipelineSecretsAvailable();
-  const { data: secretsResponse, refetch } = useListSecretsQuery({}, { enabled: secretsAvailable });
+  const { data: secretsResponse, refetch } = usePipelineSecretsQuery();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const existingSecrets = useMemo(

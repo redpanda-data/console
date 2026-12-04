@@ -70,8 +70,8 @@ import {
   pipelineListEmptyText,
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
-import { TabKafkaConnect } from '../../connect/overview';
-import { isSelfHostedPipelines, pipelineDocsLinks } from '../utils/pipeline-experience';
+import { KafkaConnectDescription, TabKafkaConnect } from '../../connect/overview';
+import { pipelineDocsLinks } from '../utils/pipeline-experience';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
 // flag gates making drafts, not seeing the ones already made — turning it back off must not strand a
@@ -621,15 +621,7 @@ export const PipelineListPage = ({ defaultTab }: { defaultTab?: string } = {}) =
             </TabsContent>
             <TabsContent value="kafka-connect">
               <div className="flex flex-col gap-6">
-                <div className="text-body">
-                  {isSelfHostedPipelines()
-                    ? 'Kafka Connect runs connectors on your own Kafka Connect clusters.'
-                    : 'Kafka Connect is our set of managed connectors.'}{' '}
-                  These provide a way to integrate your Redpanda data with different data systems.{' '}
-                  <Link href={pipelineDocsLinks().kafkaConnect} rel="noopener noreferrer" target="_blank">
-                    Learn more
-                  </Link>
-                </div>
+                <KafkaConnectDescription />
                 <TabKafkaConnect />
               </div>
             </TabsContent>

@@ -473,8 +473,9 @@ export function PipelineEditHeader({
   return (
     <header className={headerClassName(expanded)}>
       <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+        {/* Wraps on a narrow screen rather than laying the name over its buttons. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-auto flex-wrap items-center gap-2">
             <BackButton onClick={onBack} />
             <EditableTitle form={form} placeholder={mode === 'create' ? 'New pipeline' : 'Untitled pipeline'} />
             {editingDraft ? <PipelineStateBadge state={pipelineState} tooltip={draftBadgeTooltip()} /> : null}
@@ -483,8 +484,9 @@ export function PipelineEditHeader({
             </Button>
             {editingDraft && onRequestDelete ? <DeleteDraftButton onClick={onRequestDelete} /> : null}
           </div>
-          {/* Relative anchor: the unsaved-changes hint sits below (absolute) so toggling never shifts the buttons. */}
-          <div className="relative flex shrink-0 items-center gap-2">
+          {/* Relative anchor: the unsaved-changes hint sits below (absolute) so toggling never shifts the buttons.
+              ml-auto keeps it right-aligned, beside the meta row, when the row wraps. */}
+          <div className="relative ml-auto flex shrink-0 items-center gap-2">
             <Button
               as="a"
               href={pipelineDocsLinks().gettingStarted}

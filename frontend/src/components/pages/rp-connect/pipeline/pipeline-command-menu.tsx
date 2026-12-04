@@ -36,7 +36,6 @@ import { extractSecretReferences, getUniqueSecretNames } from 'components/ui/sec
 import type { editor } from 'monaco-editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useListSecretsQuery } from 'react-query/api/secret';
 import { useListTopicsQuery } from 'react-query/api/topic';
 import { useListUsersQuery } from 'react-query/api/user';
 import { toast } from 'sonner';
@@ -53,7 +52,11 @@ import type {
   UserStepSubmissionData,
   UserStepSubmissionResult,
 } from '../types/wizard';
-import { isSelfHostedPipelines, usePipelineSecretsAvailable } from '../utils/pipeline-experience';
+import {
+  isSelfHostedPipelines,
+  usePipelineSecretsAvailable,
+  usePipelineSecretsQuery,
+} from '../utils/pipeline-experience';
 import { extractAllTopics } from '../utils/yaml';
 
 /**
@@ -387,7 +390,7 @@ function useFilterResetOnOpen(open: boolean, initialFilter: FilterValue | undefi
 
 function useCommandMenuSecrets(open: boolean, yamlContent: string) {
   const secretsAvailable = usePipelineSecretsAvailable();
-  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: open && secretsAvailable });
+  const { data: secretsResponse } = usePipelineSecretsQuery(open);
   const secrets = useMemo(
     () => (secretsResponse?.secrets ? secretsResponse.secrets.map((s) => s?.id || '').filter(Boolean) : []),
     [secretsResponse]
