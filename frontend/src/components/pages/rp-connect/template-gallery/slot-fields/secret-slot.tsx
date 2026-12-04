@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import { Alert, AlertDescription } from 'components/redpanda-ui/components/alert';
 import { Button } from 'components/redpanda-ui/components/button';
 import { SimpleFormField } from 'components/redpanda-ui/components/form';
 import {
@@ -21,9 +22,9 @@ import {
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Control, FieldValues } from 'react-hook-form';
-import { useListSecretsQuery } from 'react-query/api/secret';
 
 import { AddSecretsDialog } from '../../onboarding/add-secrets-dialog';
+import { usePipelineSecretsAvailable, usePipelineSecretsQuery } from '../../utils/pipeline-experience';
 import type { SecretSlot } from '../pipeline-template-types';
 
 export type SecretSlotFieldProps = {
@@ -37,7 +38,8 @@ export type SecretSlotFieldProps = {
 };
 
 export const SecretSlotField = ({ slot, control, onSecretCreated, onRequestCreateSecret }: SecretSlotFieldProps) => {
-  const { data: secretsResponse, refetch } = useListSecretsQuery({}, { enabled: true });
+  const secretsAvailable = usePipelineSecretsAvailable();
+  const { data: secretsResponse, refetch } = usePipelineSecretsQuery();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const existingSecrets = useMemo(
@@ -49,6 +51,26 @@ export const SecretSlotField = ({ slot, control, onSecretCreated, onRequestCreat
     () => (slot.suggestedName ? [slot.suggestedName] : ['NEW_SECRET']),
     [slot.suggestedName]
   );
+
+  if (!secretsAvailable) {
+    return (
+      <SimpleFormField
+        control={control}
+        description={slot.description}
+        label={slot.label}
+        name={slot.id}
+        required={slot.required}
+      >
+        {() => (
+          <Alert data-testid={`slot-${slot.id}-needs-secret-store`} variant="warning">
+            <AlertDescription>
+              Pipelines read this value from a secret. Enable Console's secret store to use this template.
+            </AlertDescription>
+          </Alert>
+        )}
+      </SimpleFormField>
+    );
+  }
 
   const handleCreateClick = () => {
     if (onRequestCreateSecret) {

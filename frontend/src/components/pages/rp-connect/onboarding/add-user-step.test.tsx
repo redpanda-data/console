@@ -37,12 +37,20 @@ import {
   SASLMechanism,
 } from 'protogen/redpanda/api/dataplane/v1/user_pb';
 import { createUser, listUsers } from 'protogen/redpanda/api/dataplane/v1/user-UserService_connectquery';
-import { type Ref, useImperativeHandle, useRef } from 'react';
+import { type Ref, useImperativeHandle, useRef, useState } from 'react';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 import type { UserStepRef } from '../types/wizard';
+import * as actualExperience from '../utils/pipeline-experience' with { rstest: 'importActual' };
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
+
+const { secretStore } = rs.hoisted(() => ({ secretStore: { available: true } }));
+
+rs.mock('../utils/pipeline-experience', () => ({
+  ...actualExperience,
+  usePipelineSecretsAvailable: () => secretStore.available,
+}));
 
 rs.mock('config', () => ({
   config: {
@@ -51,6 +59,7 @@ rs.mock('config', () => ({
     clusterId: 'test-cluster',
     isServerless: false,
   },
+  isEmbedded: () => true,
   isFeatureFlagEnabled: rs.fn(() => false),
   addBearerTokenInterceptor: rs.fn((next: unknown) => next),
 }));
@@ -250,6 +259,26 @@ async function submitWithUsername(user: ReturnType<typeof userEvent.setup>, user
   await user.click(screen.getByTestId('submit'));
 }
 
+/** The harness, plus a button that brings the secret store and re-renders, as endpoint compatibility loading does. */
+function SecretStoreArrivesHarness(props: Record<string, unknown>) {
+  const [, rerender] = useState(0);
+  return (
+    <>
+      <TestHarness onResult={() => undefined} {...props} />
+      <button
+        data-testid="secret-store-arrives"
+        onClick={() => {
+          secretStore.available = true;
+          rerender((n) => n + 1);
+        }}
+        type="button"
+      >
+        Secret store arrives
+      </button>
+    </>
+  );
+}
+
 function RefCaptureHarness({ onCapture }: { onCapture: (ref: UserStepRef | null) => void }) {
   const ref = useRef<UserStepRef>(null);
   return (
@@ -281,6 +310,50 @@ async function expectTopicGrantOffered(offered: boolean) {
 describe('the AddUserStep', () => {
   beforeEach(() => {
     rs.clearAllMocks();
+    secretStore.available = true;
+  });
+
+  test('without a secret store, says so and creates no user', async () => {
+    secretStore.available = false;
+    const user = userEvent.setup();
+    const { transport, createUserMock } = buildTransport();
+    const captured = renderCapturingResult({ selectionMode: 'new' }, transport);
+
+    expect(await screen.findByTestId('add-user-needs-secret-store')).toBeInTheDocument();
+    fireEvent.input(await screen.findByPlaceholderText('Enter a username'), { target: { value: 'test-user' } });
+    await user.click(screen.getByTestId('submit'));
+
+    await waitFor(() => expect(captured.result).toEqual({ success: false }));
+    expect(createUserMock).not.toHaveBeenCalled();
+  });
+
+  test('without a secret store, never reports the step valid, so a parent keeps submit disabled', async () => {
+    secretStore.available = false;
+    const { transport } = buildTransport();
+    const onValidityChange = rs.fn();
+    renderCapturingResult({ selectionMode: 'new', onValidityChange }, transport);
+
+    fireEvent.input(await screen.findByPlaceholderText('Enter a username'), { target: { value: 'test-user' } });
+
+    await waitFor(() => expect(onValidityChange).toHaveBeenCalled());
+    expect(onValidityChange).not.toHaveBeenCalledWith(true);
+  });
+
+  // react-hook-form only validates on mount when `isValid` was read on the first render.
+  test('reports a prefilled user valid once the secret store arrives', async () => {
+    secretStore.available = false;
+    const user = userEvent.setup();
+    const { transport } = buildTransport();
+    const onValidityChange = rs.fn();
+    renderWithFileRoutes(
+      <SecretStoreArrivesHarness defaultUsername="pipeline-user" onValidityChange={onValidityChange} />,
+      { transport }
+    );
+    await waitFor(() => expect(onValidityChange).toHaveBeenCalledWith(false));
+
+    await user.click(await screen.findByTestId('secret-store-arrives'));
+
+    await waitFor(() => expect(onValidityChange).toHaveBeenLastCalledWith(true));
   });
 
   // ── SASL path ──────────────────────────────────────────────────────────────

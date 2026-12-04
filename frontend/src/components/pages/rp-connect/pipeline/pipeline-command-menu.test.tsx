@@ -11,7 +11,7 @@
 
 import { create } from '@bufbuild/protobuf';
 import { createRouterTransport } from '@connectrpc/connect';
-import { describe, expect, it, rs } from '@rstest/core';
+import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import type { editor } from 'monaco-editor';
 import { ListSecretsResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
@@ -21,6 +21,7 @@ import { ListTopicsResponse_TopicSchema, ListTopicsResponseSchema } from 'protog
 import { listTopics } from 'protogen/redpanda/api/dataplane/v1/topic-TopicService_connectquery';
 import { ListUsersResponse_UserSchema, ListUsersResponseSchema } from 'protogen/redpanda/api/dataplane/v1/user_pb';
 import { listUsers } from 'protogen/redpanda/api/dataplane/v1/user-UserService_connectquery';
+import { useSupportedFeaturesStore } from 'state/supported-features';
 import { render, screen, waitFor } from 'test-utils';
 
 import { PipelineCommandMenu } from './pipeline-command-menu';
@@ -96,6 +97,18 @@ function getHeading(name: string) {
 function queryHeading(name: string) {
   return screen.queryByRole('heading', { name, level: 5 });
 }
+
+// Standalone: the backend has reported a secret store.
+const initialFeatures = useSupportedFeaturesStore.getState();
+beforeEach(() => {
+  useSupportedFeaturesStore.setState({
+    endpointCompatibility: { kafkaVersion: '', endpoints: [] },
+    rpcnSecretsApi: true,
+  });
+});
+afterEach(() => {
+  useSupportedFeaturesStore.setState(initialFeatures, true);
+});
 
 describe('the PipelineCommandMenu', () => {
   it('dialog variant renders all category group headings', async () => {
@@ -267,6 +280,28 @@ describe('the PipelineCommandMenu', () => {
   });
 
   describe('create buttons', () => {
+    it('without a secret store, offers neither secrets nor creating one', async () => {
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
+      const listSecretsCalled = rs.fn();
+      const transport = createRouterTransport(({ rpc }) => {
+        rpc(listSecrets, () => {
+          listSecretsCalled();
+          return create(ListSecretsResponseSchema, {});
+        });
+        rpc(listTopics, () => create(ListTopicsResponseSchema, {}));
+        rpc(listUsers, () => create(ListUsersResponseSchema, {}));
+      });
+
+      render(<PipelineCommandMenu editorInstance={createMockEditor()} onOpenChange={rs.fn()} open variant="dialog" />, {
+        transport,
+      });
+
+      expect(await screen.findByRole('button', { name: 'Create topic' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create secret' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Secrets' })).not.toBeInTheDocument();
+      expect(listSecretsCalled).not.toHaveBeenCalled();
+    });
+
     it('"All" tab shows all three create buttons', async () => {
       const transport = createTestTransport();
 
