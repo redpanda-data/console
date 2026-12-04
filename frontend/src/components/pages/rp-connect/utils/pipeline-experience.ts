@@ -10,6 +10,7 @@
  */
 
 import { type FeatureFlagKey, isEmbedded, isFeatureFlagEnabled } from 'config';
+import { useListSecretsQuery } from 'react-query/api/secret';
 import { useSupportedFeaturesStore } from 'state/supported-features';
 import { docsLinks } from 'utils/docs-links';
 import { AppFeatures } from 'utils/env';
@@ -35,8 +36,7 @@ export const isPipelineFeatureEnabled = (flag: PipelineFeatureFlag): boolean =>
  * Console only once its backend reports serving one, as the Secrets Store sidebar entry does.
  */
 export const usePipelineSecretsAvailable = (): boolean => {
-  // Before endpoint compatibility loads, every service reads as supported.
-  const secretStore = useSupportedFeaturesStore((s) => s.endpointCompatibility !== null && s.rpcnSecretsApi);
+  const secretStore = useSupportedFeaturesStore((s) => s.rpcnSecretsApi);
   return isEmbedded() || secretStore;
 };
 
@@ -50,13 +50,11 @@ export const pipelineDocsLinks = () =>
         about: docsLinks.connect.home,
         gettingStarted: docsLinks.connect.configuration,
         components: docsLinks.connect.components,
-        kafkaConnect: docsLinks.selfManaged.kafkaConnect,
       }
     : {
         about: docsLinks.cloud.connectAbout,
         gettingStarted: docsLinks.cloud.connectQuickstart,
         components: docsLinks.cloud.connectComponents,
-        kafkaConnect: docsLinks.cloud.managedConnectors,
       };
 
 /**
@@ -70,3 +68,9 @@ export const operatorTlsConfig = () => ({
   // biome-ignore lint/suspicious/noTemplateCurlyInString: Connect interpolation syntax, not a JS template
   root_cas_file: '${RPK_TLS_ROOT_CAS_FILE:}',
 });
+
+/** The pipeline secrets, never asked of a backend without a secret store. */
+export const usePipelineSecretsQuery = (enabled = true) => {
+  const secretsAvailable = usePipelineSecretsAvailable();
+  return useListSecretsQuery({}, { enabled: enabled && secretsAvailable });
+};
