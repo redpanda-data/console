@@ -24,10 +24,12 @@ import {
 import { listACLs } from '../../../../protogen/redpanda/api/dataplane/v1/acl-ACLService_connectquery';
 import { getACLOperation } from '../../../../react-query/api/acl';
 import { type RolePrincipal, useRolesStore } from '../../../../state/backend-api';
+import { getResourcePatternTypeLabel } from '../shared/acl-model';
 
 export type FlatAclEntry = {
   resourceType: string;
   resourceName: string;
+  patternType: string;
   operation: string;
   permissionType: 'Allow' | 'Deny';
   host: string;
@@ -66,6 +68,7 @@ type RoleMembers = Map<string, RolePrincipal[]>;
 const toFlatAclEntry = (resource: ListACLsResponse_Resource, acl: ListACLsResponse_Policy): FlatAclEntry => ({
   resourceType: RESOURCE_TYPE_LABELS[resource.resourceType] ?? String(resource.resourceType),
   resourceName: resource.resourceName || '*',
+  patternType: getResourcePatternTypeLabel(resource.resourcePatternType),
   operation: getACLOperation(acl.operation),
   permissionType: acl.permissionType === ACL_PermissionType.DENY ? 'Deny' : 'Allow',
   host: acl.host || '*',

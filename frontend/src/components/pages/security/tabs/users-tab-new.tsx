@@ -309,12 +309,13 @@ const UserAclsCell = ({ userName }: { userName: string }) => {
       >
         <span className="leading-tight">{`${directAcls.length} ${pluralize(directAcls.length, 'ACL')}`}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[620px]">
+      <PopoverContent align="start" className="w-[700px]">
         <Table size="sm" variant="simple">
           <TableHeader>
             <TableRow>
               <TableHead>Resource Type</TableHead>
               <TableHead>Resource</TableHead>
+              <TableHead>Pattern</TableHead>
               <TableHead>Operation</TableHead>
               <TableHead>Permission</TableHead>
               <TableHead>Host</TableHead>
@@ -328,7 +329,7 @@ const UserAclsCell = ({ userName }: { userName: string }) => {
           </TableBody>
           {roleAclGroups.map((rg: RoleAclGroup) => (
             <TableBody key={rg.roleName}>
-              <RoleAclGroupRow colSpan={5} roleName={rg.roleName} />
+              <RoleAclGroupRow colSpan={6} roleName={rg.roleName} />
               {rg.acls.map((acl, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: no stable key
                 <AclPermissionRow key={i} {...acl} />

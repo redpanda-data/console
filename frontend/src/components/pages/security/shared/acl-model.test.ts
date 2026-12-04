@@ -24,6 +24,7 @@ import {
   type AclDetail,
   getAclFromAclListResponse,
   getInitialRuleIdCounter,
+  getResourcePatternTypeLabel,
   ModeAllowAll,
   ModeCustom,
   ModeDenyAll,
@@ -572,5 +573,16 @@ describe('getInitialRuleIdCounter', () => {
 
   test('handles a single rule with id greater than 2', () => {
     expect(getInitialRuleIdCounter([buildRule(9)])).toBe(10);
+  });
+});
+
+describe('getResourcePatternTypeLabel', () => {
+  test('labels the pattern types of a stored ACL', () => {
+    expect(getResourcePatternTypeLabel(ACL_ResourcePatternType.LITERAL)).toBe('Literal');
+    expect(getResourcePatternTypeLabel(ACL_ResourcePatternType.PREFIXED)).toBe('Prefixed');
+  });
+
+  test('labels an unspecified pattern type as unknown', () => {
+    expect(getResourcePatternTypeLabel(ACL_ResourcePatternType.UNSPECIFIED)).toBe('Unknown');
   });
 });

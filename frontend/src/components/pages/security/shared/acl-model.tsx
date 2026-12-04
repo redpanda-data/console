@@ -221,6 +221,16 @@ export function getGRPCResourcePatternType(pattern: ResourcePatternType): ACL_Re
   }
 }
 
+const RESOURCE_PATTERN_TYPE_LABELS: Partial<Record<ACL_ResourcePatternType, string>> = {
+  [ACL_ResourcePatternType.ANY]: 'Any',
+  [ACL_ResourcePatternType.MATCH]: 'Match',
+  [ACL_ResourcePatternType.LITERAL]: 'Literal',
+  [ACL_ResourcePatternType.PREFIXED]: 'Prefixed',
+};
+
+export const getResourcePatternTypeLabel = (patternType: ACL_ResourcePatternType): string =>
+  RESOURCE_PATTERN_TYPE_LABELS[patternType] ?? 'Unknown';
+
 export function getGRPCOperationType(op: string): ACL_Operation {
   switch (op) {
     case 'ALL':
