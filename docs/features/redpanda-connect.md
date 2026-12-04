@@ -109,13 +109,16 @@ redpandaConnect:
 
 # Optional: pipeline secrets, which the pipeline API keeps as Kubernetes Secrets in the pipelines'
 # namespace. Console offers them only while the pipeline API serves them. The Kubernetes secret store
-# holds pipeline secrets only, so it cannot be combined with secretStore.kafkaConnect, and its name
-# prefix is set on the pipeline API.
+# holds pipeline secrets only, so it cannot be combined with secretStore.kafkaConnect or another
+# store, and its name prefix is set on the pipeline API.
 secretStore:
   enabled: true
   kubernetes:
     enabled: true
 ```
+
+Console reads `redpandaConnect` and `secretStore` at startup only: a config reload keeps the running
+values for them, and logs a warning, so that the admin role and the forwarding never disagree.
 
 The pipeline API reads its config file from `--config` (or `CONFIG_FILEPATH`):
 
@@ -156,13 +159,21 @@ components:
 #   enabled: true
 #   certFile: /etc/tls/tls.crt
 #   keyFile: /etc/tls/tls.key
-#   # Require a client certificate signed by this CA, such as Console's tls.certFilepath:
+#   # Require a client certificate signed by this CA, such as Console's tls.certFilepath, on every
+#   # call but the probes:
 #   # clientCaFile: /etc/tls/client-ca.crt
 ```
 
-A deployment of the pipeline API, with the Role from [RBAC](#rbac):
+A deployment of the pipeline API, with the Role from [RBAC](#rbac) and the config above in the ConfigMap
+`redpanda-connect-api`:
 
 ```yaml
+apiVersion: v1
+kind: Secret
+metadata: {name: redpanda-connect-api-token, namespace: redpanda}
+# The same token as Console's redpandaConnect.kubernetes.token, at least 32 characters.
+stringData: {token: <token>}
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: redpanda-connect-api, namespace: redpanda}
@@ -191,7 +202,8 @@ spec:
               valueFrom: {secretKeyRef: {name: redpanda-connect-api-token, key: token}}
           ports: [{name: http, containerPort: 8080}]
           # /readyz fails until the API has listed Pipelines once, so a missing CRD or Role keeps a new
-          # pod out of service; after that, a Kubernetes API outage shows on each call instead.
+          # pod out of service; after that, a Kubernetes API outage shows on each call instead. With
+          # tls.enabled, add `scheme: HTTPS` to both.
           readinessProbe: {httpGet: {path: /readyz, port: http}}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
           volumeMounts: [{name: config, mountPath: /etc/pipeline-api}]
@@ -252,8 +264,8 @@ pipeline reverses exactly those rewrites and leaves values you declared yourself
 
 Saving or starting a pipeline rejects the variables its pod will not have: a `${secrets.NAME}` with no
 secret (pipelines read secrets only from the Kubernetes secret store), a contextual variable Console
-cannot provide, and the operator's `RPK_*` variables on a pipeline with no cluster binding. Other
-variables, such as `${HOSTNAME}`, are left to the pod.
+cannot provide, the operator's `RPK_*` variables on a pipeline with no cluster binding, and a
+`${CONSOLE_SECRET_NAME}` written directly. Other variables, such as `${HOSTNAME}`, are left to the pod.
 
 The operator merges the cluster's TLS settings only into a top-level `input.redpanda`, `output.redpanda`
 and the shared `redpanda:` block. For other components, such as `kafka_franz` or a `redpanda` output
@@ -275,6 +287,9 @@ catalog has its components.
 
 Console does not know components from another `spec.image` or from `spec.rpcPlugins`, so saving a pipeline
 that uses them fails linting. Manage such a pipeline with `kubectl`.
+
+The operator creates no Service for a pipeline. A pipeline that listens, such as the HTTP template on port
+8080 (Connect's own server keeps 4195), needs one that selects `app.kubernetes.io/instance: <pipeline id>`.
 
 ### GitOps
 
@@ -342,8 +357,9 @@ enforce this:
   `subprocess` and `dynamic` inputs, the `file`, `subprocess` and `dynamic` outputs, the `file` cache,
   the SQL components' `init_files`, the Ollama processors' `download_url`, and the `file()` and
   `file_rel()` functions. The editor does not offer them, and saving or starting a pipeline rejects
-  them, also when a secret or variable value would add them. The pipeline API's `components.allowAll`
-  turns them on. Fields that load certificates and keys, such as `tls.root_cas_file`, still read the
+  them, also when a secret or variable value would add them. YAML anchors and aliases are refused too,
+  because the checks cannot see through them. The pipeline API's `components.allowAll` turns all of
+  this off. Fields that load certificates and keys, such as `tls.root_cas_file`, still read the
   pod's files to connect.
 - **No superuser by default.** On a cluster that may use SASL, creating or starting a pipeline without a
   `userRef` is refused unless the pipeline API sets `kubernetes.userRef` or `allowBootstrapUser`. Give
