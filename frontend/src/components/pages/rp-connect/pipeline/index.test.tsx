@@ -62,6 +62,8 @@ import {
 import * as React from 'react';
 import { toast } from 'sonner';
 import { rpcnEditorAutosave, useRpcnEditorAutosaveStore } from 'state/rpcn-editor-autosave';
+import { useSupportedFeaturesStore } from 'state/supported-features';
+import { useUIStateStore } from 'state/ui-state';
 import { act, fireEvent, render, screen, waitFor } from 'test-utils';
 
 import {
@@ -254,7 +256,7 @@ function MockAddUserStep({ ref, ...props }: Record<string, unknown> & { ref?: Re
 rs.mock('../onboarding/add-user-step', () => ({ AddUserStep: MockAddUserStep }));
 
 function MockPipelineThroughputCard() {
-  return null;
+  return <div data-testid="throughput-card" />;
 }
 
 rs.mock('./pipeline-throughput-card', () => ({ PipelineThroughputCard: MockPipelineThroughputCard }));
@@ -346,6 +348,9 @@ rs.mock('sonner', () => {
 import PipelinePage from '.';
 
 // What a draft-capable backend returns: the console backend drops `create_time` when it predates drafts.
+/** The save button's label when saving deploys rather than parks a draft. */
+const DEPLOYING_SAVE = /^Save$/;
+
 const DRAFT_ERA_PIPELINE = create(PipelineSchema, {
   id: 'existing',
   displayName: 'Existing pipeline',
@@ -1379,6 +1384,66 @@ describe('the PipelinePage', () => {
     });
   });
 
+  // Standalone Console has no flag service and keeps its own breadcrumb row above the page.
+  describe('standalone Console', () => {
+    const initialFeatures = useSupportedFeaturesStore.getState();
+    const initialUIState = useUIStateStore.getState();
+    beforeEach(() => {
+      mockIsEmbedded.mockReturnValue(false);
+    });
+    afterEach(() => {
+      useSupportedFeaturesStore.setState(initialFeatures, true);
+      useUIStateStore.setState(initialUIState, true);
+    });
+
+    it.each([
+      ['create', undefined, 'Create pipeline', ['Redpanda Connect', 'Create pipeline']],
+      ['view', 'test-pipeline', 'Test Pipeline', ['Redpanda Connect', 'Test Pipeline']],
+      ['edit', 'test-pipeline', 'Test Pipeline', ['Redpanda Connect', 'Test Pipeline', 'Edit']],
+    ] as const)('names the %s page in the breadcrumb row', async (mode, pipelineId, title, crumbs) => {
+      mockUsePipelineMode.mockReturnValue({ mode, pipelineId });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      await waitFor(() => expect(document.title).toBe(`${title} - Redpanda Console`));
+      expect(useUIStateStore.getState().pageBreadcrumbs.map((crumb) => crumb.title)).toEqual(crumbs);
+    });
+
+    it('has the features Cloud flags gate, with every flag off', async () => {
+      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      expect(await screen.findByTestId('log-explorer')).toBeInTheDocument();
+      expect(screen.queryByTestId('logs-tab')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [true, 'shows'],
+      [false, 'hides'],
+    ])('with the observability service %s, %s throughput', async (observabilityApi) => {
+      useSupportedFeaturesStore.setState({ observabilityApi });
+      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      expect(await screen.findByTestId('log-explorer')).toBeInTheDocument();
+      expect(screen.queryByTestId('throughput-card') !== null).toBe(observabilityApi);
+    });
+
+    it.each([
+      [true, 'offers'],
+      [false, 'hides'],
+    ])('with a secret store %s, %s Secrets beside the editor', async (rpcnSecretsApi) => {
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi });
+
+      render(<PipelinePage />, { transport: createTransport() });
+
+      expect(await screen.findByRole('button', { name: 'Variables' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Secrets' }) !== null).toBe(rpcnSecretsApi);
+    });
+  });
+
   // The node's Add user action writes the component's login into the YAML; whatever that login needs
   // outside the YAML has to reach the save as well.
   describe('add user quick action', () => {
@@ -1716,7 +1781,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         await setPipelineNameViaDialog(user, 'my-pipeline');
         await waitFor(() => expect(listPipelinesMock).toHaveBeenCalled());
-        expect(screen.getByTestId('save-pipeline')).toHaveTextContent(/^Save$/);
+        expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE);
       });
 
       // A brand-new cluster has no pipeline to lend an answer, and hiding drafts there would hide them
@@ -1742,6 +1807,34 @@ describe('pipelinePage saving and recovering work', () => {
         await waitFor(() => expect(screen.getByTestId('save-pipeline')).toHaveTextContent('Save draft'), {
           timeout: 5000,
         });
+      });
+
+      // Standalone has no flag to vouch for the backend, so only a pipeline from it proves drafts.
+      it.each([
+        ['has no pipelines yet', () => rs.fn().mockReturnValue(listPipelinesResponse([]))],
+        ['fails the sample', () => rs.fn().mockRejectedValue(new ConnectError('unavailable', Code.Unavailable))],
+      ])('offers no draft standalone when the cluster %s', async (_case, makeListMock) => {
+        mockIsEmbedded.mockReturnValue(false);
+        const user = userEvent.setup();
+        const listPipelinesMock = makeListMock();
+
+        render(<PipelinePage />, { transport: createTransport({ listPipelinesMock }) });
+
+        await setPipelineNameViaDialog(user, 'my-pipeline');
+        await waitFor(() => expect(listPipelinesMock).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE), {
+          timeout: 5000,
+        });
+      });
+
+      it('offers a draft standalone once a pipeline proves the backend stores them', async () => {
+        mockIsEmbedded.mockReturnValue(false);
+        const user = userEvent.setup();
+
+        render(<PipelinePage />, { transport: createTransport() });
+
+        await setPipelineNameViaDialog(user, 'my-pipeline');
+        await waitFor(() => expect(screen.getByTestId('save-pipeline')).toHaveTextContent('Save draft'));
       });
 
       // Until the sample answers, the primary save would deploy, so a quick click or ⌘S has to wait.

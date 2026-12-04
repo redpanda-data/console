@@ -235,6 +235,17 @@ async function handle401(res: Response) {
   appGlobal.historyPush('/login');
 }
 
+/** The backend's endpoint compatibility, or null when the request fails. */
+async function fetchEndpointCompatibility(): Promise<EndpointCompatibilityResponse | null> {
+  try {
+    return await rest<EndpointCompatibilityResponse>(`${appConfig.restBasePath}/console/endpoints`);
+  } catch (err) {
+    // biome-ignore lint/suspicious/noConsole: intentional console usage
+    console.error('Failed to fetch supported endpoints:', err);
+    return null;
+  }
+}
+
 function processVersionInfo(headers: Headers) {
   try {
     for (const [k, v] of headers) {
@@ -997,23 +1008,18 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
   },
 
   async refreshSupportedEndpoints(): Promise<EndpointCompatibilityResponse | null> {
-    try {
-      const r = await rest<EndpointCompatibilityResponse>(`${appConfig.restBasePath}/console/endpoints`);
-      if (!r) {
-        return null;
-      }
-      // IMPORTANT: Update useSupportedFeaturesStore BEFORE useApiStore.
-      // The useApiStore subscription in config.ts fires synchronously and calls
-      // updateSidebarItems(), which reads feature support from useSupportedFeaturesStore.
-      // If useApiStore is updated first, the subscription sees stale feature data.
-      useSupportedFeaturesStore.getState().setEndpointCompatibility(r.endpointCompatibility);
-      set({ endpointCompatibility: r.endpointCompatibility });
-      return r;
-    } catch (err) {
-      // biome-ignore lint/suspicious/noConsole: intentional console usage
-      console.error('Failed to fetch supported endpoints:', err);
+    const r = await fetchEndpointCompatibility();
+    if (!r) {
+      useSupportedFeaturesStore.getState().setEndpointCompatibilityFailed();
       return null;
     }
+    // IMPORTANT: Update useSupportedFeaturesStore BEFORE useApiStore.
+    // The useApiStore subscription in config.ts fires synchronously and calls
+    // updateSidebarItems(), which reads feature support from useSupportedFeaturesStore.
+    // If useApiStore is updated first, the subscription sees stale feature data.
+    useSupportedFeaturesStore.getState().setEndpointCompatibility(r.endpointCompatibility);
+    set({ endpointCompatibility: r.endpointCompatibility });
+    return r;
   },
 
   async refreshClusterOverview() {

@@ -58,7 +58,7 @@ import {
   useRpcnEditorAutosaveStore,
 } from 'state/rpcn-editor-autosave';
 import { useSupportedFeaturesStore } from 'state/supported-features';
-import { type BreadcrumbEntry, useUIStateStore } from 'state/ui-state';
+import { type BreadcrumbEntry, setPageHeader } from 'state/ui-state';
 import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
 import { useShallow } from 'zustand/react/shallow';
@@ -698,7 +698,8 @@ function SidebarPanel({
   const showTemplateCta = canEdit && Boolean(onBrowseTemplates) && offerTemplate;
 
   return (
-    <div className="flex w-[300px] shrink-0 flex-col overflow-hidden border-r border-border!">
+    // Below md the sidebar hides so the editor keeps the width.
+    <div className="hidden w-[300px] shrink-0 flex-col overflow-hidden border-r border-border! md:flex">
       {/* Relative so the template entry point can float pinned at the bottom with an enter/exit animation. */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <ScrollShadow className="h-full overflow-x-hidden">
@@ -881,8 +882,8 @@ function usePipelineSettingsForm() {
   });
 }
 
-// Create mode proves draft support from another pipeline; an empty cluster, or a failed sample, falls
-// back to the flag rather than to a save that deploys.
+// Create mode proves draft support from another pipeline. Embedded, the Cloud flag vouches for an empty
+// cluster or a failed sample; standalone has no flag, so there only a pipeline proves it.
 function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
   const draftsFlagEnabled = areDraftsEnabled();
   const {
@@ -893,11 +894,10 @@ function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
     enabled: draftsFlagEnabled && mode === 'create',
   });
   const samplePipelines = sampleResponse?.response?.pipelines;
+  const flagVouches = isEmbedded() && (isSampleFailed || samplePipelines?.length === 0);
   const draftsEnabled =
     draftsFlagEnabled &&
-    (mode === 'create'
-      ? isSampleFailed || samplePipelines?.length === 0 || provesDraftSupport(samplePipelines?.[0])
-      : provesDraftSupport(pipeline));
+    (mode === 'create' ? flagVouches || provesDraftSupport(samplePipelines?.[0]) : provesDraftSupport(pipeline));
   return { draftsEnabled, isCheckingDraftSupport };
 }
 
@@ -1746,7 +1746,12 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
       {lanes.showSidebar ? (
         // The monitor lane is document-height, so the structure tree is absolute: with intrinsic
         // height, a huge pipeline would stretch the page far past the metrics.
-        <div className={cn(lanes.isMonitorLane && 'relative w-[300px] shrink-0', !lanes.isMonitorLane && 'contents')}>
+        <div
+          className={cn(
+            lanes.isMonitorLane && 'relative hidden w-[300px] shrink-0 md:block',
+            !lanes.isMonitorLane && 'contents'
+          )}
+        >
           <div className={cn(lanes.isMonitorLane ? 'absolute inset-0 flex' : 'contents')}>
             <SidebarPanel
               errorNodeIds={documentSession.errorNodeIds}
@@ -2194,9 +2199,7 @@ function usePipelineBreadcrumbs(name: string | undefined) {
       return;
     }
     if (mode === 'create' || !pipelineId) {
-      useUIStateStore
-        .getState()
-        .setPageState('Create pipeline', [CONNECT_BREADCRUMB, { title: 'Create pipeline', linkTo: '' }]);
+      setPageHeader('Create pipeline', [CONNECT_BREADCRUMB, { title: 'Create pipeline', linkTo: '' }]);
       return;
     }
     const title = name || pipelineId;
@@ -2204,7 +2207,7 @@ function usePipelineBreadcrumbs(name: string | undefined) {
     if (mode === 'edit') {
       breadcrumbs.push({ title: 'Edit', linkTo: `/rp-connect/${pipelineId}/edit` });
     }
-    useUIStateStore.getState().setPageState(title, breadcrumbs);
+    setPageHeader(title, breadcrumbs);
   }, [mode, pipelineId, name]);
 }
 
