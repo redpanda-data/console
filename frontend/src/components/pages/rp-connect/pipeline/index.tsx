@@ -883,7 +883,8 @@ function usePipelineSettingsForm() {
 }
 
 // Create mode proves draft support from another pipeline. Embedded, the Cloud flag vouches for an empty
-// cluster or a failed sample; standalone has no flag, so there only a pipeline proves it.
+// cluster or a failed sample, and the operator's pipeline API always has drafts; elsewhere standalone has
+// no flag, so there only a pipeline proves it.
 function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
   const draftsFlagEnabled = areDraftsEnabled();
   const {
@@ -894,7 +895,7 @@ function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
     enabled: draftsFlagEnabled && mode === 'create',
   });
   const samplePipelines = sampleResponse?.response?.pipelines;
-  const flagVouches = isEmbedded() && (isSampleFailed || samplePipelines?.length === 0);
+  const flagVouches = (isEmbedded() || isSelfHostedPipelines()) && (isSampleFailed || samplePipelines?.length === 0);
   const draftsEnabled =
     draftsFlagEnabled &&
     (mode === 'create' ? flagVouches || provesDraftSupport(samplePipelines?.[0]) : provesDraftSupport(pipeline));
