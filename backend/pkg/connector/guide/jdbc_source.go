@@ -19,9 +19,7 @@ func NewJdbcSourceGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.redpanda.kafka.connect.jdbc.JdbcSourceConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

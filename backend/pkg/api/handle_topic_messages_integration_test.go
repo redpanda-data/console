@@ -123,7 +123,6 @@ func (s *APIIntegrationTestSuite) TestListMessages() {
 				assert.NotEmpty(cm.Data.Headers)
 
 				for _, h := range cm.Data.Headers {
-					h := h
 					assert.NotEmpty(h)
 					assert.NotEmpty(h.Key)
 					assert.NotEmpty(h.Value)
@@ -225,7 +224,6 @@ func (s *APIIntegrationTestSuite) TestListMessages() {
 				assert.NotEmpty(cm.Data.Headers)
 
 				for _, h := range cm.Data.Headers {
-					h := h
 					assert.NotEmpty(h)
 					assert.NotEmpty(h.Key)
 					assert.NotEmpty(h.Value)
@@ -322,7 +320,6 @@ func (s *APIIntegrationTestSuite) TestListMessages() {
 				assert.NotEmpty(cm.Data.Headers)
 
 				for _, h := range cm.Data.Headers {
-					h := h
 					assert.NotEmpty(h)
 					assert.NotEmpty(h.Key)
 					assert.NotEmpty(h.Value)
@@ -422,7 +419,6 @@ func (s *APIIntegrationTestSuite) TestListMessages() {
 				assert.NotEmpty(cm.Data.Headers)
 
 				for _, h := range cm.Data.Headers {
-					h := h
 					assert.NotEmpty(h)
 					assert.NotEmpty(h.Key)
 					assert.NotEmpty(h.Value)
@@ -526,7 +522,6 @@ func (s *APIIntegrationTestSuite) TestListMessages() {
 				assert.NotEmpty(cm.Data.Headers)
 
 				for _, h := range cm.Data.Headers {
-					h := h
 					assert.NotEmpty(h)
 					assert.NotEmpty(h.Key)
 					assert.NotEmpty(h.Value)

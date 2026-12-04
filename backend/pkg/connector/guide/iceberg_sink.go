@@ -19,9 +19,7 @@ func NewIcebergSinkGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "org.apache.iceberg.connect.IcebergSinkConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

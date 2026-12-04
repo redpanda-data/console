@@ -19,9 +19,7 @@ func NewDebeziumPostgresGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "io.debezium.connector.postgresql.PostgresConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

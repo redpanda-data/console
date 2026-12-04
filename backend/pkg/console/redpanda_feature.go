@@ -105,8 +105,7 @@ func (*Service) checkRedpandaFeature(ctx context.Context, redpandaCl redpandafac
 	case redpandaFeatureDebugBundle:
 		_, err := redpandaCl.GetDebugBundleStatus(ctx)
 		if err != nil {
-			var httpErr *adminapi.HTTPResponseError
-			if errors.As(err, &httpErr) {
+			if httpErr, ok := errors.AsType[*adminapi.HTTPResponseError](err); ok {
 				if httpErr.Response.StatusCode == http.StatusNotFound {
 					return false
 				}

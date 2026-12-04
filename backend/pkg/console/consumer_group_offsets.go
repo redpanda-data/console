@@ -48,7 +48,7 @@ func (s *Service) getConsumerGroupOffsets(ctx context.Context, adminCl *kadm.Cli
 	fetchOffsetResponses := adminCl.FetchManyOffsets(ctx, groups...)
 	var lastErr error
 	fetchOffsetResponses.EachError(func(shardRes kadm.FetchOffsetsResponse) {
-		s.logger.Warn("failed to fetch group offset",
+		s.logger.WarnContext(ctx, "failed to fetch group offset",
 			slog.String("group", shardRes.Group),
 			slog.Any("error", shardRes.Err))
 		lastErr = shardRes.Err
@@ -69,7 +69,7 @@ func (s *Service) getConsumerGroupOffsets(ctx context.Context, adminCl *kadm.Cli
 
 		offsetResponses.Fetched.Each(func(offsetResponse kadm.OffsetResponse) {
 			if offsetResponse.Err != nil {
-				s.logger.Warn("failed to retrieve group offset",
+				s.logger.WarnContext(ctx, "failed to retrieve group offset",
 					slog.String("group", group),
 					slog.String("topic", offsetResponse.Topic),
 					slog.Int("partition", int(offsetResponse.Partition)),

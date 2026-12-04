@@ -104,10 +104,8 @@ func TestWizardGuide_ConsoleToKafkaConnect(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			g := &WizardGuide{
-				DefaultGuide: DefaultGuide{
-					options: Options{
-						injectedValues: tt.injections,
-					},
+				options: Options{
+					injectedValues: tt.injections,
 				},
 			}
 			if got := g.ConsoleToKafkaConnect(tt.configs); !reflect.DeepEqual(got, tt.want) {
@@ -215,21 +213,19 @@ func TestWizardGuide_KafkaConnectToConsole(t *testing.T) {
 				},
 			},
 		},
-		DefaultGuide: DefaultGuide{
-			options: Options{
-				injectedValues: map[string]injectedValue{
-					"injectedKey1": {
-						Value:           "injectedValue1",
-						IsAuthoritative: false,
-					},
-					"injectedKey2": {
-						Value:           "injectedValue2",
-						IsAuthoritative: false,
-					},
-					"injectedKey3": {
-						Value:           "injectedValue3",
-						IsAuthoritative: false,
-					},
+		options: Options{
+			injectedValues: map[string]injectedValue{
+				"injectedKey1": {
+					Value:           "injectedValue1",
+					IsAuthoritative: false,
+				},
+				"injectedKey2": {
+					Value:           "injectedValue2",
+					IsAuthoritative: false,
+				},
+				"injectedKey3": {
+					Value:           "injectedValue3",
+					IsAuthoritative: false,
 				},
 			},
 		},

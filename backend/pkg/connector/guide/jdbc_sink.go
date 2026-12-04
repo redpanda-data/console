@@ -19,9 +19,7 @@ func NewJdbcSinkGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.redpanda.kafka.connect.jdbc.JdbcSinkConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

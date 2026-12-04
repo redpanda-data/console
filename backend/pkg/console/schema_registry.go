@@ -17,13 +17,13 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/redpanda-data/common-go/rpsr"
 	"github.com/twmb/franz-go/pkg/kmsg"
 	"github.com/twmb/franz-go/pkg/sr"
-	"golang.org/x/exp/slices"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/redpanda-data/console/backend/pkg/proto"
@@ -911,8 +911,7 @@ func (s *Service) ValidateSchemaRegistrySchema(
 
 		// If subject doesn't exist, we will reset the error, because new subject schemas
 		// don't have any existing schema and therefore can't be incompatible.
-		var schemaErr *sr.ResponseError
-		if errors.As(err, &schemaErr) {
+		if schemaErr, ok := errors.AsType[*sr.ResponseError](err); ok {
 			if schemaErr.ErrorCode == 40401 { // Subject not found error code
 				compatErr = schemaRegValidationError{}
 				isCompatible = true
@@ -1056,8 +1055,7 @@ func (s *Service) CheckSchemaRegistryACLSupport(ctx context.Context) bool {
 	}}
 	err = srClient.CreateACLs(ctx, faultyACL)
 	if err != nil {
-		var se *sr.ResponseError
-		if errors.As(err, &se) {
+		if se, ok := errors.AsType[*sr.ResponseError](err); ok {
 			switch se.StatusCode {
 			case http.StatusNotFound:
 				return false

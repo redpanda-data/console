@@ -163,14 +163,14 @@ func (s *APIIntegrationTestSuite) TestHandleGetTopics() {
 				ctRes := v.ResponseKind().(*kmsg.MetadataResponse)
 				ctRes.Topics = make([]kmsg.MetadataResponseTopic, 3)
 				ctRes.Topics[0] = kmsg.NewMetadataResponseTopic()
-				ctRes.Topics[0].Topic = kmsg.StringPtr(testutil.TopicNameForTest("get_topics_0"))
+				ctRes.Topics[0].Topic = new(testutil.TopicNameForTest("get_topics_0"))
 
 				ctRes.Topics[1] = kmsg.NewMetadataResponseTopic()
-				ctRes.Topics[1].Topic = kmsg.StringPtr(testutil.TopicNameForTest("get_topics_1"))
+				ctRes.Topics[1].Topic = new(testutil.TopicNameForTest("get_topics_1"))
 				ctRes.Topics[1].ErrorCode = kerr.LeaderNotAvailable.Code
 
 				ctRes.Topics[2] = kmsg.NewMetadataResponseTopic()
-				ctRes.Topics[2].Topic = kmsg.StringPtr(testutil.TopicNameForTest("get_topics_2"))
+				ctRes.Topics[2].Topic = new(testutil.TopicNameForTest("get_topics_2"))
 
 				return ctRes, nil, true
 			case *kmsg.DescribeConfigsRequest:

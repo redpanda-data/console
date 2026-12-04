@@ -23,9 +23,8 @@ var ErrKafkaConnectNotConfigured = errors.New("kafka connect not configured")
 // a fallback error code
 func GetStatusCodeFromAPIError(err error, fallback int) int {
 	// Check if the error is an APIError from Kafka Connect
-	var apiErr con.ApiError
 
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[con.ApiError](err); ok {
 		if apiErr.ErrorCode >= 400 && apiErr.ErrorCode <= 599 {
 			return apiErr.ErrorCode
 		}

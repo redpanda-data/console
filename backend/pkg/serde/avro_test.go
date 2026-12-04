@@ -161,7 +161,7 @@ func TestAvroSerde_DeserializePayload(t *testing.T) {
 
 				assert.Equal(t, `{"a":27,"b":"foo"}`, string(payload.NormalizedPayload))
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 
 				data, err := avroSchema.Encode(obj)

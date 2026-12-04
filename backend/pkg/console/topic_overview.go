@@ -10,11 +10,11 @@
 package console
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"slices"
-	"sort"
 	"sync"
 	"time"
 
@@ -139,7 +139,7 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 	wg.Go(func() {
 		configs, err = s.GetTopicsConfigs(childCtx, topicNames, []string{"cleanup.policy"})
 		if err != nil {
-			s.logger.Warn("failed to fetch topic configs to return cleanup.policy", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "failed to fetch topic configs to return cleanup.policy", slog.Any("error", err))
 		}
 	})
 	wg.Go(func() {
@@ -147,7 +147,7 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 		if err == nil {
 			logDirsByTopic = logDirs
 		} else {
-			s.logger.Warn("failed to retrieve log dirs by topic", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "failed to retrieve log dirs by topic", slog.Any("error", err))
 			logDirErrorMsg = err.Error()
 		}
 	})
@@ -164,7 +164,7 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 				entry := val.GetConfigEntryByName("cleanup.policy")
 				if entry != nil {
 					// This should be safe to dereference as only sensitive values will be nil
-					policy = *(entry.Value)
+					policy = *entry.Value
 				}
 			}
 		}
@@ -206,8 +206,8 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 	}
 
 	// 5. Return map as array which is sorted by topic name
-	sort.Slice(res, func(i, j int) bool {
-		return res[i].TopicName < res[j].TopicName
+	slices.SortFunc(res, func(a, b *TopicSummary) int {
+		return cmp.Compare(a.TopicName, b.TopicName)
 	})
 
 	return res, nil

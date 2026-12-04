@@ -23,7 +23,6 @@ import (
 	"github.com/carlmjohnson/requests"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
 	v1alpha2 "github.com/redpanda-data/console/backend/pkg/protogen/redpanda/api/dataplane/v1alpha2"
@@ -225,7 +224,7 @@ func (s *APISuite) TestCreateTopic_v1alpha2() {
 				Configs: []*v1alpha2.CreateTopicRequest_Topic_Config{
 					{
 						Name:  "cleanup.policy",
-						Value: kadm.StringPtr("compact"),
+						Value: new("compact"),
 					},
 				},
 			},
@@ -267,7 +266,7 @@ func (s *APISuite) TestCreateTopic_v1alpha2() {
 			}
 			foundCleanupPolicy = true
 			assert.Equal(kmsg.ConfigSourceDynamicTopicConfig, config.Source)
-			assert.Equal(kadm.StringPtr("compact"), config.Value)
+			assert.Equal(new("compact"), config.Value)
 		}
 		assert.Truef(foundCleanupPolicy, "could not find cleanup.policy in config response")
 	})
@@ -310,7 +309,7 @@ func (s *APISuite) TestCreateTopic_v1alpha2() {
 				Configs: []*v1alpha2.CreateTopicRequest_Topic_Config{
 					{
 						Name:  "cleanup.policy",
-						Value: kadm.StringPtr("compact"),
+						Value: new("compact"),
 					},
 				},
 			},
@@ -416,7 +415,7 @@ func (s *APISuite) TestCreateTopic_v1alpha2() {
 			}
 			foundCleanupPolicy = true
 			assert.Equal(kmsg.ConfigSourceDynamicTopicConfig, config.Source)
-			assert.Equal(kadm.StringPtr("compact"), config.Value)
+			assert.Equal(new("compact"), config.Value)
 		}
 		assert.Truef(foundCleanupPolicy, "could not find cleanup.policy in config response")
 	})
@@ -735,8 +734,8 @@ func (s *APISuite) TestGetTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-get-topic-config-valid-connect-go"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":  kmsg.StringPtr("delete"),
-			"retention.bytes": kmsg.StringPtr("1000"),
+			"cleanup.policy":  new("delete"),
+			"retention.bytes": new("1000"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -768,8 +767,8 @@ func (s *APISuite) TestGetTopicConfiguration_v1alpha2() {
 		require.NotNilf(retentionBytesConfig, "Could not find retention.bytes config in response")
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DYNAMIC_TOPIC_CONFIG, cleanupPolicyConfig.Source)
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DYNAMIC_TOPIC_CONFIG, retentionBytesConfig.Source)
-		assert.Equal(kmsg.StringPtr("delete"), cleanupPolicyConfig.Value)
-		assert.Equal(kmsg.StringPtr("1000"), retentionBytesConfig.Value)
+		assert.Equal(new("delete"), cleanupPolicyConfig.Value)
+		assert.Equal(new("1000"), retentionBytesConfig.Value)
 		assert.Equal(v1alpha2.ConfigType_CONFIG_TYPE_STRING.String(), cleanupPolicyConfig.Type.String())
 		assert.Equal(v1alpha2.ConfigType_CONFIG_TYPE_LONG.String(), retentionBytesConfig.Type.String())
 		assert.GreaterOrEqual(len(cleanupPolicyConfig.ConfigSynonyms), 1)
@@ -812,8 +811,8 @@ func (s *APISuite) TestGetTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-get-topic-config-valid-http"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":  kmsg.StringPtr("delete"),
-			"retention.bytes": kmsg.StringPtr("1000"),
+			"cleanup.policy":  new("delete"),
+			"retention.bytes": new("1000"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -880,9 +879,9 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-update-topic-config-valid-connect-go"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":   kmsg.StringPtr("delete"),
-			"retention.bytes":  kmsg.StringPtr("1000"),
-			"compression.type": kmsg.StringPtr("snappy"),
+			"cleanup.policy":   new("delete"),
+			"retention.bytes":  new("1000"),
+			"compression.type": new("snappy"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -906,7 +905,7 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 				},
 				{
 					Name:      "compression.type",
-					Value:     kmsg.StringPtr("producer"),
+					Value:     new("producer"),
 					Operation: v1alpha2.ConfigAlterOperation_CONFIG_ALTER_OPERATION_SET,
 				},
 			},
@@ -937,10 +936,10 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 		assert.Equal("delete", *cleanupPolicyConfig.Value)
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DEFAULT_CONFIG.String(), cleanupPolicyConfig.Source.String())
 
-		assert.Equal(kmsg.StringPtr("producer"), compressionTypeConfig.Value)
+		assert.Equal(new("producer"), compressionTypeConfig.Value)
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DYNAMIC_TOPIC_CONFIG.String(), compressionTypeConfig.Source.String())
 
-		assert.Equal(kmsg.StringPtr("1000"), retentionBytesConfig.Value)
+		assert.Equal(new("1000"), retentionBytesConfig.Value)
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DYNAMIC_TOPIC_CONFIG.String(), retentionBytesConfig.Source.String())
 	})
 
@@ -954,9 +953,9 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-update-topic-config-valid-http"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":   kmsg.StringPtr("delete"),
-			"retention.bytes":  kmsg.StringPtr("1000"),
-			"compression.type": kmsg.StringPtr("snappy"),
+			"cleanup.policy":   new("delete"),
+			"retention.bytes":  new("1000"),
+			"compression.type": new("snappy"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -994,7 +993,7 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 			},
 			{
 				Name:      "compression.type",
-				Value:     kmsg.StringPtr("producer"),
+				Value:     new("producer"),
 				Operation: "CONFIG_ALTER_OPERATION_SET",
 			},
 		}
@@ -1053,9 +1052,9 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-update-topic-config-invalid-connect-go"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":   kmsg.StringPtr("delete"),
-			"retention.bytes":  kmsg.StringPtr("1000"),
-			"compression.type": kmsg.StringPtr("snappy"),
+			"cleanup.policy":   new("delete"),
+			"retention.bytes":  new("1000"),
+			"compression.type": new("snappy"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -1074,12 +1073,12 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 			Configurations: []*v1alpha2.UpdateTopicConfigurationsRequest_UpdateConfiguration{
 				{
 					Name:      "cleanup.policy",
-					Value:     kmsg.StringPtr("compact"), // Value must be empty for delete operation
+					Value:     new("compact"), // Value must be empty for delete operation
 					Operation: v1alpha2.ConfigAlterOperation_CONFIG_ALTER_OPERATION_DELETE,
 				},
 				{
 					Name:      "compression.type",
-					Value:     kmsg.StringPtr("producer"),
+					Value:     new("producer"),
 					Operation: v1alpha2.ConfigAlterOperation_CONFIG_ALTER_OPERATION_SET,
 				},
 			},
@@ -1135,9 +1134,9 @@ func (s *APISuite) TestUpdateTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-update-topic-config-empty-payload-http"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":   kmsg.StringPtr("delete"),
-			"retention.bytes":  kmsg.StringPtr("1000"),
-			"compression.type": kmsg.StringPtr("snappy"),
+			"cleanup.policy":   new("delete"),
+			"retention.bytes":  new("1000"),
+			"compression.type": new("snappy"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -1178,9 +1177,9 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-update-topic-config-valid-connect-go"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":   kmsg.StringPtr("delete"),
-			"retention.bytes":  kmsg.StringPtr("1000"),
-			"compression.type": kmsg.StringPtr("snappy"),
+			"cleanup.policy":   new("delete"),
+			"retention.bytes":  new("1000"),
+			"compression.type": new("snappy"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -1199,11 +1198,11 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 			Configurations: []*v1alpha2.SetTopicConfigurationsRequest_SetConfiguration{
 				{
 					Name:  "cleanup.policy",
-					Value: kmsg.StringPtr("delete"),
+					Value: new("delete"),
 				},
 				{
 					Name:  "compression.type",
-					Value: kmsg.StringPtr("producer"),
+					Value: new("producer"),
 				},
 			},
 		}
@@ -1233,7 +1232,7 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 		assert.Equal("delete", *cleanupPolicyConfig.Value)
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DYNAMIC_TOPIC_CONFIG.String(), cleanupPolicyConfig.Source.String())
 
-		assert.Equal(kmsg.StringPtr("producer"), compressionTypeConfig.Value)
+		assert.Equal(new("producer"), compressionTypeConfig.Value)
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DYNAMIC_TOPIC_CONFIG.String(), compressionTypeConfig.Source.String())
 
 		assert.Equal(v1alpha2.ConfigSource_CONFIG_SOURCE_DEFAULT_CONFIG.String(), retentionBytesConfig.Source.String())
@@ -1249,9 +1248,9 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-update-topic-config-valid-http"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":   kmsg.StringPtr("delete"),
-			"retention.bytes":  kmsg.StringPtr("1000"),
-			"compression.type": kmsg.StringPtr("snappy"),
+			"cleanup.policy":   new("delete"),
+			"retention.bytes":  new("1000"),
+			"compression.type": new("snappy"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -1283,11 +1282,11 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 		httpReq := []setTopicConfigRequest{
 			{
 				Name:  "cleanup.policy",
-				Value: kmsg.StringPtr("delete"),
+				Value: new("delete"),
 			},
 			{
 				Name:  "compression.type",
-				Value: kmsg.StringPtr("producer"),
+				Value: new("producer"),
 			},
 		}
 
@@ -1345,9 +1344,9 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 		// 1. Create new topic
 		topicName := "console-integration-test-update-topic-config-invalid-connect-go"
 		topicConfigs := map[string]*string{
-			"cleanup.policy":   kmsg.StringPtr("delete"),
-			"retention.bytes":  kmsg.StringPtr("1000"),
-			"compression.type": kmsg.StringPtr("snappy"),
+			"cleanup.policy":   new("delete"),
+			"retention.bytes":  new("1000"),
+			"compression.type": new("snappy"),
 		}
 		_, err := s.kafkaAdminClient.CreateTopic(ctx, 1, 1, topicConfigs, topicName)
 		require.NoError(err)
@@ -1366,7 +1365,7 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 			Configurations: []*v1alpha2.SetTopicConfigurationsRequest_SetConfiguration{
 				{
 					Name:  "key-doesnt-exist",
-					Value: kmsg.StringPtr("delete"),
+					Value: new("delete"),
 				},
 			},
 		}
@@ -1389,7 +1388,7 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 			Configurations: []*v1alpha2.SetTopicConfigurationsRequest_SetConfiguration{
 				{
 					Name:  "cleanup.policy",
-					Value: kmsg.StringPtr("delete"),
+					Value: new("delete"),
 				},
 			},
 		}
@@ -1414,7 +1413,7 @@ func (s *APISuite) TestSetTopicConfiguration_v1alpha2() {
 		httpReq := []setTopicConfigRequest{
 			{
 				Name:  "cleanup.policy",
-				Value: kmsg.StringPtr("delete"),
+				Value: new("delete"),
 			},
 		}
 

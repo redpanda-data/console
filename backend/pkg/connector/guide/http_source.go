@@ -21,9 +21,7 @@ func NewHTTPSourceGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.github.castorm.kafka.connect.http.HttpSourceConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

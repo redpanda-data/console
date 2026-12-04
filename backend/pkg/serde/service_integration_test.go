@@ -2306,8 +2306,6 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		require.NoError(err)
 
 		for _, cr := range records {
-			cr := cr
-
 			if string(cr.Key) == msg.Id {
 				dr := serdeSvc2.DeserializeRecord(t.Context(), cr, DeserializationOptions{Troubleshoot: true})
 				require.NotNil(dr)
@@ -2336,7 +2334,7 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 				type v1_2Order struct {
 					Version    int32     `json:"version,omitempty"`
 					Id         string    `json:"id,omitempty"`
-					CreatedAt  time.Time `json:"createdAt,omitempty"`
+					CreatedAt  time.Time `json:"createdAt"`
 					OrderValue int32     `json:"orderValue,omitempty"`
 				}
 

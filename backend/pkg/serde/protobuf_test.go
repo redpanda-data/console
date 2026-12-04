@@ -119,7 +119,7 @@ func TestProtobufSerde_DeserializePayload(t *testing.T) {
 				expectedJSON := `{"id":"111","createdAt":"2023-06-10T13:00:00Z"}`
 				assert.Equal(t, expectedJSON, actualJSON)
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 
 				assert.Equal(t, `111`, obj["id"])
@@ -143,7 +143,7 @@ func TestProtobufSerde_DeserializePayload(t *testing.T) {
 				expectedJSON := `{"id":"222","createdAt":"2023-06-10T14:00:00Z"}`
 				assert.Equal(t, expectedJSON, actualJSON)
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 
 				assert.Equal(t, `222`, obj["id"])

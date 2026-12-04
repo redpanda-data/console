@@ -81,7 +81,7 @@ func (api *API) handleFrontendIndex() http.HandlerFunc {
 		}
 
 		if _, err := w.Write(index); err != nil {
-			api.Logger.Error("failed to write index file to response writer", slog.Any("error", err))
+			api.Logger.ErrorContext(r.Context(), "failed to write index file to response writer", slog.Any("error", err))
 		}
 	}
 }
@@ -105,7 +105,7 @@ func (api *API) handleFrontendResources() http.HandlerFunc {
 		f, err := httpFs.Open(r.URL.Path)
 		if err != nil {
 			if os.IsNotExist(err) {
-				api.Logger.Debug("requested file not found", slog.String("request_uri", r.RequestURI), slog.String("path", r.URL.Path))
+				api.Logger.DebugContext(r.Context(), "requested file not found", slog.String("request_uri", r.RequestURI), slog.String("path", r.URL.Path))
 			}
 			handleIndex(w, r) // everything else goes to index as well
 			return

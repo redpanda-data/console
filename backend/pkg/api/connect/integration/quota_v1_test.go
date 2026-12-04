@@ -118,7 +118,7 @@ func (s *APISuite) TestSetQuota_v1() {
 			{
 				EntityType: "client-id",
 				MatchType:  kmsg.QuotasMatchTypeExact,
-				Match:      kmsg.StringPtr("console-set-quota-test-connect-go"),
+				Match:      new("console-set-quota-test-connect-go"),
 			},
 		}
 		describeResp, err := describeReq.RequestWith(ctx, s.kafkaClient)
@@ -219,7 +219,7 @@ func (s *APISuite) TestSetQuota_v1() {
 			{
 				EntityType: "client-id-prefix",
 				MatchType:  kmsg.QuotasMatchTypeExact,
-				Match:      kmsg.StringPtr("test-prefix"),
+				Match:      new("test-prefix"),
 			},
 		}
 		describeResp, err := describeReq.RequestWith(ctx, s.kafkaClient)
@@ -470,7 +470,7 @@ func (s *APISuite) TestListQuotas_v1() {
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
 					{
 						Type: "client-id",
-						Name: kmsg.StringPtr("console-test-client"),
+						Name: new("console-test-client"),
 					},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
@@ -482,7 +482,7 @@ func (s *APISuite) TestListQuotas_v1() {
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
 					{
 						Type: "client-id-prefix",
-						Name: kmsg.StringPtr("console-test-prefix"),
+						Name: new("console-test-prefix"),
 					},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
@@ -544,7 +544,7 @@ func (s *APISuite) TestListQuotas_v1() {
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
 					{
 						Type: "client-id",
-						Name: kmsg.StringPtr("specific-client"),
+						Name: new("specific-client"),
 					},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
@@ -590,7 +590,7 @@ func (s *APISuite) TestListQuotas_v1() {
 		createReq.Entries = []kmsg.AlterClientQuotasRequestEntry{
 			{
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
-					{Type: "client-id", Name: kmsg.StringPtr("page-test-client-1")},
+					{Type: "client-id", Name: new("page-test-client-1")},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
 					{Key: "producer_byte_rate", Value: 1000, Remove: false},
@@ -598,7 +598,7 @@ func (s *APISuite) TestListQuotas_v1() {
 			},
 			{
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
-					{Type: "client-id", Name: kmsg.StringPtr("page-test-client-2")},
+					{Type: "client-id", Name: new("page-test-client-2")},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
 					{Key: "producer_byte_rate", Value: 2000, Remove: false},
@@ -606,7 +606,7 @@ func (s *APISuite) TestListQuotas_v1() {
 			},
 			{
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
-					{Type: "client-id", Name: kmsg.StringPtr("page-test-client-3")},
+					{Type: "client-id", Name: new("page-test-client-3")},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
 					{Key: "producer_byte_rate", Value: 3000, Remove: false},
@@ -677,7 +677,7 @@ func (s *APISuite) TestListQuotas_v1() {
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
 					{
 						Type: "client-id",
-						Name: kmsg.StringPtr("named-client"),
+						Name: new("named-client"),
 					},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
@@ -732,7 +732,7 @@ func (s *APISuite) TestDeleteQuota_v1() {
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
 					{
 						Type: "client-id",
-						Name: kmsg.StringPtr("console-delete-test-client"),
+						Name: new("console-delete-test-client"),
 					},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
@@ -766,7 +766,7 @@ func (s *APISuite) TestDeleteQuota_v1() {
 			{
 				EntityType: "client-id",
 				MatchType:  kmsg.QuotasMatchTypeExact,
-				Match:      kmsg.StringPtr("console-delete-test-client"),
+				Match:      new("console-delete-test-client"),
 			},
 		}
 		describeResp, err := describeReq.RequestWith(ctx, s.kafkaClient)
@@ -859,7 +859,7 @@ func (s *APISuite) TestBatchDeleteQuota_v1() {
 		createReq.Entries = []kmsg.AlterClientQuotasRequestEntry{
 			{
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
-					{Type: "client-id", Name: kmsg.StringPtr("batch-delete-client-1")},
+					{Type: "client-id", Name: new("batch-delete-client-1")},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
 					{Key: "producer_byte_rate", Value: 1024000, Remove: false},
@@ -868,7 +868,7 @@ func (s *APISuite) TestBatchDeleteQuota_v1() {
 			},
 			{
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
-					{Type: "client-id", Name: kmsg.StringPtr("batch-delete-client-2")},
+					{Type: "client-id", Name: new("batch-delete-client-2")},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
 					{Key: "producer_byte_rate", Value: 512000, Remove: false},
@@ -951,7 +951,7 @@ func (s *APISuite) TestBatchDeleteQuota_v1() {
 		createReq.Entries = []kmsg.AlterClientQuotasRequestEntry{
 			{
 				Entity: []kmsg.AlterClientQuotasRequestEntryEntity{
-					{Type: "client-id", Name: kmsg.StringPtr("partial-delete-client")},
+					{Type: "client-id", Name: new("partial-delete-client")},
 				},
 				Ops: []kmsg.AlterClientQuotasRequestEntryOp{
 					{Key: "producer_byte_rate", Value: 1024000, Remove: false},
@@ -991,7 +991,7 @@ func (s *APISuite) TestBatchDeleteQuota_v1() {
 			{
 				EntityType: "client-id",
 				MatchType:  kmsg.QuotasMatchTypeExact,
-				Match:      kmsg.StringPtr("partial-delete-client"),
+				Match:      new("partial-delete-client"),
 			},
 		}
 		describeResp, err := describeReq.RequestWith(ctx, s.kafkaClient)
