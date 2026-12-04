@@ -377,7 +377,9 @@ export type StreamPipelineLogsRequest = Message<"redpanda.api.console.v1alpha1.S
 
   /**
    * Keeps the stream open and sends lines as they are written, including the
-   * lines of pods that start later.
+   * lines of pods that start later. The server may end a followed stream with
+   * OK, for example after 30 minutes; reconnect to keep following. Responses
+   * without entries keep an idle stream open.
    *
    * @generated from field: bool follow = 3;
    */
