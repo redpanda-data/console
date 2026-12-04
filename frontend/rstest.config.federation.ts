@@ -15,6 +15,8 @@ export default defineConfig({
   globals: true,
   passWithNoTests: false,
   testEnvironment: 'node',
+  // Select Node federation shims before the plugin configures the build.
+  federation: true,
   pool: {
     type: 'threads',
     maxWorkers: 1,
