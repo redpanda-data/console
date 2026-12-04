@@ -19,9 +19,7 @@ func NewMirrorSourceGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "org.apache.kafka.connect.mirror.MirrorSourceConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

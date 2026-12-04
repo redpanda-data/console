@@ -19,9 +19,7 @@ func NewMongoSourceGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.mongodb.kafka.connect.MongoSourceConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

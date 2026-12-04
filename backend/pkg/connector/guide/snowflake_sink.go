@@ -19,9 +19,7 @@ func NewSnowflakeSinkGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.snowflake.kafka.connector.SnowflakeSinkConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			topicsToExport(),

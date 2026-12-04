@@ -401,15 +401,13 @@ func TestJsonSchemaSerde_SerializeObject(t *testing.T) {
 		another := map[string]any{"objectId": 1234}
 
 		expectData, err := srSerde.Encode(&ProductRecordAdd{
-			ProductRecord: ProductRecord{
-				ProductID:   11,
-				ProductName: "foo",
-				Price:       10.25,
-				Tags:        []string{"tag0", "tag1"},
-				Dimensions:  &Dimensions{Length: 10, Width: 11, Height: 12},
-			},
-			Extra:   "prop",
-			Another: another,
+			ProductID:   11,
+			ProductName: "foo",
+			Price:       10.25,
+			Tags:        []string{"tag0", "tag1"},
+			Dimensions:  &Dimensions{Length: 10, Width: 11, Height: 12},
+			Extra:       "prop",
+			Another:     another,
 		})
 		require.NoError(t, err)
 

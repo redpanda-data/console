@@ -24,8 +24,7 @@ import (
 // NewConnectErrorFromSchemaRegistryError enhances error handling by providing
 // more insightful connect.Error messages for Schema Registry errors.
 func NewConnectErrorFromSchemaRegistryError(err error, prefixErrMsg string) *connect.Error {
-	var srErr *sr.ResponseError
-	if errors.As(err, &srErr) {
+	if srErr, ok := errors.AsType[*sr.ResponseError](err); ok {
 		return NewConnectError(
 			codeFromSRError(srErr),
 			errors.New(prefixErrMsg+srErr.Error()),

@@ -19,9 +19,7 @@ func NewMirrorCheckpointGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "org.apache.kafka.connect.mirror.MirrorCheckpointConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

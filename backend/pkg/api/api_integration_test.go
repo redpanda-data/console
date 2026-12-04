@@ -24,7 +24,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudhut/common/rest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -87,10 +86,8 @@ func (s *APIIntegrationTestSuite) SetupSuite() {
 	s.cfg.SetDefaults()
 	s.cfg.ServeFrontend = false
 	s.cfg.REST = config.Server{
-		Config: rest.Config{
-			HTTPListenAddress: "0.0.0.0",
-			HTTPListenPort:    httpListenPort,
-		},
+		HTTPListenAddress: "0.0.0.0",
+		HTTPListenPort:    httpListenPort,
 	}
 	s.cfg.Kafka.Brokers = []string{s.testSeedBroker}
 	s.cfg.Serde.Protobuf.Enabled = true

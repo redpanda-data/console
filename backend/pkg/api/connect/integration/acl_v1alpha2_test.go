@@ -107,7 +107,7 @@ func (s *APISuite) TestCreateACL_v1alpha2() {
 		require.Len(describeResults, 1)
 		describeResult := describeResults[0]
 		assert.NoError(describeResult.Err)
-		assert.Equal(describeResult.Name, kadm.StringPtr("*"))
+		assert.Equal(describeResult.Name, new("*"))
 		assert.Equal(describeResult.Operation, kadm.OpAll)
 		assert.Equal(*describeResult.Principal, "User:console-create-acl-test-connect-go")
 		assert.Equal(*describeResult.Host, "*")
@@ -467,8 +467,8 @@ func (s *APISuite) TestDeleteACLs_v1alpha2() {
 			Filter: &v1alpha2.DeleteACLsRequest_Filter{
 				ResourceType:        v1alpha2.ACL_RESOURCE_TYPE_ANY,
 				ResourcePatternType: v1alpha2.ACL_RESOURCE_PATTERN_TYPE_LITERAL,
-				Principal:           kmsg.StringPtr(principal),
-				Host:                kmsg.StringPtr("*"),
+				Principal:           new(principal),
+				Host:                new("*"),
 				Operation:           v1alpha2.ACL_OPERATION_ALL,
 				PermissionType:      v1alpha2.ACL_PERMISSION_TYPE_ALLOW,
 			},

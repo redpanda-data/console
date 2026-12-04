@@ -196,8 +196,7 @@ func (s *Service) describeConsumerGroupsForOverview(ctx context.Context, adminCl
 
 	described, err := adminCl.DescribeConsumerGroups(ctx, groupIDs...)
 	if err != nil {
-		var ae *kadm.AuthError
-		if errors.As(err, &ae) {
+		if _, ok := errors.AsType[*kadm.AuthError](err); ok {
 			return result, errorToRestError(err)
 		}
 		// Redpanda hides ConsumerGroupDescribe while the KIP-848 protocol is disabled, and

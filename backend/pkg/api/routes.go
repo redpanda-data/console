@@ -28,7 +28,6 @@ import (
 	commoninterceptor "github.com/redpanda-data/common-go/api/interceptor"
 	"github.com/redpanda-data/common-go/api/metrics"
 	connectgateway "go.vallahaye.net/connect-gateway"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	apierrors "github.com/redpanda-data/console/backend/pkg/api/connect/errors"
 	"github.com/redpanda-data/console/backend/pkg/api/connect/interceptor"
@@ -95,17 +94,13 @@ func (api *API) setupConnectWithGRPCGateway(r chi.Router) {
 		runtime.WithErrorHandler(apierrors.NiceHTTPErrorHandler),
 		runtime.WithMarshalerOption(runtime.MIMEWildcard, &runtime.HTTPBodyMarshaler{
 			Marshaler: &runtime.JSONPb{
-				MarshalOptions: protojson.MarshalOptions{
-					UseProtoNames: true, // use snake_case
-					// Do not use EmitUnpopulated, so we don't emit nulls (they are ugly, and provide no benefit. they transport no information, even in "normal" json).
-					EmitUnpopulated: false,
-					// Instead, use EmitDefaultValues, which is new and like EmitUnpopulated, but
-					// skips nulls (which we consider ugly, and provides no benefit over skipping the field)
-					EmitDefaultValues: true,
-				},
-				UnmarshalOptions: protojson.UnmarshalOptions{
-					DiscardUnknown: true,
-				},
+				UseProtoNames: true, // use snake_case
+				// Do not use EmitUnpopulated, so we don't emit nulls (they are ugly, and provide no benefit. they transport no information, even in "normal" json).
+				EmitUnpopulated: false,
+				// Instead, use EmitDefaultValues, which is new and like EmitUnpopulated, but
+				// skips nulls (which we consider ugly, and provides no benefit over skipping the field)
+				EmitDefaultValues: true,
+				DiscardUnknown:    true,
 			},
 		}),
 		runtime.WithUnescapingMode(runtime.UnescapingModeAllExceptReserved),

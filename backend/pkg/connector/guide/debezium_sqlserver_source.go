@@ -19,9 +19,7 @@ func NewDebeziumSQLServerGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "io.debezium.connector.sqlserver.SqlServerConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

@@ -125,7 +125,7 @@ func (s *APISuite) TestCreateACL_v1() {
 		require.Len(describeResults, 1)
 		describeResult := describeResults[0]
 		assert.NoError(describeResult.Err)
-		assert.Equal(describeResult.Name, kadm.StringPtr(resourceName))
+		assert.Equal(describeResult.Name, new(resourceName))
 		assert.Equal(describeResult.Operation, kadm.OpAll)
 		assert.Equal(*describeResult.Principal, principal)
 		assert.Equal(*describeResult.Host, "*")
@@ -486,8 +486,8 @@ func (s *APISuite) TestDeleteACLs_v1() {
 			Filter: &v1.DeleteACLsRequest_Filter{
 				ResourceType:        v1.ACL_RESOURCE_TYPE_ANY,
 				ResourcePatternType: v1.ACL_RESOURCE_PATTERN_TYPE_LITERAL,
-				Principal:           kmsg.StringPtr(principal),
-				Host:                kmsg.StringPtr("*"),
+				Principal:           new(principal),
+				Host:                new("*"),
 				Operation:           v1.ACL_OPERATION_ALL,
 				PermissionType:      v1.ACL_PERMISSION_TYPE_ALLOW,
 			},
@@ -720,7 +720,7 @@ func (s *APISuite) TestSchemaRegistryACLs_v1() {
 				ResourceName:        &subjectName,
 				ResourcePatternType: v1.ACL_RESOURCE_PATTERN_TYPE_LITERAL,
 				Principal:           &principal,
-				Host:                kmsg.StringPtr("*"),
+				Host:                new("*"),
 				Operation:           v1.ACL_OPERATION_ALL,
 				PermissionType:      v1.ACL_PERMISSION_TYPE_ALLOW,
 			},
