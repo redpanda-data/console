@@ -286,15 +286,6 @@ type UISettings = {
     sorting: SortingState;
   };
 
-  pipelinesList: {
-    quickSearch: string;
-  };
-
-  pipelinesDetails: {
-    logsQuickSearch: string;
-    sorting: SortingState;
-  };
-
   consumerGroupDetails: {
     pageSize: number;
   };
@@ -457,15 +448,6 @@ const defaultUiSettings: UISettings = {
   },
 
   connectorsDetails: {
-    logsQuickSearch: '',
-    sorting: [] as SortingState,
-  },
-
-  pipelinesList: {
-    quickSearch: '',
-  },
-
-  pipelinesDetails: {
     logsQuickSearch: '',
     sorting: [] as SortingState,
   },

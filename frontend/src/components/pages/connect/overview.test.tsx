@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core';
 import { config, isEmbedded } from 'config';
 import { ListPipelinesResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/pipeline_pb';
 import { listPipelines } from 'protogen/redpanda/api/console/v1alpha1/pipeline-PipelineService_connectquery';
-import { cleanup, renderWithFileRoutes, screen, waitFor } from 'test-utils';
+import { act, cleanup, renderWithFileRoutes, screen, waitFor } from 'test-utils';
 import { docsLinks } from 'utils/docs-links';
 
 rs.mock('config', () => ({
@@ -30,8 +30,12 @@ import { useSupportedFeaturesStore } from '../../../state/supported-features';
 
 const NEW_LIST_CTA = 'Create a pipeline';
 
+let listPipelinesCalls = 0;
 const transport = createRouterTransport(({ rpc }) => {
-  rpc(listPipelines, () => create(ListPipelinesResponseSchema, { response: {} }));
+  rpc(listPipelines, () => {
+    listPipelinesCalls += 1;
+    return create(ListPipelinesResponseSchema, { response: {} });
+  });
 });
 
 const renderPage = (embedded: boolean, defaultTab?: 'kafka-connect') => {
@@ -62,6 +66,7 @@ describe('connect overview mount', () => {
     cleanup();
     rs.restoreAllMocks();
     kafkaConnectConfigured = false;
+    listPipelinesCalls = 0;
     useApiStore.setState(initialState, true);
     useSupportedFeaturesStore.setState(initialFeatures, true);
   });
@@ -82,12 +87,17 @@ describe('connect overview mount', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: NEW_LIST_CTA })).toBeInTheDocument());
   });
 
-  it('waits for endpoint compatibility before choosing the standalone page', () => {
+  it('waits for endpoint compatibility before choosing the standalone page', async () => {
     useSupportedFeaturesStore.setState({ endpointCompatibility: null, pipelinesApi: true });
     renderPage(false);
+    // Let a list that mounted too early send its first request.
+    await act(() => Promise.resolve());
 
-    expect(screen.queryByRole('button', { name: NEW_LIST_CTA })).not.toBeInTheDocument();
+    expect(listPipelinesCalls).toBe(0);
     expect(screen.queryByText('Using Redpanda Connect')).not.toBeInTheDocument();
+
+    act(() => useSupportedFeaturesStore.setState({ endpointCompatibility: { kafkaVersion: '', endpoints: [] } }));
+    await waitFor(() => expect(screen.getByRole('button', { name: NEW_LIST_CTA })).toBeInTheDocument());
   });
 
   // A failed load leaves every service reading as supported, so the list shows its own errors.
