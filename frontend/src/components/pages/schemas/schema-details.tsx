@@ -17,6 +17,7 @@ import { EditIcon } from 'components/icons';
 import { Alert, AlertDescription, AlertTitle } from 'components/redpanda-ui/components/alert';
 import { Button } from 'components/redpanda-ui/components/button';
 import { DynamicCodeBlock } from 'components/redpanda-ui/components/code-block-dynamic';
+import { CopyButton } from 'components/redpanda-ui/components/copy-button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from 'components/redpanda-ui/components/empty';
 import { Label } from 'components/redpanda-ui/components/label';
 import { Separator } from 'components/redpanda-ui/components/separator';
@@ -533,6 +534,26 @@ const SubjectDefinition = (p: { subject: SchemaRegistrySubjectDetails }) => {
   );
 };
 
+// The GUID of a schema is the same in every context. A registry without schema
+// GUIDs reports none.
+const SchemaGuid = ({ guid, testId }: { guid: string | undefined; testId: string }) => {
+  if (!guid) {
+    return null;
+  }
+  return (
+    <div className="ml-4 flex min-h-9 min-w-0 items-center gap-1" data-testid={testId}>
+      <span>GUID:</span>
+      <span className="font-mono text-sm break-all">{guid}</span>
+      <Tooltip>
+        <TooltipTrigger
+          render={<CopyButton aria-label="Copy schema GUID" content={guid} size="icon" variant="ghost" />}
+        />
+        <TooltipContent side="top">Copy schema GUID</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+};
+
 const SubjectVersionDefinition = ({
   subjectData,
   schema,
@@ -559,7 +580,7 @@ const SubjectVersionDefinition = ({
       {/* Left Side */}
       <div className="flex min-w-0 grow flex-col gap-4">
         {/* Version Select / Delete / Recover */}
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={versionSelectId}>Version</Label>
             <div className="w-[200px]">
@@ -579,9 +600,10 @@ const SubjectVersionDefinition = ({
               />
             </div>
           </div>
-          <div className="ml-4 flex h-9 items-center" data-testid="schema-definition-schema-id">
+          <div className="ml-4 flex h-9 items-center whitespace-nowrap" data-testid="schema-definition-schema-id">
             Schema ID: {schema.id}
           </div>
+          <SchemaGuid guid={schema.guid} testId="schema-definition-schema-guid" />
 
           {schema.isSoftDeleted ? (
             <>
@@ -742,7 +764,7 @@ const VersionDiff = (p: { subject: SchemaRegistrySubjectDetails }) => {
       {/* Two version selectors */}
       <div className="grid min-w-0 grid-cols-2 gap-4">
         <div className="w-full">
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={selectIdLeft}>Version</Label>
               <div className="w-[200px]">
@@ -764,14 +786,15 @@ const VersionDiff = (p: { subject: SchemaRegistrySubjectDetails }) => {
                 />
               </div>
             </div>
-            <div className="ml-4 flex h-9 items-center" data-testid="schema-diff-schema-id-left">
+            <div className="ml-4 flex h-9 items-center whitespace-nowrap" data-testid="schema-diff-schema-id-left">
               Schema ID: {schemaLeft.id}
             </div>
+            <SchemaGuid guid={schemaLeft.guid} testId="schema-diff-schema-guid-left" />
           </div>
         </div>
 
         <div className="w-full">
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={selectIdRight}>Version</Label>
               <div className="w-[200px]">
@@ -793,9 +816,10 @@ const VersionDiff = (p: { subject: SchemaRegistrySubjectDetails }) => {
                 />
               </div>
             </div>
-            <div className="ml-4 flex h-9 items-center" data-testid="schema-diff-schema-id-right">
+            <div className="ml-4 flex h-9 items-center whitespace-nowrap" data-testid="schema-diff-schema-id-right">
               Schema ID: {schemaRight.id}
             </div>
+            <SchemaGuid guid={schemaRight.guid} testId="schema-diff-schema-guid-right" />
           </div>
         </div>
       </div>

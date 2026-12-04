@@ -21,7 +21,6 @@ import {
   pickSubjectForContext,
   pluralize,
   subjectSchemaContext,
-  topicSchemaContext,
 } from './schema-context-utils';
 import { describe, expect, test } from 'bun:test';
 
@@ -74,34 +73,19 @@ describe('subjectSchemaContext', () => {
   });
 });
 
-describe('topicSchemaContext', () => {
-  test('reads and normalizes the topic config', () => {
-    expect(topicSchemaContext([{ name: 'redpanda.schema.registry.context', value: '.outgo' }])).toBe('.outgo');
-    expect(topicSchemaContext([{ name: 'redpanda.schema.registry.context', value: 'outgo' }])).toBe('.outgo');
-    expect(topicSchemaContext([{ name: 'redpanda.schema.registry.context', value: ':.outgo:' }])).toBe('.outgo');
-  });
-
-  test('missing or default config is the default context', () => {
-    expect(topicSchemaContext(undefined)).toBe('.');
-    expect(topicSchemaContext([{ name: 'cleanup.policy', value: 'delete' }])).toBe('.');
-    expect(topicSchemaContext([{ name: 'redpanda.schema.registry.context', value: '.' }])).toBe('.');
-    expect(topicSchemaContext([{ name: 'redpanda.schema.registry.context', value: null }])).toBe('.');
-  });
-});
-
 describe('pickSubjectForContext', () => {
   const subjects = [
     { subject: 'orders-value', version: 1 },
     { subject: ':.outgo:convoy-value', version: 3 },
   ];
 
-  test('prefers the subject of the given context', () => {
+  test('picks the subject of the given context', () => {
     expect(pickSubjectForContext(subjects, '.outgo')).toEqual({ subject: ':.outgo:convoy-value', version: 3 });
     expect(pickSubjectForContext(subjects, '.')).toEqual({ subject: 'orders-value', version: 1 });
   });
 
-  test('falls back to the first subject when none matches', () => {
-    expect(pickSubjectForContext(subjects, '.other')).toEqual({ subject: 'orders-value', version: 1 });
+  test('picks no subject of another context', () => {
+    expect(pickSubjectForContext(subjects, '.other')).toBeUndefined();
     expect(pickSubjectForContext([], '.outgo')).toBeUndefined();
   });
 });

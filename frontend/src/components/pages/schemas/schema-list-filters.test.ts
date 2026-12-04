@@ -1,5 +1,11 @@
 import { ALL_CONTEXT_ID, DEFAULT_CONTEXT_ID } from './schema-context-utils';
-import { subjectsInContext, subjectsMatchingSearch } from './schema-list-filters';
+import {
+  listContextForSearch,
+  schemaGuidFromSearch,
+  schemaIdFromSearch,
+  subjectsInContext,
+  subjectsMatchingSearch,
+} from './schema-list-filters';
 import { describe, expect, test } from 'bun:test';
 
 const SUBJECTS = [
@@ -10,6 +16,8 @@ const SUBJECTS = [
 ];
 
 const names = (subjects: { name: string }[]) => subjects.map((s) => s.name);
+
+const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 
 describe('subjectsInContext', () => {
   test('keeps every subject for "All" or without context support', () => {
@@ -25,6 +33,27 @@ describe('subjectsInContext', () => {
     expect(names(subjectsInContext(SUBJECTS, true, '.staging'))).toEqual([
       ':.staging:orders-value',
       ':.staging:cars-value',
+    ]);
+  });
+});
+
+describe('listContextForSearch', () => {
+  test('keeps the selected context for a name or schema ID search', () => {
+    expect(listContextForSearch('', '.staging')).toBe('.staging');
+    expect(listContextForSearch('orders', DEFAULT_CONTEXT_ID)).toBe(DEFAULT_CONTEXT_ID);
+    expect(listContextForSearch('7', '.staging')).toBe('.staging');
+  });
+
+  test('lists all contexts for a schema GUID search', () => {
+    expect(listContextForSearch(GUID, DEFAULT_CONTEXT_ID)).toBe(ALL_CONTEXT_ID);
+    expect(listContextForSearch(` ${GUID.toUpperCase()} `, '.staging')).toBe(ALL_CONTEXT_ID);
+  });
+
+  test('finds a GUID match in another context than the selected one', () => {
+    const listContext = listContextForSearch(GUID, DEFAULT_CONTEXT_ID);
+    const listed = subjectsInContext(SUBJECTS, true, listContext);
+    expect(names(subjectsMatchingSearch(listed, GUID, [{ subject: ':.prod:cars-value' }]))).toEqual([
+      ':.prod:cars-value',
     ]);
   });
 });
@@ -47,5 +76,45 @@ describe('subjectsMatchingSearch', () => {
 
     expect(names(subjectsMatchingSearch(SUBJECTS, ' 42 ', usages))).toEqual([':.prod:cars-value']);
     expect(subjectsMatchingSearch(SUBJECTS, '42', undefined)).toEqual([]);
+  });
+
+  test('matches a GUID query against the subjects using that schema', () => {
+    const usages = [{ subject: 'orders-value' }, { subject: ':.staging:orders-value' }];
+
+    expect(names(subjectsMatchingSearch(SUBJECTS, ` ${GUID.toUpperCase()} `, usages))).toEqual([
+      'orders-value',
+      ':.staging:orders-value',
+    ]);
+    expect(subjectsMatchingSearch(SUBJECTS, GUID, undefined)).toEqual([]);
+  });
+});
+
+describe('schemaIdFromSearch', () => {
+  test('reads a number as a schema ID', () => {
+    expect(schemaIdFromSearch('42')).toBe(42);
+    expect(schemaIdFromSearch(' 7 ')).toBe(7);
+  });
+
+  test('reads no schema ID from other queries', () => {
+    expect(schemaIdFromSearch('')).toBeNull();
+    expect(schemaIdFromSearch('   ')).toBeNull();
+    expect(schemaIdFromSearch('orders-value')).toBeNull();
+    expect(schemaIdFromSearch(GUID)).toBeNull();
+  });
+});
+
+describe('schemaGuidFromSearch', () => {
+  test('reads a GUID in lowercase', () => {
+    expect(schemaGuidFromSearch(GUID)).toBe(GUID);
+    expect(schemaGuidFromSearch(` ${GUID.toUpperCase()} `)).toBe(GUID);
+  });
+
+  test('reads no GUID from other queries', () => {
+    expect(schemaGuidFromSearch('')).toBeNull();
+    expect(schemaGuidFromSearch('42')).toBeNull();
+    expect(schemaGuidFromSearch('orders-value')).toBeNull();
+    expect(schemaGuidFromSearch(GUID.slice(0, -1))).toBeNull();
+    expect(schemaGuidFromSearch(GUID.replaceAll('-', ''))).toBeNull();
+    expect(schemaGuidFromSearch(`${GUID}-value`)).toBeNull();
   });
 });

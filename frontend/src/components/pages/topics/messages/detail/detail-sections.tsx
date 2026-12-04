@@ -22,6 +22,7 @@ import { prettyBytes } from 'utils/utils';
 
 import type { DetailSectionKey } from './detail-view-state';
 import { TonedIcon } from '../../../shared/toned-icon';
+import { MessageSchemaInfo } from '../../message-schema-info';
 import { PayloadComponent } from '../../Tab.Messages/message-display/payload-component';
 
 /** Accordion section with an uppercase label, optional right-side meta and copy action.
@@ -152,6 +153,18 @@ const TroubleshootNote = ({ payload }: { payload: Payload }) => {
   );
 };
 
+/** The schema that decoded the payload, when it has one. */
+const SchemaNote = ({ payload, testId }: { payload: Payload; testId: string }) => {
+  if (!payload.schemaId) {
+    return null;
+  }
+  return (
+    <div className="mb-1.5 rounded-md border bg-card px-2.5 py-1.5 text-body-sm">
+      <MessageSchemaInfo payload={payload} testId={testId} />
+    </div>
+  );
+};
+
 const payloadCopyText = (payload: Payload, json: string) => {
   if (payload.isPayloadNull) {
     return 'null';
@@ -167,6 +180,7 @@ export const KeySection = ({ msg }: SectionProps) => (
     testId="detail-key-section"
     value="key"
   >
+    <SchemaNote payload={msg.key} testId="detail-key-schema" />
     <div className="rounded-md border bg-muted px-2.5 py-1.5 font-mono text-body-sm break-all">
       {msg.key.isPayloadNull ? <span className="text-muted-foreground italic">null</span> : msg.keyJson}
     </div>
@@ -256,6 +270,7 @@ export const ValueSection = ({
     testId="detail-value-section"
     value="value"
   >
+    <SchemaNote payload={msg.value} testId="detail-value-schema" />
     <div className={cn('font-mono text-body-sm leading-relaxed', fill && 'min-h-0 flex-1')}>
       <PayloadComponent
         loadLargeMessage={loadLargeMessage}
