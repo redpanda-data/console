@@ -31,6 +31,7 @@ import { useUISettingsStore } from '../../../state/ui';
 import { DefaultSkeleton } from '../../../utils/tsx-utils';
 import { encodeURIComponentPercents } from '../../../utils/utils';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
+import ErrorResult from '../../misc/error-result';
 import PageContent from '../../misc/page-content';
 import { SearchInput } from '../../misc/search-input';
 import { PageComponent, type PageInitHelper } from '../page';
@@ -308,6 +309,14 @@ const toQuickSearchRegExp = (quickSearch: string): RegExp | null => {
 // A nested write on the `uiSettings` proxy notifies nobody, so this subscribes to the store.
 const RpConnectPipelinesListContent: FC = () => {
   const { pipelinesList, updateSettings } = useUISettingsStore();
+
+  if (pipelinesApi.pipelinesError) {
+    return (
+      <PageContent>
+        <ErrorResult error={pipelinesApi.pipelinesError} title="Error loading pipelines" />
+      </PageContent>
+    );
+  }
 
   if (!pipelinesApi.pipelines) {
     return DefaultSkeleton;

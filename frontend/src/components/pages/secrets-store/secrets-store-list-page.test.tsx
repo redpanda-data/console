@@ -164,7 +164,7 @@ describe('the SecretsStoreListPage', () => {
     renderWithFileRoutes(<SecretsStoreListPage />, { transport });
 
     await waitFor(() => {
-      expect(screen.getByText(/Error loading secrets:/i)).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Error loading secrets' })).toBeVisible();
     });
     // Server returned nextPageToken='stuck' on first call; second call echoed 'stuck' again and the
     // loop bailed out. Anything higher means the guard did not trip.
