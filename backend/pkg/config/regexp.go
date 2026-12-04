@@ -59,7 +59,7 @@ func (r *RegexpOrLiteral) String() string {
 		return r.literal
 	}
 	if r.Regexp != nil {
-		return r.String()
+		return r.Regexp.String()
 	}
 	return ""
 }

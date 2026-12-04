@@ -11,6 +11,7 @@ package config
 
 import (
 	"encoding/json"
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,4 +33,9 @@ func TestRegexpJSONMarshal(t *testing.T) {
 	out, err = json.Marshal(in)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"R":"a.*","L":"/b.*/"}`, string(out))
+
+	// Regexp without a literal must not recurse.
+	out, err = json.Marshal(RegexpOrLiteral{Regexp: regexp.MustCompile("x")})
+	require.NoError(t, err)
+	assert.JSONEq(t, `"x"`, string(out))
 }
