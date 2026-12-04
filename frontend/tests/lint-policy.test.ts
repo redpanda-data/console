@@ -20,7 +20,7 @@ const C = 'no-wall-clock-in-tests';
 const T = 'no-test-timeout-or-unreasoned-skip';
 const S = 'require-suppression-reason';
 const N = 'no-native-title-tooltip';
-const CONSOLE_CODE = /^console\((.+)\)$/;
+const RULE_CODE = /^(?:console|typescript)\((.+)\)$/;
 const CRASH_OUTPUT = /panic|failed to (load|parse)|error running/i;
 const times = (rule: string, count: number) => Array.from({ length: count }, () => rule);
 
@@ -632,7 +632,51 @@ test('not a test file', () => undefined, 5000);
 `,
 };
 
-const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers };
+const promises: Fixture[] = [
+  {
+    file: 'promise-source.ts',
+    reports: [],
+    source: 'export async function shouldInclude(topic: string) { return topic.length > 0; }',
+  },
+  {
+    file: 'promise-misuse.ts',
+    reports: ['no-misused-promises'],
+    source: `
+import { shouldInclude } from './promise-source';
+
+['orders'].filter(shouldInclude);
+`,
+  },
+  {
+    file: 'promise-handled.ts',
+    reports: [],
+    source: `
+import { shouldInclude } from './promise-source';
+
+export async function filterTopics(topics: string[]) {
+  const matches = await Promise.all(topics.map(shouldInclude));
+  return topics.filter((_, index) => matches[index]);
+}
+`,
+  },
+];
+
+const arrays: Fixture[] = [
+  {
+    file: 'array-misuse.ts',
+    reports: ['no-array-delete', 'no-for-in-array'],
+    source: `
+export function removeTopic(topics: string[], index: number) {
+  delete topics[index];
+  for (const key in topics) {
+    if (key === '0') return topics[key];
+  }
+}
+`,
+  },
+];
+
+const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers, promises, arrays };
 const fixtures = [...Object.values(clusters).flat(), scopeControl];
 let project = '';
 let mixed: PolicyRun;
@@ -644,6 +688,10 @@ function createProject() {
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
   writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, scripts }));
   writeFileSync(join(directory, '.oxlintrc.json'), JSON.stringify({ extends: [join(frontendRoot, '.oxlintrc.json')] }));
+  writeFileSync(
+    join(directory, 'tsconfig.json'),
+    JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', strict: true, types: [] } })
+  );
   for (const fixture of fixtures) {
     mkdirSync(dirname(join(directory, fixture.file)), { recursive: true });
     writeFileSync(join(directory, fixture.file), fixture.source);
@@ -666,7 +714,7 @@ function runPolicy(files: string[]): PolicyRun {
 function reportsFor(run: PolicyRun, file: string) {
   return run.diagnostics
     .filter((diagnostic) => diagnostic.filename === file)
-    .map((diagnostic) => diagnostic.code?.replace(CONSOLE_CODE, '$1') ?? `uncoded: ${diagnostic.message}`)
+    .map((diagnostic) => diagnostic.code?.replace(RULE_CODE, '$1') ?? `uncoded: ${diagnostic.message}`)
     .sort();
 }
 
@@ -680,7 +728,7 @@ afterAll(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
-test.each(Object.entries(clusters))('%s fixtures report exactly the expected console rules', (_name, cases) => {
+test.each(Object.entries(clusters))('%s fixtures report exactly the expected policy rules', (_name, cases) => {
   const actual = cases.map((fixture) => ({ file: fixture.file, reports: reportsFor(mixed, fixture.file) }));
   const expected = cases.map((fixture) => ({ file: fixture.file, reports: fixture.reports.toSorted() }));
   expect(actual).toEqual(expected);

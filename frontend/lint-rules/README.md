@@ -1,9 +1,9 @@
 # Console policy checks
 
-A small [Oxlint JS plugin](https://oxc.rs/docs/guide/usage/linter/js-plugins) (`console/*`)
-for policy Biome does not express. Biome stays the general linter and formatter; every stock
-Oxlint category is off in `../.oxlintrc.json`, and each rule here is an error. The rule ideas
-come from the Oxlint plugin in [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
+Focused Oxlint checks: a small [JS plugin](https://oxc.rs/docs/guide/usage/linter/js-plugins)
+(`console/*`) plus type-aware rules backed by the pinned `tsrs-lint`. Biome stays the general
+linter and formatter; stock Oxlint categories are off and enabled rules are errors.
+The custom rule ideas come from [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 
 ```bash
 bun run lint:policy        # read-only; `bun run lint` and `lint:fix` also run it
@@ -11,9 +11,18 @@ bun run test:file:unit tests/lint-policy.test.ts
 ```
 
 The test drives `bun run lint:policy` in an OS-temp project whose config extends the
-checked-in one, so the real script, config and plugin load. Diagnostics carry no fixes.
+checked-in one, so the real script, custom plugin and type-aware rules run.
 React Doctor does not adopt this config (`adoptExistingLintConfig: false` in
 `../doctor.config.json`), so `bun run lint` is the one gate for these rules.
+
+## Type-aware rules
+
+- `typescript/no-misused-promises`: rejects promises in synchronous conditions, predicates
+  and spreads. Void-return callback checks remain out of scope; Biome's promise checks stay on.
+- `typescript/no-for-in-array` and `typescript/no-array-delete`: reject iterating arrays by
+  enumerable key or deleting an array element and leaving a hole.
+
+Full compiler diagnostics still run separately via `bun run type:check`.
 
 ## Rules
 
@@ -72,7 +81,7 @@ that own real time get narrow overrides in `.oxlintrc.json`:
 
 ## Limits
 
-These are syntactic checks on one file at a time, with no type information.
+The custom `console/*` rules are syntactic checks on one file at a time.
 
 - Bindings resolve through imports, aliases, namespace imports, `const x = test` and
   `base.extend(...)`, not through re-exports, function arguments or other files. A clock
