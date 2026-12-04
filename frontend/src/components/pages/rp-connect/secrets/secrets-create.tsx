@@ -8,7 +8,7 @@ import { asyncEvent } from 'utils/async-event';
 import { CreateSecretRequestSchema, Scope } from '../../../../protogen/redpanda/api/dataplane/v1/secret_pb';
 import { appGlobal } from '../../../../state/app-global';
 import { pipelinesApi, rpcnSecretManagerApi } from '../../../../state/backend-api';
-import { reportActionError, showToast } from '../../../../utils/toast.utils';
+import { reportActionError, reportBackgroundError, showToast } from '../../../../utils/toast.utils';
 import { DefaultSkeleton } from '../../../../utils/tsx-utils';
 import { base64ToUInt8Array, encodeBase64 } from '../../../../utils/utils';
 import { PageContent } from '../../../misc/page-content';
@@ -30,7 +30,7 @@ class RpConnectSecretCreate extends PageComponent {
   }
 
   refreshData(force: boolean) {
-    rpcnSecretManagerApi.refreshSecrets(force).catch(reportActionError);
+    rpcnSecretManagerApi.refreshSecrets(force).catch(reportBackgroundError);
   }
 
   render() {

@@ -6,7 +6,7 @@ import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/test
 import { appGlobal } from 'state/app-global';
 import { api } from 'state/backend-api';
 import type { GetTopicsResponse, Topic } from 'state/rest-interfaces';
-import { reportActionError } from 'utils/toast.utils';
+import { reportActionError, reportBackgroundError } from 'utils/toast.utils';
 
 import { TopicList } from './topic-list-new';
 import { renderWithFileRoutes, screen, waitFor } from '../../../test-utils';
@@ -37,7 +37,7 @@ rs.mock('state/backend-api', () => {
 
 rs.mock('utils/toast.utils', () => {
   const actual = rs.requireActual<typeof import('utils/toast.utils')>('utils/toast.utils');
-  return { ...actual, reportActionError: rs.fn() };
+  return { ...actual, reportActionError: rs.fn(), reportBackgroundError: rs.fn() };
 });
 
 const TOPIC_LINK_NAME = /^orders-/;
@@ -150,21 +150,17 @@ describe('the TopicList refresh', () => {
   beforeEach(() => {
     response = { topics: topics(1) };
     isLoading = false;
-    rs.mocked(reportActionError).mockClear();
   });
 
   test('a cluster without the debug-bundle endpoint refreshes without an error toast', async () => {
     renderList(0);
     await waitFor(() => expect(screen.getByRole('link', { name: 'orders-0' })).toBeInTheDocument());
-    const unsupported = Promise.reject(new Error('unimplemented: DebugBundleService.GetClusterHealth'));
-    rs.mocked(api.refreshClusterHealth).mockReturnValueOnce(unsupported);
+    const unsupported = new Error('unimplemented: DebugBundleService.GetClusterHealth');
+    rs.mocked(api.refreshClusterHealth).mockRejectedValueOnce(unsupported);
 
     await appGlobal.onRefresh();
-    await unsupported.catch(() => {
-      // Settles after the component's own rejection handler has run.
-    });
 
-    expect(api.refreshClusterHealth).toHaveBeenCalledWith();
+    await waitFor(() => expect(reportBackgroundError).toHaveBeenCalledWith(unsupported));
     expect(reportActionError).not.toHaveBeenCalled();
   });
 });

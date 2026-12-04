@@ -245,3 +245,12 @@ export function reportActionError(error: unknown): void {
     description: error instanceof Error ? error.message : 'An unexpected error occurred.',
   });
 }
+
+/**
+ * Reports a failed load the user did not start, such as a page-init refresh, to the browser's
+ * global error reporting. A permission gap or a transient error should not raise an
+ * "Action failed" toast for something the user never did.
+ */
+export function reportBackgroundError(error: unknown): void {
+  globalThis.reportError(error);
+}

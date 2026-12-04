@@ -28,7 +28,7 @@ import React, { type Dispatch, type SetStateAction, useEffect, useState } from '
 import { toast } from 'sonner';
 import { asyncEvent } from 'utils/async-event';
 import { docsLinks } from 'utils/docs-links';
-import { reportActionError } from 'utils/toast.utils';
+import { reportActionError, reportBackgroundError } from 'utils/toast.utils';
 
 import { formatPipelineError } from './errors';
 import { SecretsQuickAdd } from './secrets/secrets-quick-add';
@@ -56,7 +56,7 @@ class RpConnectPipelinesCreate extends PageComponent<{}> {
     p.addBreadcrumb('Create Pipeline', '');
 
     this.refreshData(true);
-    rpcnSecretManagerApi.refreshSecrets(true).catch(reportActionError);
+    rpcnSecretManagerApi.refreshSecrets(true).catch(reportBackgroundError);
     appGlobal.onRefresh = () => this.refreshData(true);
   }
 

@@ -23,7 +23,7 @@ import {
 } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { useState } from 'react';
 import { docsLinks } from 'utils/docs-links';
-import { reportActionError, showToast } from 'utils/toast.utils';
+import { reportActionError, reportBackgroundError, showToast } from 'utils/toast.utils';
 
 import { formatPipelineError } from './errors';
 import { PipelineEditor } from './pipelines-create';
@@ -48,7 +48,7 @@ class RpConnectPipelinesEdit extends PageComponent<{
 
     this.refreshData(true);
     // get secrets
-    rpcnSecretManagerApi.refreshSecrets(true).catch(reportActionError);
+    rpcnSecretManagerApi.refreshSecrets(true).catch(reportBackgroundError);
     appGlobal.onRefresh = () => this.refreshData(true);
   }
 

@@ -30,7 +30,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { useLegacyListTopicsQuery } from 'react-query/api/topic';
 import { toast } from 'sonner';
 import { columnMeta, readColumnMeta } from 'utils/data-table-column-meta';
-import { reportActionError } from 'utils/toast.utils';
+import { reportActionError, reportBackgroundError } from 'utils/toast.utils';
 import { stringValue } from 'utils/type-guards';
 
 import { CreateTopicDialog } from './create-topic-dialog';
@@ -81,9 +81,8 @@ function useTopicListPage(refetchTopics: () => unknown) {
 
   const refreshData = useCallback(() => {
     api.refreshClusterOverview().catch(reportActionError);
-    api.refreshClusterHealth().catch(() => {
-      // Best-effort: clusters without the debug-bundle endpoint reject this call.
-    });
+    // Clusters without the debug-bundle endpoint reject this call.
+    api.refreshClusterHealth().catch(reportBackgroundError);
     refetchTopics();
   }, [refetchTopics]);
 

@@ -1,6 +1,9 @@
+import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, expect, rs, test } from '@rstest/core';
 import { userEvent } from '@testing-library/user-event';
-import { renderWithFileRoutes, screen } from 'test-utils';
+import { SecretService } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
+import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
+import { reportActionError, reportBackgroundError } from 'utils/toast.utils';
 
 import { RpConnectPipelinesCreate } from './pipelines-create';
 import { MAX_TASKS, MIN_TASKS } from './tasks';
@@ -10,6 +13,11 @@ import { pipelinesApi, rpcnSecretManagerApi } from '../../../state/backend-api';
 // The compute-units field clamps on blur: clamping per keystroke makes it unclearable.
 const COMPUTE_UNITS_LABEL = /Compute units/;
 rs.mock('../../misc/pipelines-yaml-editor', () => ({ PipelinesYamlEditor: () => null }));
+rs.mock('utils/toast.utils', () => ({
+  ...rs.requireActual<typeof import('utils/toast.utils')>('utils/toast.utils'),
+  reportActionError: rs.fn(),
+  reportBackgroundError: rs.fn(),
+}));
 afterEach(() => {
   pipelinesApi.pipelines = undefined;
   rpcnSecretManagerApi.secrets = undefined;
@@ -64,4 +72,22 @@ test('pulls a cleared field back to the minimum on blur', async () => {
   await user.tab();
 
   expect(field).toHaveValue(MIN_TASKS);
+});
+
+test('a user who cannot list secrets opens the page without an error toast', async () => {
+  config.rpcnSecretsClient = createClient(
+    SecretService,
+    createRouterTransport(({ rpc }) => {
+      rpc(SecretService.method.listSecrets, () => {
+        throw new ConnectError('listing secrets is not allowed', Code.PermissionDenied);
+      });
+    })
+  );
+  renderCreatePage();
+
+  await waitFor(() =>
+    expect(reportBackgroundError).toHaveBeenCalledWith(expect.objectContaining({ code: Code.PermissionDenied }))
+  );
+  expect(reportActionError).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(COMPUTE_UNITS_LABEL)).toHaveValue(MIN_TASKS);
 });
