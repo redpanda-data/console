@@ -1,8 +1,10 @@
 {
+  // Lint and editors use this project; type:check scripts use narrower configs.
   "extends": "./tsconfig.base.json",
   "include": ["src", "tests", "lint-rules", "scripts", "*.ts", "*.mts", "*.cts", "*.js", "*.mjs", "*.cjs"],
   "exclude": ["node_modules", "tests/console", "tests/console-enterprise"],
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "strictNullChecks": true,
     "types": ["@rstest/core/globals", "bun", "node"]
   }
