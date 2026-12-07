@@ -63,14 +63,21 @@ docker run -p 8080:8080 -e KAFKA_BROKERS=pkc-4r000.europe-west1.gcp.confluent.cl
 
 We maintain a docker-compose file that launches Redpanda and Console: [/docs/local](./docs/local).
 
-# Contributing
+# External Contributions
 
-**We do not accept pull requests from outside the Redpanda team.** Pull requests from external contributors will be closed without review.
+Submit external source code contributions as [GitHub issues](https://github.com/redpanda-data/console/issues). Each issue must define:
 
-To contribute, open a [GitHub issue](https://github.com/redpanda-data/console/issues). Maintainers review new issues, and once we approve one, we dispatch AI coding agents to implement it. For us, a well-written issue is worth as much as a pull request. A good issue includes:
+- The problem and its impact.
+- Steps to reproduce, if applicable.
+- The proposed solution and its technical rationale.
+- Acceptance criteria and expected behavior.
+- A link to a reference implementation, if available.
 
-- **For a bug:** the Console version, how you deploy it (Docker, binary, Helm), your Kafka or Redpanda version, the steps to reproduce it, what you expected, and what happened. Add logs or screenshots if you have them.
-- **For a feature request:** the problem you want to solve and why it matters to you, before the solution you have in mind.
+AI has made code generation easier. However, the increase in security attacks and spam has led us to temporarily suspend external pull requests. Our engineering teams and coding agents will work from GitHub issues.
+
+Redpanda powers some of the world's most critical systems across government, transportation, payments, and logistics. We must maintain high standards of code quality, correctness, and security.
+
+We intend to resume external pull requests when we can safely accept and verify contributions at scale.
 
 # Community
 
