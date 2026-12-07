@@ -63,6 +63,15 @@ docker run -p 8080:8080 -e KAFKA_BROKERS=pkc-4r000.europe-west1.gcp.confluent.cl
 
 We maintain a docker-compose file that launches Redpanda and Console: [/docs/local](./docs/local).
 
+# Contributing
+
+**We do not accept pull requests from outside the Redpanda team.** Pull requests from external contributors will be closed without review.
+
+To contribute, open a [GitHub issue](https://github.com/redpanda-data/console/issues). Maintainers review new issues, and once we approve one, we dispatch AI coding agents to implement it. For us, a well-written issue is worth as much as a pull request. A good issue includes:
+
+- **For a bug:** the Console version, how you deploy it (Docker, binary, Helm), your Kafka or Redpanda version, the steps to reproduce it, what you expected, and what happened. Add logs or screenshots if you have them.
+- **For a feature request:** the problem you want to solve and why it matters to you, before the solution you have in mind.
+
 # Community
 
 [Slack](https://redpanda.com/slack) is the main way the community interacts with one another in real time :)
@@ -71,4 +80,4 @@ We maintain a docker-compose file that launches Redpanda and Console: [/docs/loc
 
 [Code of conduct](https://github.com/redpanda-data/redpanda/blob/dev/CODE_OF_CONDUCT.md) code of conduct for the community
 
-[Contributing docs](./CONTRIBUTING.md)
+[Developer docs](./CONTRIBUTING.md) for building and running Console locally
