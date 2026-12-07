@@ -10,9 +10,10 @@
 package console
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kmsg"
@@ -131,8 +132,8 @@ func (s *Service) GetClusterInfo(ctx context.Context) (*ClusterInfo, error) {
 			Config:     brokerCfg,
 		}
 	}
-	sort.Slice(brokers, func(i, j int) bool {
-		return brokers[i].BrokerID < brokers[j].BrokerID
+	slices.SortFunc(brokers, func(a, b *Broker) int {
+		return cmp.Compare(a.BrokerID, b.BrokerID)
 	})
 
 	return &ClusterInfo{

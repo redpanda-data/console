@@ -10,10 +10,11 @@
 package console
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -132,8 +133,8 @@ func (s *Service) GetBrokersWithLogDirs(ctx context.Context) ([]BrokerWithLogDir
 		}
 	}
 
-	sort.Slice(brokers, func(i, j int) bool {
-		return brokers[i].BrokerID < brokers[j].BrokerID
+	slices.SortFunc(brokers, func(a, b BrokerWithLogDirs) int {
+		return cmp.Compare(a.BrokerID, b.BrokerID)
 	})
 
 	return brokers, nil

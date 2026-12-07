@@ -20,13 +20,11 @@ import (
 // RunHTTPBinContainer starts and httpbin (kennethreitz/httpbin) container it accepts the default testcontainers options like WithNetwork, WithImage
 func RunHTTPBinContainer(ctx context.Context, opts ...testcontainers.ContainerCustomizer) (testcontainers.Container, error) {
 	req := testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Hostname:     "httpbin",
-			Image:        "kennethreitz/httpbin",
-			ExposedPorts: []string{"80/tcp"},
-			WaitingFor:   wait.ForHTTP("/"),
-		},
-		Started: true,
+		Hostname:     "httpbin",
+		Image:        "kennethreitz/httpbin",
+		ExposedPorts: []string{"80/tcp"},
+		WaitingFor:   wait.ForHTTP("/"),
+		Started:      true,
 	}
 
 	for _, opt := range opts {

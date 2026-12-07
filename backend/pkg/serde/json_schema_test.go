@@ -71,7 +71,7 @@ func TestJsonSchemaSerde_DeserializePayload(t *testing.T) {
 
 				assert.Equal(t, `{"foo":"bar"}`, string(payload.NormalizedPayload))
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 				assert.Equal(t, "bar", obj["foo"])
 			},
@@ -401,15 +401,13 @@ func TestJsonSchemaSerde_SerializeObject(t *testing.T) {
 		another := map[string]any{"objectId": 1234}
 
 		expectData, err := srSerde.Encode(&ProductRecordAdd{
-			ProductRecord: ProductRecord{
-				ProductID:   11,
-				ProductName: "foo",
-				Price:       10.25,
-				Tags:        []string{"tag0", "tag1"},
-				Dimensions:  &Dimensions{Length: 10, Width: 11, Height: 12},
-			},
-			Extra:   "prop",
-			Another: another,
+			ProductID:   11,
+			ProductName: "foo",
+			Price:       10.25,
+			Tags:        []string{"tag0", "tag1"},
+			Dimensions:  &Dimensions{Length: 10, Width: 11, Height: 12},
+			Extra:       "prop",
+			Another:     another,
 		})
 		require.NoError(t, err)
 

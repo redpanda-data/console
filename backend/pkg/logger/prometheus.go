@@ -38,8 +38,7 @@ func NewPrometheusHandler(reg prometheus.Registerer, metricsNamespace string) Ha
 
 		// Register the counter vector safely
 		if err := reg.Register(messageCounterVec); err != nil {
-			var alreadyRegisteredError prometheus.AlreadyRegisteredError
-			if !errors.As(err, &alreadyRegisteredError) {
+			if _, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); !ok {
 				// Log unexpected registration errors for debugging
 				// Use slog.Default() to respect any global slog configuration
 				slog.Default().Warn("logger: failed to register prometheus metrics", slog.Any("error", err))

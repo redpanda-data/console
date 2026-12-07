@@ -57,6 +57,7 @@ func (s *Service) HandleDeployTransform() http.HandlerFunc {
 
 		// The max default binary upload size is 10MiB. Because this does not include
 		// the metadata we added 5KiB as a limit.
+		//nolint:gosec // G120: request body size is not capped, pre-existing behavior
 		if err := r.ParseMultipartForm(10*mib + 5*kib); err != nil {
 			s.writeError(w, r, apierrors.NewConnectError(
 				connect.CodeInvalidArgument,

@@ -330,7 +330,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 		mockProgress.EXPECT().OnMessageConsumed(gomock.AssignableToTypeOf(int64Type)).Times(1)
 		mockProgress.EXPECT().OnComplete(gomock.AssignableToTypeOf(int64Type), false, "")
 
-		var fetchCalls int32
+		var fetchCalls atomic.Int32
 		mdCalls := atomic.Int32{}
 
 		fakeCluster.Control(func(req kmsg.Request) (kmsg.Response, error, bool) {
@@ -343,7 +343,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				mdCalls.Add(1)
 
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				return nil, nil, false
 			case *kmsg.ListOffsetsRequest:
@@ -361,16 +361,21 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				fetchReq, ok := req.(*kmsg.FetchRequest)
 				assert.True(ok, "request is not a list offset request: %+T", req)
 
+				// The client closes its fetch session with an empty fetch when it shuts down.
+				if fetchReq.SessionEpoch == -1 && len(fetchReq.Topics) == 0 {
+					return nil, nil, false
+				}
+
 				require.Len(fetchReq.Topics, 1)
 				require.NotEmpty(fetchReq.Topics[0].TopicID)
 
-				if atomic.LoadInt32(&fetchCalls) == 0 {
-					atomic.StoreInt32(&fetchCalls, 1)
+				if fetchCalls.Load() == 0 {
+					fetchCalls.Store(1)
 
 					require.Len(fetchReq.Topics[0].Partitions, 1)
 					assert.Equal(int64(10), fetchReq.Topics[0].Partitions[0].FetchOffset)
-				} else if atomic.LoadInt32(&fetchCalls) == 1 {
-					atomic.StoreInt32(&fetchCalls, 2)
+				} else if fetchCalls.Load() == 1 {
+					fetchCalls.Store(2)
 
 					require.Len(fetchReq.Topics[0].Partitions, 1)
 					assert.Equal(int64(20), fetchReq.Topics[0].Partitions[0].FetchOffset)
@@ -378,6 +383,8 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 					assert.Fail("unexpected call to fake fetch request")
 				}
 
+				return nil, nil, false
+			case *kmsg.GetTelemetrySubscriptionsRequest, *kmsg.PushTelemetryRequest:
 				return nil, nil, false
 			default:
 				assert.Fail(fmt.Sprintf("unexpected call to fake kafka request %+T", v))
@@ -428,12 +435,12 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				return nil, nil, false
 			case *kmsg.MetadataRequest:
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				mdRes := v.ResponseKind().(*kmsg.MetadataResponse)
 				mdRes.Topics = make([]kmsg.MetadataResponseTopic, 1)
 				mdRes.Topics[0] = kmsg.NewMetadataResponseTopic()
-				mdRes.Topics[0].Topic = kmsg.StringPtr(testTopicName)
+				mdRes.Topics[0].Topic = new(testTopicName)
 				mdRes.Topics[0].Partitions = make([]kmsg.MetadataResponseTopicPartition, 1)
 				mdRes.Topics[0].Partitions[0].Partition = 0
 				mdRes.Topics[0].Partitions[0].Leader = 0
@@ -447,6 +454,8 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 
 				return mdRes, nil, true
 
+			case *kmsg.GetTelemetrySubscriptionsRequest, *kmsg.PushTelemetryRequest:
+				return nil, nil, false
 			default:
 				assert.Fail(fmt.Sprintf("unexpected call to fake kafka request %+T", v))
 
@@ -497,7 +506,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				return nil, nil, false
 			case *kmsg.MetadataRequest:
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				return nil, nil, false
 
@@ -524,6 +533,8 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				loRes.Topics[0].Partitions[0].ErrorCode = kerr.NotLeaderForPartition.Code
 
 				return loRes, nil, true
+			case *kmsg.GetTelemetrySubscriptionsRequest, *kmsg.PushTelemetryRequest:
+				return nil, nil, false
 			default:
 				assert.Fail(fmt.Sprintf("unexpected call to fake kafka request %+T", v))
 
@@ -901,7 +912,6 @@ func (o *GenericMatcher) Matches(x any) bool {
 		equal := true
 
 		for ek, ev := range expectedData {
-			ev := ev
 			if ev != obj[ek] {
 				equal = false
 				o.failedVal = ek

@@ -19,9 +19,7 @@ func NewMongoSinkGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.mongodb.kafka.connect.MongoSinkConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			topicsToExport(),

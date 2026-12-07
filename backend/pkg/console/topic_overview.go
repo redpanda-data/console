@@ -10,12 +10,15 @@
 package console
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"sync"
 	"time"
+
+	"github.com/twmb/franz-go/pkg/kadm"
 )
 
 // DocumentationState denotes whether topic documentation is available for a certain
@@ -44,6 +47,55 @@ type TopicSummary struct {
 	CleanupPolicy     string             `json:"cleanupPolicy"`
 	Documentation     DocumentationState `json:"documentation"`
 	LogDirSummary     TopicLogDirSummary `json:"logDirSummary"`
+	// AllowedActions is omitted when the broker does not report authorized operations, which the
+	// frontend reads as all actions allowed.
+	AllowedActions []string `json:"allowedActions,omitempty"`
+}
+
+// Topic action names match TopicActions in the frontend's rest-interfaces.ts.
+const (
+	topicActionAll                = "all"
+	topicActionSeeTopic           = "seeTopic"
+	topicActionViewPartitions     = "viewPartitions"
+	topicActionViewMessages       = "viewMessages"
+	topicActionUseSearchFilter    = "useSearchFilter"
+	topicActionViewConsumers      = "viewConsumers"
+	topicActionViewConfig         = "viewConfig"
+	topicActionDeleteTopic        = "deleteTopic"
+	topicActionDeleteTopicRecords = "deleteTopicRecords"
+	topicActionEditConfig         = "editConfig"
+)
+
+var topicActionsByOperation = []struct {
+	op      kadm.ACLOperation
+	actions []string
+}{
+	{kadm.OpDescribe, []string{topicActionSeeTopic, topicActionViewPartitions, topicActionViewConsumers}},
+	{kadm.OpRead, []string{topicActionViewMessages, topicActionUseSearchFilter}},
+	{kadm.OpDescribeConfigs, []string{topicActionViewConfig}},
+	{kadm.OpAlterConfigs, []string{topicActionEditConfig}},
+	{kadm.OpDelete, []string{topicActionDeleteTopic, topicActionDeleteTopicRecords}},
+}
+
+// topicActionsFromOperations returns nil when the broker reported no operations.
+func topicActionsFromOperations(ops []kadm.ACLOperation) []string {
+	if len(ops) == 0 {
+		return nil
+	}
+
+	var actions []string
+	grantedAll := true
+	for _, mapping := range topicActionsByOperation {
+		if !slices.Contains(ops, mapping.op) {
+			grantedAll = false
+			continue
+		}
+		actions = append(actions, mapping.actions...)
+	}
+	if grantedAll {
+		return []string{topicActionAll}
+	}
+	return actions
 }
 
 // GetTopicsOverview returns a TopicSummary for all Kafka Topics
@@ -56,7 +108,7 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 	}
 
 	// 1. Request metadata
-	metadata, err := adminCl.Metadata(ctx)
+	metadata, err := adminCl.Metadata(kadm.WithAuthorizedOps(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +139,7 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 	wg.Go(func() {
 		configs, err = s.GetTopicsConfigs(childCtx, topicNames, []string{"cleanup.policy"})
 		if err != nil {
-			s.logger.Warn("failed to fetch topic configs to return cleanup.policy", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "failed to fetch topic configs to return cleanup.policy", slog.Any("error", err))
 		}
 	})
 	wg.Go(func() {
@@ -95,7 +147,7 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 		if err == nil {
 			logDirsByTopic = logDirs
 		} else {
-			s.logger.Warn("failed to retrieve log dirs by topic", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "failed to retrieve log dirs by topic", slog.Any("error", err))
 			logDirErrorMsg = err.Error()
 		}
 	})
@@ -112,7 +164,7 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 				entry := val.GetConfigEntryByName("cleanup.policy")
 				if entry != nil {
 					// This should be safe to dereference as only sensitive values will be nil
-					policy = *(entry.Value)
+					policy = *entry.Value
 				}
 			}
 		}
@@ -149,12 +201,13 @@ func (s *Service) GetTopicsOverview(ctx context.Context) ([]*TopicSummary, error
 			CleanupPolicy:     policy,
 			LogDirSummary:     logDirSummary,
 			Documentation:     docState,
+			AllowedActions:    topicActionsFromOperations(topic.AuthorizedOperations),
 		})
 	}
 
 	// 5. Return map as array which is sorted by topic name
-	sort.Slice(res, func(i, j int) bool {
-		return res[i].TopicName < res[j].TopicName
+	slices.SortFunc(res, func(a, b *TopicSummary) int {
+		return cmp.Compare(a.TopicName, b.TopicName)
 	})
 
 	return res, nil

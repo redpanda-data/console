@@ -212,8 +212,7 @@ func TestNewConnectErrorFromSchemaRegistryError(t *testing.T) {
 			require.NotNil(t, errorInfo, "expected an ErrorInfo detail")
 			assert.Equal(t, expectedReason, errorInfo.Reason, "wrong ErrorInfo reason")
 
-			var srErr *sr.ResponseError
-			if errors.As(tc.err, &srErr) {
+			if _, ok := errors.AsType[*sr.ResponseError](tc.err); ok {
 				assert.Contains(t, errorInfo.Metadata, "sr_error_code")
 				assert.Contains(t, errorInfo.Metadata, "sr_http_status_code")
 				assert.Contains(t, errorInfo.Metadata, "sr_error_name")

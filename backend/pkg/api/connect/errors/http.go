@@ -26,22 +26,17 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/grpclog"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 
 var protoJSONMarshaler = &runtime.JSONPb{
-	MarshalOptions: protojson.MarshalOptions{
-		UseProtoNames: true, // use snake_case
-		// Do not use EmitUnpopulated, so we don't emit nulls (they are ugly, and provide no benefit. they transport no information, even in "normal" json).
-		EmitUnpopulated: false,
-		// Instead, use EmitDefaultValues, which is new and like EmitUnpopulated, but
-		// skips nulls (which we consider ugly, and provides no benefit over skipping the field)
-		EmitDefaultValues: true,
-	},
-	UnmarshalOptions: protojson.UnmarshalOptions{
-		DiscardUnknown: true,
-	},
+	UseProtoNames: true, // use snake_case
+	// Do not use EmitUnpopulated, so we don't emit nulls (they are ugly, and provide no benefit. they transport no information, even in "normal" json).
+	EmitUnpopulated: false,
+	// Instead, use EmitDefaultValues, which is new and like EmitUnpopulated, but
+	// skips nulls (which we consider ugly, and provides no benefit over skipping the field)
+	EmitDefaultValues: true,
+	DiscardUnknown:    true,
 }
 
 // HandleHTTPError serializes the given error and writes it using the protoJSONMarshaler.
@@ -50,8 +45,7 @@ var protoJSONMarshaler = &runtime.JSONPb{
 func HandleHTTPError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
 	var st *spb.Status
 
-	var connectErr *connect.Error
-	if errors.As(err, &connectErr) {
+	if connectErr, ok := errors.AsType[*connect.Error](err); ok {
 		st = &spb.Status{
 			Code:    int32(connectErr.Code()),
 			Message: connectErr.Message(),

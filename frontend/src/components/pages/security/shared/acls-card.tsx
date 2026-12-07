@@ -30,12 +30,14 @@ import {
   getGRPCResourcePatternType,
   getGRPCResourceType,
   getResourceNameValue,
+  getResourcePatternTypeLabel,
   OperationTypeNotSet,
 } from './acl-model';
 import { AclPermissionRow, PermissionTypeText } from './acl-permission-rows';
 import { useCreateACLMutation, useDeleteAclMutation } from '../../../../react-query/api/acl';
 import { useSupportedFeaturesStore } from '../../../../state/supported-features';
 import { formatToastErrorMessageGRPC } from '../../../../utils/toast.utils';
+import { FenceGuardedButton } from '../../../cluster-fence/fence-guarded-controls';
 import { Button } from '../../../redpanda-ui/components/button';
 import { Checkbox } from '../../../redpanda-ui/components/checkbox';
 import {
@@ -83,6 +85,7 @@ type AclRow = {
   id: string;
   resourceType: string;
   resourceName: string;
+  patternType: string;
   operation: string;
   permissionType: 'Allow' | 'Deny';
   host: string;
@@ -102,25 +105,25 @@ type AclsCardProps = {
 const toAclRows = (list: AclDetail[]): AclRow[] =>
   list
     .flatMap((detail) =>
-      detail.rules.flatMap((rule) =>
-        Object.entries(rule.operations)
+      detail.rules.flatMap((rule) => {
+        const rawPatternType =
+          rule.selectorType === 'any' ? ACL_ResourcePatternType.LITERAL : getGRPCResourcePatternType(rule.selectorType);
+        return Object.entries(rule.operations)
           .filter(([, perm]) => perm !== OperationTypeNotSet)
           .map(([op, perm]) => ({
             resourceType: RESOURCE_TYPE_LABELS[rule.resourceType] ?? rule.resourceType,
             resourceName: getResourceNameValue(rule),
+            patternType: getResourcePatternTypeLabel(rawPatternType),
             operation: op.charAt(0) + op.slice(1).toLowerCase(),
             permissionType: (perm === 'allow' ? 'Allow' : 'Deny') as 'Allow' | 'Deny',
             host: detail.sharedConfig.host,
             rawResourceType: getGRPCResourceType(rule.resourceType),
-            rawPatternType:
-              rule.selectorType === 'any'
-                ? ACL_ResourcePatternType.LITERAL
-                : getGRPCResourcePatternType(rule.selectorType),
+            rawPatternType,
             rawOperation: getGRPCOperationType(op),
             rawPermissionType: getGRPCPermissionType(perm),
             rawPrincipal: detail.sharedConfig.principal,
-          }))
-      )
+          }));
+      })
     )
     .map((row, index) => ({ ...row, id: String(index) }));
 
@@ -255,6 +258,9 @@ const AclRowsSkeleton = () =>
         <Skeleton variant="text" width="sm" />
       </TableCell>
       <TableCell>
+        <Skeleton variant="text" width="sm" />
+      </TableCell>
+      <TableCell>
         <Skeleton variant="text" width="xs" />
       </TableCell>
     </TableRow>
@@ -262,7 +268,7 @@ const AclRowsSkeleton = () =>
 
 const NoAclsRow = () => (
   <TableRow>
-    <TableCell colSpan={6}>
+    <TableCell colSpan={7}>
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -341,18 +347,28 @@ export const AclsCard = ({ acls, principal, isLoading }: AclsCardProps) => {
           actions={
             <div className="flex items-center gap-2">
               {selection.someSelected && (
-                <Button disabled={isDeleting} onClick={deleteSelected} variant="destructive">
+                <FenceGuardedButton
+                  action="editAcls"
+                  disabled={isDeleting}
+                  onClick={deleteSelected}
+                  variant="destructive"
+                >
                   Delete selected ({selection.selected.size})
-                </Button>
+                </FenceGuardedButton>
               )}
               {principal && (
-                <Button onClick={() => setGrantAllOpen(true)} variant="outline">
+                <FenceGuardedButton action="editAcls" onClick={() => setGrantAllOpen(true)} variant="outline">
                   Allow all operations
-                </Button>
+                </FenceGuardedButton>
               )}
-              <Button onClick={() => setDialogOpen(true)} testId="add-acl-button" variant="outline">
+              <FenceGuardedButton
+                action="editAcls"
+                onClick={() => setDialogOpen(true)}
+                testId="add-acl-button"
+                variant="outline"
+              >
                 + Add ACL
-              </Button>
+              </FenceGuardedButton>
             </div>
           }
         >
@@ -370,6 +386,7 @@ export const AclsCard = ({ acls, principal, isLoading }: AclsCardProps) => {
                 </TableHead>
                 <TableHead>Resource Type</TableHead>
                 <TableHead>Resource</TableHead>
+                <TableHead>Pattern</TableHead>
                 <TableHead>Operation</TableHead>
                 <TableHead>Permission</TableHead>
                 <TableHead>Host</TableHead>

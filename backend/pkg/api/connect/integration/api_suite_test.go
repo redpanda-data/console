@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudhut/common/rest"
 	adminapi "github.com/redpanda-data/common-go/rpadmin"
 	"github.com/redpanda-data/common-go/rpsr"
 	"github.com/stretchr/testify/require"
@@ -133,10 +132,8 @@ func (s *APISuite) SetupSuite() {
 	s.cfg.SetDefaults()
 	s.cfg.ServeFrontend = false
 	s.cfg.REST = config.Server{
-		Config: rest.Config{
-			HTTPListenAddress: "0.0.0.0",
-			HTTPListenPort:    httpListenPort,
-		},
+		HTTPListenAddress: "0.0.0.0",
+		HTTPListenPort:    httpListenPort,
 	}
 	s.cfg.Kafka.Brokers = []string{s.testSeedBroker}
 	s.cfg.SchemaRegistry.Enabled = true
