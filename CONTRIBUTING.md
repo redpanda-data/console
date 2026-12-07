@@ -1,28 +1,34 @@
 # Contributing to Redpanda Console
 
-Welcome! This guide is intended to help developers that are new to the community
-navigate the process of making contributions to Redpanda Console. Please be
-sure to also checkout our [code of conduct](https://github.com/redpanda-data/redpanda/blob/dev/CODE_OF_CONDUCT.md).
-We work hard to make this a welcoming community for all, and we're excited that 
-you are here!
+Welcome, and thank you for your interest in Redpanda Console! Please be sure to
+also check out our [code of conduct](https://github.com/redpanda-data/redpanda/blob/dev/CODE_OF_CONDUCT.md).
+We work hard to make this a welcoming community for all.
 
-The basics:
+## How to contribute
 
-* Use the [Issue Tracker](https://github.com/redpanda-data/console/issues) to
-  report bugs, crashes, performance issues, etc... Please include as much detail
-  as possible.
+**We do not accept pull requests from outside the Redpanda team.** Pull
+requests from external contributors will be closed without review.
 
-* We ask that developers sign our [contributor license
-  agreement](https://github.com/redpanda-data/redpanda/tree/dev/licenses). The
-  process of signing the CLA is automated, and you'll be prompted instructions
-  the first time you submit a pull request to the project.
+To contribute, open an issue in the [Issue Tracker](https://github.com/redpanda-data/console/issues).
+Maintainers review new issues, and once we approve one, we dispatch AI coding
+agents to implement it. For us, a well-written issue is worth as much as a pull
+request. A good issue includes:
 
-## Recommended Steps to contribute
+* **For a bug:** the Console version, how you deploy it (Docker, binary, Helm),
+  your Kafka or Redpanda version, the steps to reproduce it, what you expected,
+  and what happened. Add logs or screenshots if you have them.
+* **For a feature request:** the problem you want to solve and why it matters
+  to you, before the solution you have in mind.
 
-1. Read this contributing guide
-2. Setup local dev environment
-3. If you want to work on a new feature, coordinate with the maintainers first
-4. Submit changes
+## Developer guide
+
+The rest of this guide is for Redpanda team members working on Console, and for
+anyone who wants to build and run Console locally.
+
+We ask that developers sign our [contributor license
+agreement](https://github.com/redpanda-data/redpanda/tree/dev/licenses). The
+process of signing the CLA is automated, and you'll be prompted instructions
+the first time you submit a pull request to the project.
 
 ### Setup local dev environment
 
@@ -60,8 +66,7 @@ your IDE so that you can attach your debugger on startup as well.
 
 ## Submitting changes
 
-We use a standard GitHub fork + pull request model for merging and reviewing
-changes. New pull requests should be made against the upstream `master` branch.
+Redpanda team members open pull requests against the `master` branch.
 After a pull request is opened it will be reviewed, and merged after
 passing continuous integration tests and being accepted by a project or
 sub-system maintainer.
