@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
-  "exclude": ["node_modules"],
+  "include": ["src", "tests", "lint-rules", "scripts", "*.ts", "*.mts", "*.cts", "*.js", "*.mjs", "*.cjs"],
+  "exclude": ["node_modules", "tests/console", "tests/console-enterprise"],
   "compilerOptions": {
-    "strictNullChecks": true
+    "strictNullChecks": true,
+    "types": ["@rstest/core/globals", "bun", "node"]
   }
 }

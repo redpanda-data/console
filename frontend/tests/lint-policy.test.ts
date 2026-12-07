@@ -1,7 +1,7 @@
 import { spawnSync } from 'bun';
 
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -634,24 +634,27 @@ test('not a test file', () => undefined, 5000);
 
 const promises: Fixture[] = [
   {
-    file: 'promise-source.ts',
+    file: 'src/promise-source.ts',
     reports: [],
     source: 'export async function shouldInclude(topic: string) { return topic.length > 0; }',
   },
   {
-    file: 'promise-misuse.ts',
-    reports: ['no-misused-promises'],
+    file: 'tests/promise-misuse.spec.ts',
+    reports: times('no-misused-promises', 3),
     source: `
-import { shouldInclude } from './promise-source';
+import { readFile } from 'node:fs/promises';
+import { shouldInclude } from 'promise-source';
 
 ['orders'].filter(shouldInclude);
+['orders'].filter((topic) => readFile(topic, 'utf8'));
+['orders'].filter((topic) => Bun.file(topic).exists());
 `,
   },
   {
-    file: 'promise-handled.ts',
+    file: 'tests/promise-handled.spec.ts',
     reports: [],
     source: `
-import { shouldInclude } from './promise-source';
+import { shouldInclude } from 'promise-source';
 
 export async function filterTopics(topics: string[]) {
   const matches = await Promise.all(topics.map(shouldInclude));
@@ -682,16 +685,19 @@ let project = '';
 let mixed: PolicyRun;
 let clean: PolicyRun;
 
+function copyTsconfigs(directory: string) {
+  for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
+    copyFileSync(join(frontendRoot, name), join(directory, name));
+  }
+}
+
 function createProject() {
   const directory = mkdtempSync(join(tmpdir(), 'console-lint-policy-'));
   const { scripts } = JSON.parse(readFileSync(join(frontendRoot, 'package.json'), 'utf8'));
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
   writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, scripts }));
   writeFileSync(join(directory, '.oxlintrc.json'), JSON.stringify({ extends: [join(frontendRoot, '.oxlintrc.json')] }));
-  writeFileSync(
-    join(directory, 'tsconfig.json'),
-    JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', strict: true, types: [] } })
-  );
+  copyTsconfigs(directory);
   for (const fixture of fixtures) {
     mkdirSync(dirname(join(directory, fixture.file)), { recursive: true });
     writeFileSync(join(directory, fixture.file), fixture.source);

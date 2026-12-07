@@ -22,7 +22,10 @@ React Doctor does not adopt this config (`adoptExistingLintConfig: false` in
 - `typescript/no-for-in-array` and `typescript/no-array-delete`: reject iterating arrays by
   enumerable key or deleting an array element and leaving a hole.
 
-Full compiler diagnostics still run separately via `bun run type:check`.
+The root `tsconfig.json` gives these rules type information for the app, tests, policy
+plugin and tooling. Files outside its scope can only use inferred types. Full compiler
+diagnostics still use the separate app and test type-check commands.
+The lint script selects Bun's platform-specific `tsrs-lint` shim and fails if it is missing.
 
 ## Rules
 
