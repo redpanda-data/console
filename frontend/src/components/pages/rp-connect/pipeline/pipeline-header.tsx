@@ -60,7 +60,7 @@ import {
 import { useStartDraftConfirm } from './start-draft-dialog';
 import { cpuToTasks } from '../tasks';
 import { type PipelineEndSummary, summarizePipelineEndYaml } from '../utils/input-end-behavior';
-import { pipelineDocsLinks } from '../utils/pipeline-experience';
+import { offersStopConditions, pipelineDocsLinks } from '../utils/pipeline-experience';
 import { extractAllTopics } from '../utils/yaml';
 import type { PipelineFormValues } from '.';
 
@@ -288,7 +288,10 @@ function PipelineViewMeta({
       key: 'topics',
       node: topicCount > 0 ? <CountMeta count={topicCount} noun={topicCount === 1 ? 'topic' : 'topics'} /> : null,
     },
-    { key: 'end', node: endSummary.status === 'none' ? null : <PipelineEndMeta summary={endSummary} /> },
+    {
+      key: 'end',
+      node: endSummary.status === 'none' || !offersStopConditions() ? null : <PipelineEndMeta summary={endSummary} />,
+    },
     {
       key: 'url',
       node: pipeline.url ? <CopyableMeta href={pipeline.url} label="Endpoint" value={pipeline.url} /> : null,

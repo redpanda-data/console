@@ -50,7 +50,7 @@ import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema
 import { deprecationMessage, findDeprecatedUsages } from '../utils/deprecation';
 import { pipelineEndStatus } from '../utils/input-end-behavior';
 import { changedNodeIds, changedNodeIdsFromBaseline, nodeConfigSignatures } from '../utils/pipeline-diff';
-import { isSelfHostedPipelines, usePipelineSecretsQuery } from '../utils/pipeline-experience';
+import { offersStopConditions, usePipelineSecretsQuery } from '../utils/pipeline-experience';
 import type { FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import {
   inputEndRows,
@@ -880,10 +880,6 @@ function applyStopEdit(edit: ReturnType<typeof stopConditionEdit>, onYamlChange:
   }
   return true;
 }
-
-// The operator runs a pipeline as a Deployment, which restarts it once its inputs end, so on
-// Kubernetes a stop condition can't make a pipeline stop by itself.
-const offersStopConditions = (): boolean => !isSelfHostedPipelines();
 
 // Set/clear an input's stop condition (a card's stop row, inspector section). Pending inspector
 // edits land first — wrapping moves the component, so a later flush would miss its path — and
