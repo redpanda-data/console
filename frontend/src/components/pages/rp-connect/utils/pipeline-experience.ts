@@ -52,7 +52,7 @@ export const pipelineDocsLinks = () =>
         components: docsLinks.connect.components,
       }
     : {
-        about: docsLinks.cloud.connectAbout,
+        about: isEmbedded() ? docsLinks.cloud.connectAbout : docsLinks.connect.home,
         gettingStarted: docsLinks.cloud.connectQuickstart,
         components: docsLinks.cloud.connectComponents,
       };
