@@ -72,7 +72,11 @@ import {
   DRAFT_UNSUPPORTED_STOPPED_MESSAGE,
   DRAFT_UPDATE_UNSUPPORTED_MESSAGE,
 } from './draft-copy';
-import { MISSING_SERVICE_ACCOUNT_MESSAGE, NO_LONGER_DRAFT_MESSAGE } from './save-actions';
+import {
+  MISSING_SERVICE_ACCOUNT_MESSAGE,
+  MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE,
+  NO_LONGER_DRAFT_MESSAGE,
+} from './save-actions';
 import { AUTOSAVE_DEBOUNCE_MS } from './use-editor-autosave';
 import * as actualEditorStore from './use-pipeline-editor-store' with { rstest: 'importActual' };
 import { takeStartLintHints } from './use-start-draft';
@@ -228,14 +232,17 @@ function MockPipelineFlowCanvas(props: {
       'data-testid': 'flow-canvas',
       'data-configyaml': props.configYaml,
     },
-    ['input', 'output'].map((section) =>
-      React.createElement('button', {
-        'data-testid': `add-user-${section}`,
-        key: section,
-        onClick: () => props.onAddSasl?.(section, 'redpanda'),
-        type: 'button',
-      })
-    )
+    // Like the real node, offers Add user only when it has an action for it.
+    props.onAddSasl
+      ? ['input', 'output'].map((section) =>
+          React.createElement('button', {
+            'data-testid': `add-user-${section}`,
+            key: section,
+            onClick: () => props.onAddSasl?.(section, 'redpanda'),
+            type: 'button',
+          })
+        )
+      : null
   );
 }
 
@@ -1460,6 +1467,16 @@ describe('the PipelinePage', () => {
       };
     });
 
+    // Add user stores the new password as a secret, so without a store it could only fail.
+    it('is not offered by a standalone Console without a secret store', async () => {
+      mockIsEmbedded.mockReturnValue(false);
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
+      renderPipelinePage('edit', { getPipelineMock: editablePipeline(REDPANDA_OUTPUT_YAML) });
+
+      expect(await screen.findByTestId('flow-canvas')).toBeInTheDocument();
+      expect(screen.queryByTestId('add-user-output')).not.toBeInTheDocument();
+    });
+
     describe('the service account it attaches', () => {
       // Connect's service-account login uses the pipeline's account, so without it the component
       // cannot authenticate at all.
@@ -1564,24 +1581,32 @@ describe('the PipelinePage', () => {
         );
       });
 
-      it("won't deploy a config that logs in with a service account the pipeline doesn't have", async () => {
-        const user = userEvent.setup();
-        mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
-        const updatePipelineMock = rs.fn().mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));
+      // Only Cloud UI can create the account, so standalone Console doesn't send users to Add user.
+      it.each([
+        [true, MISSING_SERVICE_ACCOUNT_MESSAGE],
+        [false, MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE],
+      ])(
+        "embedded %s, won't deploy a config that logs in with a service account the pipeline doesn't have",
+        async (embedded, message) => {
+          mockIsEmbedded.mockReturnValue(embedded);
+          const user = userEvent.setup();
+          mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
+          const updatePipelineMock = rs.fn().mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));
 
-        render(<PipelinePage />, {
-          transport: createTransport({
-            getPipelineMock: editablePipeline(SERVICE_ACCOUNT_LOGIN_YAML),
-            updatePipelineMock,
-          }),
-        });
+          render(<PipelinePage />, {
+            transport: createTransport({
+              getPipelineMock: editablePipeline(SERVICE_ACCOUNT_LOGIN_YAML),
+              updatePipelineMock,
+            }),
+          });
 
-        await screen.findByTestId('flow-canvas');
-        await user.click(screen.getByTestId('save-pipeline'));
+          await screen.findByTestId('flow-canvas');
+          await user.click(screen.getByTestId('save-pipeline'));
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MISSING_SERVICE_ACCOUNT_MESSAGE));
-        expect(updatePipelineMock).not.toHaveBeenCalled();
-      });
+          await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+          expect(updatePipelineMock).not.toHaveBeenCalled();
+        }
+      );
 
       it('attaches the service account it created to a new pipeline', async () => {
         const createPipelineMock = rs

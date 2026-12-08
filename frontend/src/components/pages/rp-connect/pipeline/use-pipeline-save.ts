@@ -14,6 +14,7 @@ import { create } from '@bufbuild/protobuf';
 import { ConnectError } from '@connectrpc/connect';
 import { useNavigate } from '@tanstack/react-router';
 import { isSystemTag } from 'components/constants';
+import { isEmbedded } from 'config';
 import {
   CreatePipelineRequestSchema,
   DeletePipelineRequestSchema,
@@ -63,6 +64,7 @@ import {
   isInvalidConfigError,
   isNoLongerDraftError,
   MISSING_SERVICE_ACCOUNT_MESSAGE,
+  MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE,
   NO_LONGER_DRAFT_MESSAGE,
   primaryRunIntent,
   type SaveContext,
@@ -241,7 +243,7 @@ function deployBlockerMessage(isDraftSave: boolean, yamlContent: string, hasServ
   }
   // A draft can wait for its account; a deploy would start a pipeline that can't log in.
   if (!hasServiceAccount && usesServiceAccountLogin(yamlContent)) {
-    return MISSING_SERVICE_ACCOUNT_MESSAGE;
+    return isEmbedded() ? MISSING_SERVICE_ACCOUNT_MESSAGE : MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE;
   }
   return null;
 }

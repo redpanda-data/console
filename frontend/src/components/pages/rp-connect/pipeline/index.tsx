@@ -1741,6 +1741,8 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
   const { lintHints } = saveSession.lint;
   const { setYamlContent, setAddConnectorType, setIsTemplateDialogOpen, setIsConfigDialogOpen } = editorState.actions;
   const onBrowseTemplates = config.isTemplateGalleryEnabled ? () => setIsTemplateDialogOpen(true) : undefined;
+  // Add user stores the password as a secret, so it needs a secret store.
+  const onAddSasl = usePipelineSecretsAvailable() ? actions.diagramDialogs.handleAddSasl : undefined;
   return (
     // min-w-0 + overflow-hidden keep the editor region from propagating width upward.
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -1795,7 +1797,7 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
             lintHints={Object.values(lintHints)}
             mode={mode}
             onAddConnector={(type) => setAddConnectorType(type)}
-            onAddSasl={actions.diagramDialogs.handleAddSasl}
+            onAddSasl={onAddSasl}
             onAddTopic={actions.diagramDialogs.handleAddTopic}
             onBrowseTemplates={onBrowseTemplates}
             onNavigateToYaml={lanes.goToYamlNode}
