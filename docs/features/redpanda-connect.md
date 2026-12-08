@@ -41,7 +41,9 @@ browser ──> Console ──(token + user)──> operator pipeline API ──
   `redpandaConnect.kubernetes`; until it does, deploy it as below.
 
 > **Preview.** The pipeline API is on the operator branch `UX-190/pipeline-api` and is not in an operator
-> release yet.
+> release yet. To try it, build an operator image from that branch with `task build:image` in the
+> repository's `nix develop` shell, which tags `localhost/redpanda-operator:dev`, and load it into your
+> cluster, for example with `k3d image import`.
 
 Each part has one job, which is also where to look when something breaks:
 
@@ -57,8 +59,12 @@ does, so they match the Connect image pipelines run and the components it turns 
 ### Troubleshooting
 
 - **"The pipeline API at … is unreachable"** in Console: the pipeline API pod, its Service, or
-  the NetworkPolicy. Console's `redpandaConnect.kubernetes.address` must match the Service.
+  the NetworkPolicy. Console's `redpandaConnect.kubernetes.address` must match the Service, as `host:port`
+  with an optional `http://` or `https://` and no path.
 - **"The pipeline API rejected Console's token"**: the two tokens differ.
+- **"The pipeline API refused Console"**: with the pipeline API's `tls.clientCaFile` set, Console's
+  `tls.certFilepath` is missing or not signed by that CA; otherwise the pipeline API's own service account
+  lacks a permission from its Role, which the message names.
 - **The pipeline API pod is not ready**: its log says why (`not ready: cannot list pipelines`), usually the
   Role, a missing `Pipeline` CRD, or, with the secret store on, a Role without the `secrets` rule.
 - **"The Kubernetes API rejected the pipeline API's service account credentials"**: the pipeline API's
@@ -164,8 +170,8 @@ components:
 #   # clientCaFile: /etc/tls/client-ca.crt
 ```
 
-A deployment of the pipeline API, with the Role from [RBAC](#rbac) and the config above in the ConfigMap
-`redpanda-connect-api`:
+A deployment of the pipeline API, with the Role from [RBAC](#rbac) and the config above as the
+`config.yaml` key of the ConfigMap `redpanda-connect-api`:
 
 ```yaml
 apiVersion: v1
@@ -216,7 +222,8 @@ spec:
   selector: {app: redpanda-connect-api}
   ports: [{name: http, port: 8080, targetPort: http}]
 ---
-# Only Console may call the pipeline API.
+# Only Console may call the pipeline API. With Console in another namespace, add a namespaceSelector
+# for that namespace to the same `from` entry.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: redpanda-connect-api, namespace: redpanda}
@@ -235,7 +242,7 @@ spec:
 | ID | `metadata.name`, generated from the display name with a random suffix |
 | Name, description, tags | `spec.displayName`, `spec.description`, `spec.tags` |
 | Compute units | `spec.resources`; one unit is 100m CPU and 400MB of memory, as in Redpanda Cloud |
-| Stop and start | `spec.paused` |
+| Stop and start | `spec.paused`; see [Pipelines that end](#pipelines-that-end) |
 | Draft | `spec.paused: true` plus the `console.redpanda.com/draft` annotation; the operator runs no pods for it |
 | Created by | the `console.redpanda.com/created-by` annotation |
 | Last updated | the latest change to the resource by any field manager, including `kubectl` and GitOps tools |
@@ -244,10 +251,19 @@ spec:
 Console only writes the fields above. Everything else, such as replicas, scheduling, plugins and your
 own `valueSources`, is kept when you edit a pipeline in Console.
 
+### Pipelines that end
+
+The operator runs a pipeline as a Deployment, and a Deployment restarts a pod whose Connect process
+exits. A pipeline whose inputs end, such as one with `read_until` or a `generate` input with a `count`,
+therefore runs again from the start after it finishes, with Kubernetes' restart backoff, instead of
+stopping. Each run can write its data again. Console does not offer stop conditions on Kubernetes for this
+reason; stop such a pipeline yourself once it is done.
+
 ### Secrets and contextual variables
 
 Pipelines reference secrets as `${secrets.NAME}` and use the contextual variables of Redpanda Cloud,
-such as `${REDPANDA_BROKERS}`, so templates and configurations written for Cloud work unchanged. The
+such as `${REDPANDA_BROKERS}`, so templates and configurations written for Cloud work unchanged, apart
+from the `tls` blocks described below. The
 operator runs Connect without a secrets provider, so Console provides the values through
 `spec.valueSources`:
 
@@ -268,7 +284,10 @@ cannot provide, the operator's `RPK_*` variables on a pipeline with no cluster b
 `${CONSOLE_SECRET_NAME}` written directly. Other variables, such as `${HOSTNAME}`, are left to the pod.
 
 The operator merges the cluster's TLS settings only into a top-level `input.redpanda`, `output.redpanda`
-and the shared `redpanda:` block. For other components, such as `kafka_franz` or a `redpanda` output
+and the shared `redpanda:` block, and only where the block sets no `tls` of its own. A configuration from
+Cloud often has `tls: {enabled: true}` there, which keeps the cluster's CA out, so Connect fails with
+`x509: certificate signed by unknown authority` on a cluster with a private CA; remove that `tls` to use
+the cluster's settings. For other components, such as `kafka_franz` or a `redpanda` output
 inside a `broker` or `switch`, Console generates
 `tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
 variables the operator sets. On a cluster that requires client certificates, add
@@ -279,7 +298,7 @@ do not.
 ### Components and templates
 
 The component catalog, the editor's schema and linting come from the pipeline API, and follow the Connect
-version the operator deploys by default (4.120 on the operator branch; a test there fails if the two drift
+version the operator deploys by default (4.121 on the operator branch; a test there fails if the two drift
 apart). That is the full component set, including enterprise components such as
 the CDC inputs, which run on the license the operator passes to pipeline pods, except the components that
 run programs or read the pod's files (see [Security](#security)). A template is offered only when the
@@ -352,14 +371,15 @@ enforce this:
   Viewing pipelines and their logs needs `viewer`. Logs can contain message data. The UI still shows
   pipeline actions to users without `admin`; they fail with a permission error.
 - **No local programs or files.** Pipelines cannot use what runs programs or reads the pod's files,
-  which include its service account token, into messages or queries: the `command`, `subprocess`,
+  which include its service account token, into messages or queries: the `awk`, `command`, `subprocess`,
   `wasm`, `redpanda_data_transform` and `javascript` processors, the `file`, `csv`, `parquet`,
   `subprocess` and `dynamic` inputs, the `file`, `subprocess` and `dynamic` outputs, the `file` cache,
   the SQL components' `init_files`, the Ollama processors' `download_url`, and the `file()` and
   `file_rel()` functions. The editor does not offer them, and saving or starting a pipeline rejects
-  them, also when a secret or variable value would add them. YAML anchors and aliases are refused too,
-  because the checks cannot see through them. The pipeline API's `components.allowAll` turns all of
-  this off. Fields that load certificates and keys, such as `tls.root_cas_file`, still read the
+  them, also when a secret or variable value would add them; so does changing or creating a secret that a
+  running pipeline uses. YAML anchors and aliases are refused too, because the checks cannot see through
+  them, and so is Connect's `http.debug_endpoints`, which serves the configuration, secret values
+  included, without authentication. The pipeline API's `components.allowAll` turns all of this off. Fields that load certificates and keys, such as `tls.root_cas_file`, still read the
   pod's files to connect.
 - **No superuser by default.** On a cluster that may use SASL, creating or starting a pipeline without a
   `userRef` is refused unless the pipeline API sets `kubernetes.userRef` or `allowBootstrapUser`. Give
@@ -368,9 +388,9 @@ enforce this:
 - **Secrets.** A pipeline can use any secret in the store, and a pipeline that logs a secret shows it to
   everyone who can view pipelines.
 
-These checks run when Console saves or starts a pipeline; they are not a sandbox. A pod restart picks up
-a secret's new value unchecked, and whoever can write `Pipeline` resources or Secrets in the namespace
-directly can run anything the Connect image can. The isolation comes from the namespace hardening below.
+These checks run when Console saves or starts a pipeline or changes a secret; they are not a sandbox.
+Whoever can write `Pipeline` resources or Secrets in the namespace directly can run anything the Connect
+image can. The isolation comes from the namespace hardening below.
 
 The pipeline API's service account can read every Secret in the pipelines' namespace, because Kubernetes
 cannot limit `list` to the store's own. Console itself has no Kubernetes access.
