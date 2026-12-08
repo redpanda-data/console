@@ -1468,13 +1468,16 @@ describe('the PipelinePage', () => {
     });
 
     // Add user stores the new password as a secret, so without a store it could only fail.
-    it('is not offered by a standalone Console without a secret store', async () => {
+    it.each([
+      [true, 'offers'],
+      [false, "doesn't offer"],
+    ])('standalone, with a secret store %s, %s Add user', async (rpcnSecretsApi) => {
       mockIsEmbedded.mockReturnValue(false);
-      useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi });
       renderPipelinePage('edit', { getPipelineMock: editablePipeline(REDPANDA_OUTPUT_YAML) });
 
       expect(await screen.findByTestId('flow-canvas')).toBeInTheDocument();
-      expect(screen.queryByTestId('add-user-output')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('add-user-output') !== null).toBe(rpcnSecretsApi);
     });
 
     describe('the service account it attaches', () => {
