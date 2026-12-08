@@ -34,12 +34,19 @@ function findVitestUsages(files: URL[]): string[] {
 }
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+const EXACT_RSTEST_VERSION = /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/;
 
-// Exact pins, no ranges, because pre-1.0 Rstest minors break; coverage-v8 must match core.
 function expectExactRstestPins(devDependencies: PackageJson['devDependencies']) {
+  const core = devDependencies?.['@rstest/core'];
+  const playwright = devDependencies?.['@rstest/playwright'];
+
   expect(devDependencies?.['@module-federation/rstest']).toMatch(EXACT_VERSION);
-  expect(devDependencies?.['@rstest/core']).toMatch(EXACT_VERSION);
-  expect(devDependencies?.['@rstest/coverage-v8']).toBe(devDependencies?.['@rstest/core']);
+  expect(core).toMatch(EXACT_RSTEST_VERSION);
+  expect(playwright).toMatch(EXACT_RSTEST_VERSION);
+  expect(devDependencies?.['@rstest/coverage-v8']).toBe(core);
+  if (core?.includes('-beta.') || playwright?.includes('-beta.')) {
+    expect(playwright).toBe(core);
+  }
 }
 
 describe('test runner policy', () => {

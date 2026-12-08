@@ -18,10 +18,10 @@ export default defineConfig({
   passWithNoTests: false,
   testEnvironment: {
     name: 'happy-dom',
-    prebundle: 'auto',
+    prebundle: true,
   },
   pool: {
-    type: 'threads',
+    type: 'vmThreads',
     maxWorkers: '50%',
   },
   include: ['src/**/*.test.tsx', 'src/**/*.integration.test.ts', 'tests/**/*.integration.test.ts'],

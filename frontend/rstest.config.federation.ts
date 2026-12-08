@@ -13,7 +13,9 @@ export default defineConfig({
   name: 'federation',
   globals: true,
   passWithNoTests: false,
-  testEnvironment: 'happy-dom',
+  testEnvironment: { name: 'happy-dom', prebundle: true },
+  // Select Node federation shims before the plugin configures the build.
+  federation: true,
   pool: {
     type: 'threads',
     maxWorkers: 1,
@@ -38,6 +40,8 @@ export default defineConfig({
       },
     }),
   ],
+  // The current Module Federation adapter expects the webpack runtime.
+  tools: { rspack: { experiments: { runtimeMode: 'webpack' } } },
   performance: {
     buildCache: true,
   },
