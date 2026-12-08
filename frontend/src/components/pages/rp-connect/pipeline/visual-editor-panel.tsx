@@ -50,7 +50,7 @@ import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema
 import { deprecationMessage, findDeprecatedUsages } from '../utils/deprecation';
 import { pipelineEndStatus } from '../utils/input-end-behavior';
 import { changedNodeIds, changedNodeIdsFromBaseline, nodeConfigSignatures } from '../utils/pipeline-diff';
-import { usePipelineSecretsQuery } from '../utils/pipeline-experience';
+import { isSelfHostedPipelines, usePipelineSecretsQuery } from '../utils/pipeline-experience';
 import type { FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import {
   inputEndRows,
@@ -881,6 +881,10 @@ function applyStopEdit(edit: ReturnType<typeof stopConditionEdit>, onYamlChange:
   return true;
 }
 
+// The operator runs a pipeline as a Deployment, which restarts it once its inputs end, so on
+// Kubernetes a stop condition can't make a pipeline stop by itself.
+const offersStopConditions = (): boolean => !isSelfHostedPipelines();
+
 // Set/clear an input's stop condition (a card's stop row, inspector section). Pending inspector
 // edits land first — wrapping moves the component, so a later flush would miss its path — and
 // stay their own undo step.
@@ -1270,7 +1274,7 @@ function CanvasStage({
             onClearSelection={entryPoints.clearSelection}
             onInsert={isEditing ? insert.handleSpineInsert : undefined}
             onSelectNode={entryPoints.selectFromCanvas}
-            onSetStopCondition={isEditing ? setStop : undefined}
+            onSetStopCondition={isEditing && offersStopConditions() ? setStop : undefined}
             onSlotInsert={isEditing ? insert.handleSlotInsert : undefined}
             selectedNodeId={selected?.id}
             selectedTargetKind={selected?.target.kind}
@@ -1278,12 +1282,14 @@ function CanvasStage({
           />
           <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
             {isEditing ? <HistoryToolbar history={history} /> : null}
-            <PipelineEndChip
-              behavior={overview.pipelineEnd.behavior}
-              onSelectInput={entryPoints.jumpToNodeId}
-              rows={overview.pipelineEnd.rows}
-              status={overview.pipelineEnd.status}
-            />
+            {offersStopConditions() ? (
+              <PipelineEndChip
+                behavior={overview.pipelineEnd.behavior}
+                onSelectInput={entryPoints.jumpToNodeId}
+                rows={overview.pipelineEnd.rows}
+                status={overview.pipelineEnd.status}
+              />
+            ) : null}
           </div>
           <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-2">
             <PipelineProblemsPanel
@@ -1376,7 +1382,9 @@ function InspectorRail({
               onRequestCommit={isEditing ? commitPending : undefined}
               onSelectChild={selectAndReveal}
               onSetStopCondition={
-                isEditing && selectedFlowNode?.stopSlot ? (draft) => setStop(selected.id, draft) : undefined
+                isEditing && offersStopConditions() && selectedFlowNode?.stopSlot
+                  ? (draft) => setStop(selected.id, draft)
+                  : undefined
               }
               readOnly={!isEditing}
               resetToken={history.formEpoch}

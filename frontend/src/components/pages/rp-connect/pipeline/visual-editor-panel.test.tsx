@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { type ComponentList, ComponentStatus } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { type ReactNode, useState } from 'react';
 import { render, screen, waitForElementToBeRemoved } from 'test-utils';
+import { AppFeatures } from 'utils/env';
 
 import { PipelineEditorProvider, usePipelineEditorStore } from './use-pipeline-editor-store';
 import { VisualEditorPanel } from './visual-editor-panel';
@@ -840,6 +841,20 @@ describe('the VisualEditorPanel stop conditions', () => {
     expect(screen.getByTestId('stop-condition-section')).toBeInTheDocument();
     await user.click(screen.getByText('swap-yaml'));
     expect(canvasYaml()).toBe(ALIASED_YAML);
+  });
+
+  // The operator's Deployment restarts a pipeline whose inputs have ended.
+  test('on Kubernetes, offers neither stop conditions nor the end summary', async () => {
+    AppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
+    try {
+      const user = userEvent.setup();
+      render(<StopHarness />);
+      await user.click(screen.getByText('set-input-stop'));
+      expect(canvasYaml()).toBe(sampleYaml);
+      expect(screen.queryByTestId('pipeline-end-chip')).not.toBeInTheDocument();
+    } finally {
+      AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+    }
   });
 
   test('undo takes the stop condition off again', async () => {
