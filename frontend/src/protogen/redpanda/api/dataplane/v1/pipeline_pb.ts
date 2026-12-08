@@ -301,10 +301,12 @@ export const Pipeline_StateSchema: GenEnum<Pipeline_State> = /*@__PURE__*/
  */
 export type Egress = Message<"redpanda.api.dataplane.v1.Egress"> & {
   /**
-   * The gateways, by ID. Creating or updating a pipeline fails with
-   * NOT_FOUND for a gateway the pipeline cannot use, and with
-   * FAILED_PRECONDITION for one that is not yet provisioned. A draft's
-   * gateways are not checked until StartPipeline.
+   * The gateways, by ID. Serverless clusters only: elsewhere, setting any
+   * fails with FAILED_PRECONDITION. Creating a pipeline fails with NOT_FOUND
+   * for a gateway it cannot use, and with FAILED_PRECONDITION for one that is
+   * not yet provisioned or while the cluster's resource group is not yet
+   * known. An update checks only the gateways it adds. A draft's gateways are
+   * not checked until StartPipeline.
    *
    * @generated from field: repeated redpanda.api.dataplane.v1.EgressGatewayRef gateway_refs = 1;
    */
