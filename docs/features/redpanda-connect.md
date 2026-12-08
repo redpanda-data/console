@@ -7,7 +7,7 @@ path: /docs/features/redpanda-connect
 
 Console can create, edit, start, stop and delete [Redpanda Connect](https://docs.redpanda.com/connect/home/)
 pipelines that run on Kubernetes. Pipelines are `Pipeline` resources (`cluster.redpanda.com/v1alpha2`)
-that the [Redpanda Operator](https://github.com/redpanda-data/redpanda-operator) deploys. You get the
+that the [Redpanda Operator](https://github.com/redpanda-data/operator-enterprise) deploys. You get the
 same pipeline experience as Redpanda Cloud: the visual editor and pipeline diagram, drafts, the
 component catalog, live linting, templates, secrets, logs and throughput.
 
@@ -40,10 +40,15 @@ browser ──> Console ──(token + user)──> operator pipeline API ──
   image. The operator is expected to deploy it next to Console and fill in Console's
   `redpandaConnect.kubernetes`; until it does, deploy it as below.
 
-> **Preview.** The pipeline API is on the operator branch `UX-190/pipeline-api` and is not in an operator
-> release yet. To try it, build an operator image from that branch with `task build:image` in the
-> repository's `nix develop` shell, which tags `localhost/redpanda-operator:dev`, and load it into your
-> cluster, for example with `k3d image import`.
+> **Preview.** None of this is released yet. To try it:
+>
+> - **Pipeline API:** build an operator image from the branch `UX-190/pipeline-api` of
+>   redpanda-data/operator-enterprise (redpanda-data/operator-enterprise#2155) with `task build:image` in
+>   the repository's `nix develop` shell. It tags `localhost/redpanda-operator:dev`; load that into your
+>   cluster, for example with `k3d image import`.
+> - **Console Enterprise:** redpanda-data/console-enterprise#858. Each push to its branch builds
+>   `redpandadata/console-unstable:UX-190-self-hosted-rpcn-<short commit>` once the run's
+>   `docker-build-branch` deployment is approved.
 
 Each part has one job, which is also where to look when something breaks:
 
@@ -84,8 +89,13 @@ does, so they match the Connect image pipelines run and the components it turns 
     --set crds.enabled=true \
     --set connectController.enabled=true \
     --set enterprise.licenseSecretRef.name=redpanda-license \
-    --set enterprise.licenseSecretRef.key=license
+    --set enterprise.licenseSecretRef.key=license \
+    --set connectController.image.repository=docker.redpanda.com/redpandadata/connect \
+    --set connectController.image.tag=4.121.0
   ```
+
+  The image settings make pipelines run the Connect version the pipeline API's catalog and lint describe;
+  operator releases from before the pipeline API default to an older one.
 
 - The pipeline API, running with a service account that may manage pipelines in the
   pipelines' namespace (see [RBAC](#rbac)).
@@ -93,7 +103,8 @@ does, so they match the Connect image pipelines run and the components it turns 
 
 ## Configuration
 
-Console, which must have [authentication](#security) enabled:
+Console, which must have [authentication](#security) enabled and your user bound to the `admin` role in
+`authorization.roleBindings` to change pipelines:
 
 ```yaml
 redpandaConnect:
@@ -145,7 +156,8 @@ kubernetes:
   # allowBootstrapUser: false
   # Value of ${REDPANDA_SCHEMA_REGISTRY_URL}, which the editor and templates fill in for Schema
   # Registry. Without it, pipelines that use the variable are rejected.
-  schemaRegistryUrl: http://redpanda.redpanda.svc.cluster.local:8081
+  # https, since the Redpanda chart turns on TLS by default; http on a listener without TLS.
+  schemaRegistryUrl: https://redpanda.redpanda.svc.cluster.local:8081
   # Outside a cluster, the pipeline API uses $KUBECONFIG or ~/.kube/config. Both can be overridden:
   # kubeconfig: /path/to/kubeconfig
   # context: my-cluster
@@ -170,8 +182,10 @@ components:
 #   # clientCaFile: /etc/tls/client-ca.crt
 ```
 
-A deployment of the pipeline API, with the Role from [RBAC](#rbac) and the config above as the
-`config.yaml` key of the ConfigMap `redpanda-connect-api`:
+A deployment of the pipeline API. Create its Role and config first: apply the Role from [RBAC](#rbac), and
+save the config above as `pipeline-api.yaml` and run
+`kubectl -n redpanda create configmap redpanda-connect-api --from-file=config.yaml=pipeline-api.yaml`.
+The Deployment reads the `config.yaml` key.
 
 ```yaml
 apiVersion: v1
@@ -201,7 +215,8 @@ spec:
       serviceAccountName: redpanda-connect-api
       containers:
         - name: api
-          image: docker.redpanda.com/redpandadata/redpanda-operator:<version>
+          # The image built from the operator branch; see the Preview note.
+          image: localhost/redpanda-operator:dev
           command: ["/redpanda-operator", "pipeline-api", "--config", "/etc/pipeline-api/config.yaml"]
           env:
             - name: REDPANDA_CONNECT_API_TOKEN
@@ -402,8 +417,10 @@ Harden the pipelines' namespace:
   (`169.254.169.254`) and the Kubernetes API.
 - `automountServiceAccountToken: false` on the namespace's default ServiceAccount, which pipelines use
   unless `spec.serviceAccountName` names another. Without it, every pipeline pod has that account's token.
-- A ResourceQuota and LimitRange, so pipelines cannot starve the brokers, and the `restricted` Pod Security
-  Standard on the namespace. Keep the brokers on their own nodes.
+- A ResourceQuota and LimitRange, so pipelines cannot starve the brokers. Keep the brokers on their own
+  nodes. A `Pipeline` must be in its Redpanda cluster's namespace, so this is the brokers' namespace too:
+  the `restricted` Pod Security Standard does not fit it, since the Redpanda chart's tuning init container
+  is privileged by default.
 - Custom roles with the `dataplane_secret_*` permissions can still change secrets; grant them as you
   would `admin`.
 
