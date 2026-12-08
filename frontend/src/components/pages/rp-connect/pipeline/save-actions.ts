@@ -142,6 +142,10 @@ export const BLANK_CONFIG_MESSAGE = 'Add an input and an output before starting 
 export const MISSING_SERVICE_ACCOUNT_MESSAGE =
   "This config logs in with the pipeline's service account, but the pipeline doesn't have one. Create one with Add user on the component, or use a SASL user.";
 
+/** Only Cloud UI can create a service account, so standalone Console points elsewhere. */
+export const MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE =
+  "This config logs in with the pipeline's service account, but the pipeline doesn't have one. Use a SASL user, or create the account from this pipeline in Redpanda Cloud.";
+
 export function saveSuccessMessage(context: SaveContext, run: SaveRunIntent): string {
   const isCreate = context.mode === 'create';
   if (run === 'draft') {

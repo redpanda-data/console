@@ -312,7 +312,7 @@ function CommandMenuContent({
           </CommandGroup>
         ) : null}
       </CommandList>
-      {((secretsAvailable && show('secrets')) || show('topics') || show('users')) && (
+      {(secretsAvailable && (show('secrets') || show('users'))) || show('topics') ? (
         <div className="flex flex-wrap gap-1 border-t !border-input bg-surface-recess px-2 py-1">
           {secretsAvailable && show('secrets') && (
             <Button icon={<PlusIcon />} onClick={() => onOpenSubDialog('secrets')} variant="ghost">
@@ -324,13 +324,14 @@ function CommandMenuContent({
               Create topic
             </Button>
           )}
-          {show('users') && (
+          {/* The new user's password is stored as a secret. */}
+          {secretsAvailable && show('users') && (
             <Button icon={<PlusIcon />} onClick={() => onOpenSubDialog('user')} variant="ghost">
               Create user
             </Button>
           )}
         </div>
-      )}
+      ) : null}
     </>
   );
 }
