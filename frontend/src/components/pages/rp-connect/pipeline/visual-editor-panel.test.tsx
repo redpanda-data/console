@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, rs, test } from '@rstest/core';
+import { beforeEach, describe, expect, onTestFinished, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { type ComponentList, ComponentStatus } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { type ReactNode, useState } from 'react';
@@ -779,6 +779,9 @@ const ALIASED_YAML =
 
 const canvasYaml = () => screen.getByTestId('flow-canvas').getAttribute('data-configyaml') ?? '';
 
+// The inspector's Set/Edit button for an input's stop condition.
+const STOP_CONDITION_BUTTON = /stop condition for/;
+
 describe('the VisualEditorPanel stop conditions', () => {
   test('setting one wraps the input in read_until, and the inspector stays on the input', async () => {
     const user = userEvent.setup();
@@ -846,15 +849,18 @@ describe('the VisualEditorPanel stop conditions', () => {
   // The operator's Deployment restarts a pipeline whose inputs have ended.
   test('on Kubernetes, offers neither stop conditions nor the end summary', async () => {
     AppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
-    try {
-      const user = userEvent.setup();
-      render(<StopHarness />);
-      await user.click(screen.getByText('set-input-stop'));
-      expect(canvasYaml()).toBe(sampleYaml);
-      expect(screen.queryByTestId('pipeline-end-chip')).not.toBeInTheDocument();
-    } finally {
+    onTestFinished(() => {
       AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
-    }
+    });
+    const user = userEvent.setup();
+    render(<StopHarness />);
+    await user.click(screen.getByText('set-input-stop'));
+    expect(canvasYaml()).toBe(sampleYaml);
+    expect(screen.queryByTestId('pipeline-end-chip')).not.toBeInTheDocument();
+    // The inspector still describes the input's end, but has nothing to set.
+    await user.click(screen.getByText('select-input'));
+    expect(screen.getByTestId('stop-condition-section')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: STOP_CONDITION_BUTTON })).not.toBeInTheDocument();
   });
 
   test('undo takes the stop condition off again', async () => {

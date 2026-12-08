@@ -71,7 +71,7 @@ import {
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
 import { KafkaConnectDescription, TabKafkaConnect } from '../../connect/overview';
-import { pipelineDocsLinks } from '../utils/pipeline-experience';
+import { offersStopConditions, pipelineDocsLinks } from '../utils/pipeline-experience';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
 // flag gates making drafts, not seeing the ones already made — turning it back off must not strand a
@@ -167,7 +167,7 @@ const usePipelineListColumns = () => {
         startMutation,
         stopMutation,
         isDeletingPipeline,
-      }),
+      }).filter((column) => offersStopConditions() || column.id !== 'end'),
     [navigate, deleteMutation, startMutation, stopMutation, isDeletingPipeline]
   );
 };
@@ -416,7 +416,9 @@ const PipelineListToolbar = ({
       <DataTableFacetedFilter column={table.getColumn('inputs')} options={inputOptions} title="Input" />
       <DataTableFacetedFilter column={table.getColumn('outputs')} options={outputOptions} title="Output" />
       <DataTableFacetedFilter column={table.getColumn('tags')} options={tagOptions} title="Tags" />
-      <DataTableFacetedFilter column={table.getColumn('end')} options={PIPELINE_END_RUNS} title="Runs" />
+      {offersStopConditions() ? (
+        <DataTableFacetedFilter column={table.getColumn('end')} options={PIPELINE_END_RUNS} title="Runs" />
+      ) : null}
       <FadePresence show={nameSearch.hasActiveFilters}>
         <Button onClick={nameSearch.clearFilters} size="sm" variant="ghost">
           <X /> Clear filters

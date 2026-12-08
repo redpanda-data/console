@@ -21,6 +21,12 @@ import { AppFeatures } from 'utils/env';
  */
 export const isSelfHostedPipelines = (): boolean => AppFeatures.REDPANDA_CONNECT_KUBERNETES && !isEmbedded();
 
+/**
+ * Whether Console offers stop conditions and says how a pipeline ends. The operator runs a pipeline as a
+ * Deployment, which restarts it once its inputs end, so on Kubernetes a pipeline never stops by itself.
+ */
+export const offersStopConditions = (): boolean => !isSelfHostedPipelines();
+
 /** Pipeline features Redpanda Cloud rolls out with LaunchDarkly. */
 type PipelineFeatureFlag = Extract<
   FeatureFlagKey,
