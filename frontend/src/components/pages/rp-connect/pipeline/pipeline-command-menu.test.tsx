@@ -280,7 +280,7 @@ describe('the PipelineCommandMenu', () => {
   });
 
   describe('create buttons', () => {
-    it('without a secret store, offers neither secrets nor creating one', async () => {
+    it('without a secret store, offers no secrets and creates neither secrets nor users', async () => {
       useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
       const listSecretsCalled = rs.fn();
       const transport = createRouterTransport(({ rpc }) => {
@@ -298,6 +298,7 @@ describe('the PipelineCommandMenu', () => {
 
       expect(await screen.findByRole('button', { name: 'Create topic' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Create secret' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create user' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Secrets' })).not.toBeInTheDocument();
       expect(listSecretsCalled).not.toHaveBeenCalled();
     });
