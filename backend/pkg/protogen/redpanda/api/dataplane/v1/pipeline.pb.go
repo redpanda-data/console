@@ -332,10 +332,12 @@ func (x *Pipeline) GetEgress() *Egress {
 // Selects the egress gateways a pipeline may reach its targets through.
 type Egress struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The gateways, by ID. Creating or updating a pipeline fails with
-	// NOT_FOUND for a gateway the pipeline cannot use, and with
-	// FAILED_PRECONDITION for one that is not yet provisioned. A draft's
-	// gateways are not checked until StartPipeline.
+	// The gateways, by ID. Serverless clusters only: elsewhere, setting any
+	// fails with FAILED_PRECONDITION. Creating a pipeline fails with NOT_FOUND
+	// for a gateway it cannot use, and with FAILED_PRECONDITION for one that is
+	// not yet provisioned or while the cluster's resource group is not yet
+	// known. An update checks only the gateways it adds. A draft's gateways are
+	// not checked until StartPipeline.
 	GatewayRefs   []*EgressGatewayRef `protobuf:"bytes,1,rep,name=gateway_refs,json=gatewayRefs,proto3" json:"gateway_refs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
