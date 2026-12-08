@@ -14,7 +14,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, createRouterTransport } from '@connectrpc/connect';
 import type { Monaco } from '@monaco-editor/react';
-import { afterEach, beforeEach, describe, expect, it } from '@rstest/core';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from '@rstest/core';
 import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import type { editor } from 'monaco-editor';
@@ -73,6 +73,7 @@ import {
   DRAFT_UPDATE_UNSUPPORTED_MESSAGE,
 } from './draft-copy';
 import {
+  MISSING_SERVICE_ACCOUNT_KUBERNETES_MESSAGE,
   MISSING_SERVICE_ACCOUNT_MESSAGE,
   MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE,
   NO_LONGER_DRAFT_MESSAGE,
@@ -774,6 +775,14 @@ function pendingNameLookups() {
   );
   return { listPipelinesMock, releaseLookup: () => release?.() };
 }
+
+/** Turns the Kubernetes pipelines feature on or off until the current test ends. */
+const setKubernetesPipelinesForTest = (on: boolean) => {
+  AppFeatures.REDPANDA_CONNECT_KUBERNETES = on;
+  onTestFinished(() => {
+    AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+  });
+};
 
 /** The recovery buffer stored for `targetKey`, if there is one. */
 const autosaveEntry = (targetKey: string) =>
@@ -1584,14 +1593,17 @@ describe('the PipelinePage', () => {
         );
       });
 
-      // Only Cloud UI can create the account, so standalone Console doesn't send users to Add user.
+      // Only Cloud UI can create the account, so standalone Console doesn't send users to Add user, and a
+      // pipeline on Kubernetes can't have one at all.
       it.each([
-        [true, MISSING_SERVICE_ACCOUNT_MESSAGE],
-        [false, MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE],
+        [true, false, MISSING_SERVICE_ACCOUNT_MESSAGE],
+        [false, false, MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE],
+        [false, true, MISSING_SERVICE_ACCOUNT_KUBERNETES_MESSAGE],
       ])(
-        "embedded %s, won't deploy a config that logs in with a service account the pipeline doesn't have",
-        async (embedded, message) => {
+        "embedded %s, Kubernetes %s, won't deploy a config that logs in with a service account the pipeline doesn't have",
+        async (embedded, kubernetes, message) => {
           mockIsEmbedded.mockReturnValue(embedded);
+          setKubernetesPipelinesForTest(kubernetes);
           const user = userEvent.setup();
           mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
           const updatePipelineMock = rs.fn().mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));

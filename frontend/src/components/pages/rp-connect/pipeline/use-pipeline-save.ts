@@ -63,6 +63,7 @@ import {
   isBlankConfig,
   isInvalidConfigError,
   isNoLongerDraftError,
+  MISSING_SERVICE_ACCOUNT_KUBERNETES_MESSAGE,
   MISSING_SERVICE_ACCOUNT_MESSAGE,
   MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE,
   NO_LONGER_DRAFT_MESSAGE,
@@ -77,6 +78,7 @@ import type { usePipelineEditorStoreApi } from './use-pipeline-editor-store';
 import { extractLintHintsFromError } from '../errors';
 import { cpuToTasks, tasksToCPU } from '../tasks';
 import { navigateToConnectClusters } from '../utils/navigation';
+import { isSelfHostedPipelines } from '../utils/pipeline-experience';
 import { usesServiceAccountLogin } from '../utils/yaml';
 import type { PipelineFormValues } from '.';
 
@@ -243,9 +245,19 @@ function deployBlockerMessage(isDraftSave: boolean, yamlContent: string, hasServ
   }
   // A draft can wait for its account; a deploy would start a pipeline that can't log in.
   if (!hasServiceAccount && usesServiceAccountLogin(yamlContent)) {
-    return isEmbedded() ? MISSING_SERVICE_ACCOUNT_MESSAGE : MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE;
+    return missingServiceAccountMessage();
   }
   return null;
+}
+
+/** Only Cloud UI creates service accounts, and only Cloud pipelines can have one. */
+function missingServiceAccountMessage(): string {
+  if (isEmbedded()) {
+    return MISSING_SERVICE_ACCOUNT_MESSAGE;
+  }
+  return isSelfHostedPipelines()
+    ? MISSING_SERVICE_ACCOUNT_KUBERNETES_MESSAGE
+    : MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE;
 }
 
 /** Why the save must not go ahead, or null when it can; an unnamed draft is named first. */
