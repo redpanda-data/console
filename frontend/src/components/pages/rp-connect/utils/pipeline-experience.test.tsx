@@ -68,6 +68,7 @@ describe('pipeline experience', () => {
     expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(true);
     expect(mockIsFeatureFlagEnabled).not.toHaveBeenCalled();
     expect(pipelineDocsLinks().components).toContain('/cloud-data-platform/');
+    expect(pipelineDocsLinks().about).toBe('https://docs.redpanda.com/connect/home/');
   });
 
   test('embedded Console follows the Redpanda Cloud flags', () => {
@@ -81,6 +82,7 @@ describe('pipeline experience', () => {
     mockIsFeatureFlagEnabled.mockImplementation((flag) => flag === 'enableRpcnPipelineDrafts');
     expect(isPipelineFeatureEnabled('enableRpcnPipelineDrafts')).toBe(true);
     expect(isPipelineFeatureEnabled('enableNewPipelineLogs')).toBe(false);
+    expect(pipelineDocsLinks().about).toContain('/cloud-data-platform/');
   });
 
   test('standalone pipelines use secrets only once the backend reports a secret store', () => {
