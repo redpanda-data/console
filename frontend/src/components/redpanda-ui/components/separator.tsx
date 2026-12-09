@@ -1,4 +1,4 @@
-import { Separator as SeparatorPrimitive } from '@base-ui/react/separator';
+import { Separator as SeparatorPrimitive } from '@ui-sdk/react/separator';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type React from 'react';
 
@@ -54,7 +54,6 @@ function Separator({
   testId,
   ...props
 }: SeparatorProps) {
-  const a11yProps = decorative ? { 'aria-hidden': true, role: 'none' as const } : {};
   return (
     <SeparatorPrimitive
       className={cn(
@@ -64,11 +63,11 @@ function Separator({
         orientation === 'vertical' && setsOwnHeight(className) && 'self-center',
         className
       )}
-      data-orientation={orientation}
       data-slot="separator"
       data-testid={testId}
       orientation={orientation}
-      {...a11yProps}
+      decorative={decorative}
+      aria-hidden={decorative || undefined}
       {...props}
     />
   );
