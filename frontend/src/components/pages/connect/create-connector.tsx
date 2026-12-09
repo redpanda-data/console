@@ -156,7 +156,9 @@ const ConnectorType = (p: {
           />
 
           <HiddenRadioList<ConnectorPlugin>
-            name={'connector-type'}
+            getOptionId={(plugin) => `${p.activeCluster}:${plugin.class}:${plugin.version ?? ''}`}
+            label="Connector type"
+            name="connector-type"
             onChange={p.onPluginSelectionChange}
             options={filteredPlugins.map((plugin) => ({
               value: plugin,

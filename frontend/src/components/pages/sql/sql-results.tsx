@@ -12,7 +12,7 @@
 import { ElementTooltip } from 'components/misc/element-tooltip';
 import { Alert, AlertDescription, AlertTitle } from 'components/redpanda-ui/components/alert';
 import { Badge } from 'components/redpanda-ui/components/badge';
-import { Button } from 'components/redpanda-ui/components/button';
+import { Button, PlainButton } from 'components/redpanda-ui/components/button';
 import { SyncCodeBlock } from 'components/redpanda-ui/components/code-block-dynamic';
 import { CopyButton } from 'components/redpanda-ui/components/copy-button';
 import {
@@ -165,7 +165,7 @@ function JsonCellPopover({ value, name, typeLabel }: { value: string; name: stri
       <ElementTooltip content="Show JSON">
         <PopoverTrigger
           render={
-            <button
+            <PlainButton
               className={cn(
                 'block cursor-pointer truncate text-left font-mono underline decoration-dotted underline-offset-2',
                 CELL_MAX_W
@@ -173,7 +173,7 @@ function JsonCellPopover({ value, name, typeLabel }: { value: string; name: stri
               type="button"
             >
               {value}
-            </button>
+            </PlainButton>
           }
         />
       </ElementTooltip>
@@ -218,7 +218,7 @@ function LongCellPopover({ value }: { value: string }) {
       <ElementTooltip content="Show full value">
         <PopoverTrigger
           render={
-            <button
+            <PlainButton
               className={cn(
                 'block cursor-pointer truncate text-left underline decoration-dotted underline-offset-2',
                 CELL_MAX_W
@@ -226,7 +226,7 @@ function LongCellPopover({ value }: { value: string }) {
               type="button"
             >
               {value}
-            </button>
+            </PlainButton>
           }
         />
       </ElementTooltip>

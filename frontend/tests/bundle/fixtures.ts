@@ -1,6 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { brotliCompress, gzipSync } from 'node:zlib';
+import {
+  KafkaAclOperation,
+  RedpandaCapability,
+} from '../../src/protogen/redpanda/api/console/v1alpha1/authentication_pb';
 import { test as base, type Page, type Route, type TestArtifacts } from '../shared/e2e';
 
 export const buildDirectory = resolve(process.env.BUNDLE_BUILD_DIR ?? 'build');
@@ -86,7 +91,17 @@ const responses: Record<string, unknown> = {
   GetKafkaConnectInfo: {},
   GetClusterHealth: {},
   GetDebugBundleStatus: {},
-  GetIdentity: {},
+  GetIdentity: {
+    permissions: {
+      kafkaClusterOperations: [KafkaAclOperation.DESCRIBE, KafkaAclOperation.DESCRIBE_CONFIGS],
+      redpanda: [RedpandaCapability.MANAGE_REDPANDA_USERS],
+    },
+  },
+  CreateUser: {},
+  ListUsers: { users: [{ name: 'sdk-user', mechanism: 'SASL_MECHANISM_SCRAM_SHA_256' }] },
+  ListRoles: {},
+  ListACLs: {},
+  GetUser: {},
   ListShadowLinks: {},
   ListPipelines: { response: { pipelines: [] } },
   ListComponents: { components: {} },
@@ -189,15 +204,24 @@ export async function attachScreenshot(page: Page, testInfo: TestArtifacts, name
   await testInfo.attach(name, { path: testInfo.outputPath(name), contentType: 'image/png' });
 }
 
+const brotli = promisify(brotliCompress);
+
+async function measureScript(path: string) {
+  const bytes = await readFile(resolve(buildDirectory, `.${path}`));
+  return { path, raw: bytes.length, gzip: gzipSync(bytes).length, brotli: (await brotli(bytes)).length };
+}
+
+// Each test opens a cold page, but shared chunks in this production build are immutable.
+const scriptSizes = new Map<string, ReturnType<typeof measureScript>>();
+
+function measureOnce(path: string) {
+  const size = scriptSizes.get(path) ?? measureScript(path);
+  scriptSizes.set(path, size);
+  return size;
+}
+
 export async function measure(paths: Iterable<string>) {
-  const assets = await Promise.all(
-    [...new Set(paths)]
-      .filter((path) => path.endsWith('.js'))
-      .map(async (path) => {
-        const bytes = await readFile(resolve(buildDirectory, `.${path}`));
-        return { path, raw: bytes.length, gzip: gzipSync(bytes).length, brotli: brotliCompressSync(bytes).length };
-      })
-  );
+  const assets = await Promise.all([...new Set(paths)].filter((path) => path.endsWith('.js')).map(measureOnce));
   return {
     assets,
     totals: assets.reduce(

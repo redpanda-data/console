@@ -1,11 +1,13 @@
 'use client';
 
 import { useRender } from '@base-ui/react/use-render';
+import { Input as InputPrimitive } from '@ui-sdk/react/input';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Eye, EyeOff, Minus, Plus } from 'lucide-react';
 import React, { createContext, useEffect, useState } from 'react';
 import { Button } from './button';
-import { useFieldContext } from './field';
+import { withAgentChanges } from '../lib/commit-agent-change';
+import { groupItemClasses, useGroup } from './group';
 import { cn, type DataAttributes, type SharedProps } from '../lib/utils';
 import { inputVariants } from './input/variants';
 
@@ -42,6 +44,9 @@ export interface InputProps
   children?: React.ReactNode | undefined;
   containerClassName?: string | undefined;
   showStepControls?: boolean | undefined;
+  onValueChange?: React.ComponentProps<typeof InputPrimitive>['onValueChange'];
+  'data-agent-secret'?: boolean | string;
+  render?: React.ReactElement;
 }
 
 function useNumberInputHandlers(inputRef: React.RefObject<HTMLInputElement | null>) {
@@ -151,10 +156,12 @@ function Input({
   children,
   containerClassName,
   readOnly,
+  onValueChange,
+  render,
   ref,
   ...props
 }: InputProps) {
-  const fieldCtx = useFieldContext();
+  const { position, attached } = useGroup();
   const [showPassword, setShowPassword] = useState(false);
   const [startWidth, setStartWidth] = useState<number | undefined>();
   const [endWidth, setEndWidth] = useState<number | undefined>();
@@ -183,13 +190,16 @@ function Input({
 
   const inputElement = useRender({
     defaultTagName: 'input',
+    render: render ?? <InlineInput onValueChange={onValueChange} />,
     ref: [inputRef, ref ?? null],
     props: {
       ...props,
-      'aria-describedby': props['aria-describedby'] ?? fieldCtx.errorId,
-      'aria-invalid': props['aria-invalid'] ?? (fieldCtx.invalid || undefined),
+      'data-agent-secret': isPasswordInput || props['data-agent-secret'] || undefined,
+      defaultValue: props.defaultValue === undefined ? undefined : String(props.defaultValue),
+      value: props.value === undefined ? undefined : String(props.value),
       className: cn(
         'rounded-md',
+        groupItemClasses(attached, position),
         inputVariants({ size, variant: inputVariant, appearance, textStyle, tone }),
         className,
         adornments.className
@@ -364,4 +374,14 @@ function ColorInput({ className, presentation = 'native', testId, ...props }: Co
   );
 }
 
-export { ColorInput, Input, InputEnd, InputStart };
+function InlineInput({ testId, onChange, ...props }: React.ComponentProps<typeof InputPrimitive> & SharedProps) {
+  return (
+    <InputPrimitive
+      data-testid={testId}
+      {...withAgentChanges(props)}
+      onChange={props.onValueChange ? undefined : onChange}
+    />
+  );
+}
+
+export { ColorInput, InlineInput, Input, InputEnd, InputStart };
