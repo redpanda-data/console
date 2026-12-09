@@ -1,20 +1,26 @@
 'use client';
 
-import { Collapsible as CollapsiblePrimitive } from '@base-ui/react/collapsible';
+import {
+  CollapsiblePanel as CollapsiblePanelPrimitive,
+  Collapsible as CollapsiblePrimitive,
+  CollapsibleTrigger as CollapsibleTriggerPrimitive,
+} from '@ui-sdk/react/collapsible';
+
+import type { ComponentProps } from 'react';
 
 import { cn, type SharedProps } from '../lib/utils';
 
-type CollapsibleProps = CollapsiblePrimitive.Root.Props & SharedProps;
+type CollapsibleProps = ComponentProps<typeof CollapsiblePrimitive> & SharedProps;
 
 function Collapsible({ testId, ...props }: CollapsibleProps) {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" data-testid={testId} {...props} />;
+  return <CollapsiblePrimitive data-slot="collapsible" data-testid={testId} {...props} />;
 }
 
-type CollapsibleTriggerProps = CollapsiblePrimitive.Trigger.Props;
+type CollapsibleTriggerProps = ComponentProps<typeof CollapsibleTriggerPrimitive>;
 
 function CollapsibleTrigger({ className, ...props }: CollapsibleTriggerProps) {
   return (
-    <CollapsiblePrimitive.Trigger
+    <CollapsibleTriggerPrimitive
       className={cn('cursor-pointer', className)}
       data-slot="collapsible-trigger"
       {...props}
@@ -22,10 +28,10 @@ function CollapsibleTrigger({ className, ...props }: CollapsibleTriggerProps) {
   );
 }
 
-type CollapsibleContentProps = CollapsiblePrimitive.Panel.Props & SharedProps;
+type CollapsibleContentProps = ComponentProps<typeof CollapsiblePanelPrimitive> & SharedProps;
 
 function CollapsibleContent({ testId, ...props }: CollapsibleContentProps) {
-  return <CollapsiblePrimitive.Panel data-slot="collapsible-content" data-testid={testId} {...props} />;
+  return <CollapsiblePanelPrimitive data-slot="collapsible-content" data-testid={testId} {...props} />;
 }
 
 export {
