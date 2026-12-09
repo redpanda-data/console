@@ -197,6 +197,12 @@ export type Payload = {
   isPayloadNull: boolean;
   encoding: MessageDataType; // actual format of the message (before the backend converted it to json)
   schemaId: number;
+  // Schema GUID that the record carries, when it refers to its schema by GUID.
+  schemaGuid?: string;
+  // Schema Registry context that schemaId was resolved in: ".name", or "." for the default.
+  schemaContext?: string;
+  // Where the record carries the schema ID or GUID.
+  schemaIdLocation?: 'payload' | 'header';
   size: number;
 
   troubleshootReport?: TroubleshootReport[];
@@ -1294,6 +1300,8 @@ export type SchemaRegistryVersionedSchema = {
   schema: string;
   references: SchemaReference[];
   metadata?: SchemaMetadata;
+  // Identifies the schema in every context. Absent on a registry without schema GUIDs.
+  guid?: string;
 };
 
 export type SchemaReference = {

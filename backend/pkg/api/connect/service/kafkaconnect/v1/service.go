@@ -11,12 +11,13 @@
 package kafkaconnect
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sort"
+	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/cloudhut/common/rest"
@@ -83,8 +84,8 @@ func (s *Service) ListConnectors(ctx context.Context, req *connect.Request[v1.Li
 	if req.Msg.GetPageSize() > 0 {
 		connectors := listConnectorsResponse.Connectors
 
-		sort.SliceStable(connectors, func(i, j int) bool {
-			return connectors[i].Name < connectors[j].Name
+		slices.SortStableFunc(connectors, func(a, b *v1.ListConnectorsResponse_ConnectorInfoStatus) int {
+			return cmp.Compare(a.Name, b.Name)
 		})
 		page, nextPageToken, err := pagination.SliceToPaginatedWithToken(connectors, int(req.Msg.GetPageSize()), req.Msg.GetPageToken(), "name", func(x *v1.ListConnectorsResponse_ConnectorInfoStatus) string {
 			return x.GetName()

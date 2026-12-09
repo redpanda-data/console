@@ -29,8 +29,7 @@ import (
 // messages. Additionally, it handles timeouts gracefully by generating specific
 // error messages for canceled requests.
 func NewConnectErrorFromRedpandaAdminAPIError(err error, prefixErrMsg string) *connect.Error {
-	var httpErr *adminapi.HTTPResponseError
-	if errors.As(err, &httpErr) {
+	if httpErr, ok := errors.AsType[*adminapi.HTTPResponseError](err); ok {
 		connectCode := CodeFromHTTPStatus(httpErr.Response.StatusCode)
 
 		adminAPIErr, err := httpErr.DecodeGenericErrorBody()

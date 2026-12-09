@@ -70,7 +70,7 @@ func TestMsgPackSerde_DeserializePayload(t *testing.T) {
 
 				assert.Equal(t, string(jd), string(payload.NormalizedPayload))
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 				assert.Equal(t, "bar", obj["Foo"])
 			},
@@ -110,7 +110,7 @@ func TestMsgPackSerde_DeserializePayload(t *testing.T) {
 					`{"array":[3,2,"1",0],"binary":"AAAAAAo=","negative":false,"num":-2.4,"positive":true}`,
 					string(payload.NormalizedPayload))
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 				assert.Equal(t, -2.4, obj["num"])
 			},

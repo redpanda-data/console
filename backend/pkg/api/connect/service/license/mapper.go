@@ -28,7 +28,7 @@ type mapper struct{}
 
 func (mapper) adminAPILicenseInformationToProto(in rpadmin.License) *v1alpha1.License {
 	year := 24 * time.Hour * 365
-	expiresAt := time.Now().Add(10 * year).Unix()
+	expiresAtSec := time.Now().Add(10 * year).Unix()
 	licenseType := v1alpha1.License_TYPE_COMMUNITY
 	organization := ""
 
@@ -39,14 +39,14 @@ func (mapper) adminAPILicenseInformationToProto(in rpadmin.License) *v1alpha1.Li
 			licenseType = v1alpha1.License_TYPE_TRIAL
 		}
 
-		expiresAt = in.Properties.Expires
+		expiresAtSec = in.Properties.Expires
 		organization = in.Properties.Organization
 	}
 
 	return &v1alpha1.License{
 		Source:       v1alpha1.License_SOURCE_REDPANDA_CORE,
 		Type:         licenseType,
-		ExpiresAt:    expiresAt,
+		ExpiresAt:    expiresAtSec,
 		Organization: organization,
 	}
 }

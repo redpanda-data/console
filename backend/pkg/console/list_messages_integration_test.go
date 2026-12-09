@@ -330,7 +330,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 		mockProgress.EXPECT().OnMessageConsumed(gomock.AssignableToTypeOf(int64Type)).Times(1)
 		mockProgress.EXPECT().OnComplete(gomock.AssignableToTypeOf(int64Type), false, "")
 
-		var fetchCalls int32
+		var fetchCalls atomic.Int32
 		mdCalls := atomic.Int32{}
 
 		fakeCluster.Control(func(req kmsg.Request) (kmsg.Response, error, bool) {
@@ -343,7 +343,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				mdCalls.Add(1)
 
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				return nil, nil, false
 			case *kmsg.ListOffsetsRequest:
@@ -369,13 +369,13 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				require.Len(fetchReq.Topics, 1)
 				require.NotEmpty(fetchReq.Topics[0].TopicID)
 
-				if atomic.LoadInt32(&fetchCalls) == 0 {
-					atomic.StoreInt32(&fetchCalls, 1)
+				if fetchCalls.Load() == 0 {
+					fetchCalls.Store(1)
 
 					require.Len(fetchReq.Topics[0].Partitions, 1)
 					assert.Equal(int64(10), fetchReq.Topics[0].Partitions[0].FetchOffset)
-				} else if atomic.LoadInt32(&fetchCalls) == 1 {
-					atomic.StoreInt32(&fetchCalls, 2)
+				} else if fetchCalls.Load() == 1 {
+					fetchCalls.Store(2)
 
 					require.Len(fetchReq.Topics[0].Partitions, 1)
 					assert.Equal(int64(20), fetchReq.Topics[0].Partitions[0].FetchOffset)
@@ -435,12 +435,12 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				return nil, nil, false
 			case *kmsg.MetadataRequest:
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				mdRes := v.ResponseKind().(*kmsg.MetadataResponse)
 				mdRes.Topics = make([]kmsg.MetadataResponseTopic, 1)
 				mdRes.Topics[0] = kmsg.NewMetadataResponseTopic()
-				mdRes.Topics[0].Topic = kmsg.StringPtr(testTopicName)
+				mdRes.Topics[0].Topic = new(testTopicName)
 				mdRes.Topics[0].Partitions = make([]kmsg.MetadataResponseTopicPartition, 1)
 				mdRes.Topics[0].Partitions[0].Partition = 0
 				mdRes.Topics[0].Partitions[0].Leader = 0
@@ -506,7 +506,7 @@ func (s *ConsoleIntegrationTestSuite) TestListMessages() {
 				return nil, nil, false
 			case *kmsg.MetadataRequest:
 				require.Len(v.Topics, 1)
-				assert.Equal(testTopicName, *(v.Topics[0].Topic))
+				assert.Equal(testTopicName, *v.Topics[0].Topic)
 
 				return nil, nil, false
 
@@ -912,7 +912,6 @@ func (o *GenericMatcher) Matches(x any) bool {
 		equal := true
 
 		for ek, ev := range expectedData {
-			ev := ev
 			if ev != obj[ek] {
 				equal = false
 				o.failedVal = ek

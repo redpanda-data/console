@@ -31,12 +31,21 @@ func (r *Regexp) UnmarshalText(b []byte) error {
 }
 
 // MarshalText marshals regexp.Regexp as string
-func (r *Regexp) MarshalText() ([]byte, error) {
+func (r Regexp) MarshalText() ([]byte, error) {
 	if r.Regexp != nil {
 		return []byte(r.String()), nil
 	}
 
 	return nil, nil
+}
+
+// AppendText shadows the embedded method, which panics on a nil regexp.
+func (r Regexp) AppendText(b []byte) ([]byte, error) {
+	if r.Regexp != nil {
+		return append(b, r.String()...), nil
+	}
+
+	return b, nil
 }
 
 // RegexpOrLiteral adds unmarshalling from json for regexp.Regexp or Literal type.
@@ -50,7 +59,7 @@ func (r *RegexpOrLiteral) String() string {
 		return r.literal
 	}
 	if r.Regexp != nil {
-		return r.String()
+		return r.Regexp.String()
 	}
 	return ""
 }
@@ -66,10 +75,19 @@ func (r *RegexpOrLiteral) UnmarshalText(b []byte) error {
 }
 
 // MarshalText marshals regexp.Regexp as string
-func (r *RegexpOrLiteral) MarshalText() ([]byte, error) {
+func (r RegexpOrLiteral) MarshalText() ([]byte, error) {
 	if r.Regexp != nil {
 		return []byte(r.String()), nil
 	}
 
 	return []byte(r.literal), nil
+}
+
+// AppendText shadows the embedded method, which panics on a nil regexp.
+func (r RegexpOrLiteral) AppendText(b []byte) ([]byte, error) {
+	if r.Regexp != nil {
+		return append(b, r.String()...), nil
+	}
+
+	return append(b, r.literal...), nil
 }

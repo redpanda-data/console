@@ -67,6 +67,10 @@ linters:
         - opinionated
         - performance
         - style
+    goconst:
+      exclude-types:
+        - Call
+        - CompositeLit
     gocyclo:
       min-complexity: 30
     gosec:
@@ -141,6 +145,8 @@ linters:
           disabled: true
         - name: deep-exit
           disabled: true
+        - name: package-naming
+          disabled: true
   exclusions:
     generated: lax
     rules:
@@ -180,11 +186,11 @@ linters:
       - linters:
           - staticcheck
         path: pkg/api/routes.go
-        text: 'SA1019: dataplanev1alpha1connect'
+        text: 'SA1019: .*dataplanev1alpha1connect'
       - linters:
           - staticcheck
         path: (.+)/v1alpha1/service.go
-        text: 'SA1019: dataplanev1alpha1connect'
+        text: 'SA1019: .*dataplanev1alpha1connect'
       - linters:
           - noctx
         path: (.+).go

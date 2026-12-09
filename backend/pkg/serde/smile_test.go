@@ -50,7 +50,7 @@ func TestSmileSerde_DeserializePayload(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, `{"\"abKey\"":3,"foo":false}`, string(jsonBytes))
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 				assert.Equal(t, false, obj["foo"])
 			},

@@ -22,7 +22,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -184,18 +183,11 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		rcl, err := sr.NewClient(sr.URLs(s.registryAddress))
 		require.NoError(err)
 
-		_, err = rcl.Contexts(t.Context())
-		if err != nil {
-			t.Skipf("this Redpanda image has no schema registry contexts: %v", err)
-		}
-
 		testTopicName := testutil.TopicNameForTest("serde_schema_protobuf_context")
 		_, err = s.kafkaAdminClient.CreateTopic(ctx, 1, 1, map[string]*string{
 			schemacache.TopicConfigSchemaRegistryContext: &contextCfg,
 		}, testTopicName)
-		if err != nil {
-			t.Skipf("this Redpanda image does not support the %s topic config: %v", schemacache.TopicConfigSchemaRegistryContext, err)
-		}
+		require.NoError(err)
 
 		defer func() {
 			_, err := s.kafkaAdminClient.DeleteTopics(ctx, testTopicName)
@@ -209,15 +201,12 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 			Schema: string(protoFile),
 			Type:   sr.TypeProtobuf,
 		})
-		if err != nil {
-			t.Skipf("schema registry contexts are not enabled on this Redpanda image: %v", err)
-		}
+		require.NoError(err)
 		require.NotNil(ss)
 
 		contexts, err := rcl.Contexts(t.Context())
-		if err != nil || !slices.Contains(contexts, schemaContext) {
-			t.Skipf("schema registry contexts are not enabled on this Redpanda image (contexts: %v, error: %v)", contexts, err)
-		}
+		require.NoError(err)
+		require.Contains(contexts, schemaContext)
 
 		var serde sr.Serde
 		serde.Register(
@@ -399,15 +388,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("payload size is < 5 for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype found for the given topic 'test.redpanda.console.serde_plain_json'. Check your configured protobuf mappings", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_plain_json", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -520,15 +509,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("payload size is < 5 for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype found for the given topic 'test.redpanda.console.serde_plain_json_deserializer_option'. Check your configured protobuf mappings", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_plain_json_deserializer_option", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -636,15 +625,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("payload size is < 5 for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype found for the given topic 'test.redpanda.console.serde_plain_json_bad_value_deser'. Check your configured protobuf mappings", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_plain_json_bad_value_deser", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -770,11 +759,11 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Value.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Value.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Value.Troubleshooting[2].SerdeName)
-		assert.Equal("incorrect magic byte for json schema", dr.Value.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x12", dr.Value.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Value.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Value.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Value.Troubleshooting[4].SerdeName)
-		assert.Equal("incorrect magic byte for avro", dr.Value.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x12", dr.Value.Troubleshooting[4].Message)
 
 		// check key
 		keyObj, ok := dr.Key.DeserializedPayload.(string)
@@ -797,15 +786,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("payload size is < 5 for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype mapping found for the record key of topic 'test.redpanda.console.serde_plain_protobuf'", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_plain_protobuf", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -1050,11 +1039,11 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Value.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Value.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Value.Troubleshooting[2].SerdeName)
-		assert.Equal("incorrect magic byte for json schema", dr.Value.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x08", dr.Value.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Value.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Value.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Value.Troubleshooting[4].SerdeName)
-		assert.Equal("incorrect magic byte for avro", dr.Value.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x08", dr.Value.Troubleshooting[4].Message)
 
 		// check key
 		keyObj, ok := dr.Key.DeserializedPayload.(string)
@@ -1077,15 +1066,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("payload size is < 5 for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x34", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x34", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype mapping found for the record key of topic 'test.redpanda.console.serde_plain_protobuf_ref'", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x34", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_plain_protobuf_ref", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -1249,15 +1238,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("payload size is < 5 for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x32", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x32", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype found for the given topic 'test.redpanda.console.serde_schema_protobuf'. Check your configured protobuf mappings", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("payload size is <= 5", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x32", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_schema_protobuf", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -1607,15 +1596,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("incorrect magic byte for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x67", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("incorrect magic byte for avro", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x67", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype found for the given topic 'test.redpanda.console.serde_schema_protobuf_multi'. Check your configured protobuf mappings", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("incorrect magic byte for protobuf schema", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x67", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_schema_protobuf_multi", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -2091,15 +2080,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("incorrect magic byte for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("incorrect magic byte for avro", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype found for the given topic 'test.redpanda.console.serde_schema_protobuf_ref'. Check your configured protobuf mappings", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("incorrect magic byte for protobuf schema", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x31", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_schema_protobuf_ref", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)
@@ -2306,8 +2295,6 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		require.NoError(err)
 
 		for _, cr := range records {
-			cr := cr
-
 			if string(cr.Key) == msg.Id {
 				dr := serdeSvc2.DeserializeRecord(t.Context(), cr, DeserializationOptions{Troubleshoot: true})
 				require.NotNil(dr)
@@ -2336,7 +2323,7 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 				type v1_2Order struct {
 					Version    int32     `json:"version,omitempty"`
 					Id         string    `json:"id,omitempty"`
-					CreatedAt  time.Time `json:"createdAt,omitempty"`
+					CreatedAt  time.Time `json:"createdAt"`
 					OrderValue int32     `json:"orderValue,omitempty"`
 				}
 
@@ -2844,15 +2831,15 @@ func (s *SerdeIntegrationTestSuite) TestDeserializeRecord() {
 		assert.Equal(string(PayloadEncodingJSON), dr.Key.Troubleshooting[1].SerdeName)
 		assert.Equal("first byte indicates this it not valid JSON, expected brackets", dr.Key.Troubleshooting[1].Message)
 		assert.Equal(string(PayloadEncodingJSONSchema), dr.Key.Troubleshooting[2].SerdeName)
-		assert.Equal("incorrect magic byte for json schema", dr.Key.Troubleshooting[2].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x6f", dr.Key.Troubleshooting[2].Message)
 		assert.Equal(string(PayloadEncodingXML), dr.Key.Troubleshooting[3].SerdeName)
 		assert.Equal("first byte indicates this it not valid XML", dr.Key.Troubleshooting[3].Message)
 		assert.Equal(string(PayloadEncodingAvro), dr.Key.Troubleshooting[4].SerdeName)
-		assert.Equal("incorrect magic byte for avro", dr.Key.Troubleshooting[4].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x6f", dr.Key.Troubleshooting[4].Message)
 		assert.Equal(string(PayloadEncodingProtobuf), dr.Key.Troubleshooting[5].SerdeName)
 		assert.Equal("failed to get message descriptor for payload: no prototype found for the given topic 'test.redpanda.console.serde_schema_avro_ref'. Check your configured protobuf mappings", dr.Key.Troubleshooting[5].Message)
 		assert.Equal(string(PayloadEncodingProtobufSchema), dr.Key.Troubleshooting[6].SerdeName)
-		assert.Equal("incorrect magic byte for protobuf schema", dr.Key.Troubleshooting[6].Message)
+		assert.Equal("payload has no schema ID: unknown magic byte 0x6f", dr.Key.Troubleshooting[6].Message)
 		assert.Equal(string(PayloadEncodingMsgPack), dr.Key.Troubleshooting[7].SerdeName)
 		assert.Equal("message pack encoding not configured for topic: test.redpanda.console.serde_schema_avro_ref", dr.Key.Troubleshooting[7].Message)
 		assert.Equal(string(PayloadEncodingSmile), dr.Key.Troubleshooting[8].SerdeName)

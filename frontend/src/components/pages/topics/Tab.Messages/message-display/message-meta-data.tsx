@@ -11,41 +11,34 @@
 
 import type React from 'react';
 
-import { MessageSchema } from './message-schema';
-import type { Payload, TopicMessage } from '../../../../../state/rest-interfaces';
+import { MessageSchemaTable } from './message-schema-table';
+import type { TopicMessage } from '../../../../../state/rest-interfaces';
 import { numberToThousandsString } from '../../../../../utils/tsx-utils';
 import { prettyBytes, titleCase } from '../../../../../utils/utils';
 
-// For example `Avro (12 / 1.2 kB)`, where 12 is the schema ID when there is one.
-function describeValue(value: Payload): string {
-  const schemaPrefix = value.schemaId > 0 ? `${value.schemaId} / ` : '';
-  return `${titleCase(value.encoding)} (${schemaPrefix}${prettyBytes(value.size)})`;
-}
-
-export const MessageMetaData = (props: { msg: TopicMessage; topicName?: string }) => {
+export const MessageMetaData = (props: { msg: TopicMessage }) => {
   const msg = props.msg;
   const data: { [k: string]: React.ReactNode } = {
     Partition: msg.partitionID,
     Offset: numberToThousandsString(msg.offset),
     Key: msg.key.isPayloadNull ? 'Null' : `${titleCase(msg.key.encoding)} (${prettyBytes(msg.key.size)})`,
-    Value: msg.value.isPayloadNull ? 'Null' : describeValue(msg.value),
+    Value: msg.value.isPayloadNull ? 'Null' : `${titleCase(msg.value.encoding)} (${prettyBytes(msg.value.size)})`,
     Headers: msg.headers.length > 0 ? `${msg.headers.length}` : 'No headers set',
     Compression: msg.compression,
     Transactional: msg.isTransactional ? 'true' : 'false',
   };
 
-  if (msg.value.schemaId) {
-    data.Schema = <MessageSchema schemaId={msg.value.schemaId} topicName={props.topicName} />;
-  }
-
   return (
-    <div className="my-6 flex gap-10">
-      {Object.entries(data).map(([k, v]) => (
-        <div className="flex flex-col gap-[0.4em]" key={k}>
-          <div className="text-body-lg font-semibold">{k}</div>
-          <div className="text-body">{v}</div>
-        </div>
-      ))}
+    <div className="my-6 flex flex-col gap-6">
+      <div className="flex gap-10">
+        {Object.entries(data).map(([k, v]) => (
+          <div className="flex flex-col gap-[0.4em]" key={k}>
+            <div className="text-body-lg font-semibold">{k}</div>
+            <div className="text-body">{v}</div>
+          </div>
+        ))}
+      </div>
+      <MessageSchemaTable msg={msg} />
     </div>
   );
 };

@@ -12,6 +12,7 @@ package serde
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 
@@ -42,12 +43,7 @@ func (r *requestRecorder) intercept(_ http.ResponseWriter, req *http.Request) bo
 func (r *requestRecorder) requested(path string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, p := range r.paths {
-		if p == path {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(r.paths, path)
 }
 
 func newSchemaContextTestService(t *testing.T, registryURL string) *Service {

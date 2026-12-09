@@ -107,11 +107,11 @@ func (s *Service) GetKafkaInfo(ctx context.Context, _ *connect.Request[v1alpha1.
 
 		apiVersions, err := adminCl.ApiVersions(ctx)
 		if err != nil {
-			s.logger.Warn("failed to request kafka version", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "failed to request kafka version", slog.Any("error", err))
 		}
 		apiVersions.Each(func(versions kadm.BrokerApiVersions) {
 			if versions.Err != nil {
-				s.logger.Warn("failed to request kafka version", slog.Int("broker_id", int(versions.NodeID)), slog.Any("error", versions.Err))
+				s.logger.WarnContext(ctx, "failed to request kafka version", slog.Int("broker_id", int(versions.NodeID)), slog.Any("error", versions.Err))
 				return
 			}
 			clusterVersion = versions.VersionGuess()
@@ -208,7 +208,7 @@ func (s *Service) GetRedpandaInfo(ctx context.Context, _ *connect.Request[v1alph
 	grp.Go(func() error {
 		brokers, err := redpandaCl.Brokers(grpCtx)
 		if err != nil {
-			s.logger.Warn("failed to request redpanda brokers", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "failed to request redpanda brokers", slog.Any("error", err))
 		} else {
 			version = s.redpandaStatusChecker.clusterVersionFromBrokerList(brokers)
 		}
@@ -219,7 +219,7 @@ func (s *Service) GetRedpandaInfo(ctx context.Context, _ *connect.Request[v1alph
 	grp.Go(func() error {
 		users, err := redpandaCl.ListUsers(ctx)
 		if err != nil {
-			s.logger.Warn("failed to list users via redpanda admin api", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "failed to list users via redpanda admin api", slog.Any("error", err))
 		} else {
 			userCount = int32(len(users))
 		}

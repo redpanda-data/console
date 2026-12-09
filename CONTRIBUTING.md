@@ -1,28 +1,38 @@
 # Contributing to Redpanda Console
 
-Welcome! This guide is intended to help developers that are new to the community
-navigate the process of making contributions to Redpanda Console. Please be
-sure to also checkout our [code of conduct](https://github.com/redpanda-data/redpanda/blob/dev/CODE_OF_CONDUCT.md).
-We work hard to make this a welcoming community for all, and we're excited that 
-you are here!
+Welcome, and thank you for your interest in Redpanda Console! Please be sure to
+also check out our [code of conduct](https://github.com/redpanda-data/redpanda/blob/dev/CODE_OF_CONDUCT.md).
+We work hard to make this a welcoming community for all.
 
-The basics:
+## External Contributions
 
-* Use the [Issue Tracker](https://github.com/redpanda-data/console/issues) to
-  report bugs, crashes, performance issues, etc... Please include as much detail
-  as possible.
+Submit external source code contributions as [GitHub issues](https://github.com/redpanda-data/console/issues). Each issue must define:
 
-* We ask that developers sign our [contributor license
-  agreement](https://github.com/redpanda-data/redpanda/tree/dev/licenses). The
-  process of signing the CLA is automated, and you'll be prompted instructions
-  the first time you submit a pull request to the project.
+- The problem and its impact.
+- Steps to reproduce, if applicable.
+- The proposed solution and its technical rationale.
+- Acceptance criteria and expected behavior.
+- A link to a reference implementation, if available.
 
-## Recommended Steps to contribute
+AI has made code generation easier. However, the increase in security attacks and spam has led us to temporarily suspend external pull requests. Our engineering teams and coding agents will work from GitHub issues.
 
-1. Read this contributing guide
-2. Setup local dev environment
-3. If you want to work on a new feature, coordinate with the maintainers first
-4. Submit changes
+Redpanda powers some of the world's most critical systems across government, transportation, payments, and logistics. We must maintain high standards of code quality, correctness, and security.
+
+We intend to resume external pull requests when we can safely accept and verify contributions at scale.
+
+For a bug in Console, also include the Console version, how you deploy it
+(Docker, binary, Helm), and your Kafka or Redpanda version. Add logs or
+screenshots if you have them.
+
+## Developer guide
+
+The rest of this guide is for Redpanda team members working on Console, and for
+anyone who wants to build and run Console locally.
+
+We ask that developers sign our [contributor license
+agreement](https://github.com/redpanda-data/redpanda/tree/dev/licenses). The
+process of signing the CLA is automated, and you'll be prompted instructions
+the first time you submit a pull request to the project.
 
 ### Setup local dev environment
 
@@ -60,8 +70,7 @@ your IDE so that you can attach your debugger on startup as well.
 
 ## Submitting changes
 
-We use a standard GitHub fork + pull request model for merging and reviewing
-changes. New pull requests should be made against the upstream `master` branch.
+Redpanda team members open pull requests against the `master` branch.
 After a pull request is opened it will be reviewed, and merged after
 passing continuous integration tests and being accepted by a project or
 sub-system maintainer.

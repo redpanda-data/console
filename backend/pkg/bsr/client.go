@@ -198,7 +198,7 @@ func (c *Client) fetchFromBSR(ctx context.Context, messageName, commit string) (
 	protoFiles.RangeFiles(func(fd protoreflect.FileDescriptor) bool {
 		file, err := linker.NewFileRecursive(fd)
 		if err != nil {
-			c.logger.Error("failed to create linker file", "file", fd.Path(), "error", err)
+			c.logger.ErrorContext(ctx, "failed to create linker file", slog.String("file", fd.Path()), slog.Any("error", err))
 			return true // continue
 		}
 		linkerFiles = append(linkerFiles, file)

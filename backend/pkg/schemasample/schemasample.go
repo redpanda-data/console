@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/bufbuild/protocompile/linker"
@@ -383,9 +384,7 @@ func collectJSONDefs(root any) map[string]any {
 	}
 	for _, key := range []string{"$defs", "definitions"} {
 		if m, ok := r[key].(map[string]any); ok {
-			for k, v := range m {
-				out[k] = v
-			}
+			maps.Copy(out, m)
 		}
 	}
 	return out

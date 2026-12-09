@@ -79,13 +79,14 @@ func (p *streamProgressReporter) reportProgress() {
 		BytesConsumed:    p.bytesConsumed.Load(),
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Progress{
 				Progress: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream reportProgress", slog.Any("error", err))
 	}
 }
@@ -98,13 +99,14 @@ func (p *streamProgressReporter) OnPhase(name string) {
 		Phase: name,
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Phase{
 				Phase: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnPhase", slog.Any("error", err))
 	}
 }
@@ -156,59 +158,18 @@ func (p *streamProgressReporter) OnMessage(message *console.TopicMessage) {
 		Timestamp:       message.Timestamp,
 		Compression:     compression,
 		IsTransactional: message.IsTransactional,
-		Key: &v1alpha.KafkaRecordPayload{
-			OriginalPayload:   message.Key.OriginalPayload,
-			PayloadSize:       int32(message.Key.PayloadSizeBytes),
-			NormalizedPayload: message.Key.NormalizedPayload,
-			IsPayloadTooLarge: message.Key.IsPayloadTooLarge,
-			Encoding:          toProtoEncoding(message.Key.Encoding),
-		},
-		Value: &v1alpha.KafkaRecordPayload{
-			OriginalPayload:   message.Value.OriginalPayload,
-			PayloadSize:       int32(message.Value.PayloadSizeBytes),
-			NormalizedPayload: message.Value.NormalizedPayload,
-			IsPayloadTooLarge: message.Value.IsPayloadTooLarge,
-			Encoding:          toProtoEncoding(message.Value.Encoding),
-		},
+		Key:             toProtoRecordPayload(message.Key),
+		Value:           toProtoRecordPayload(message.Value),
 	}
 
-	if message.Key.SchemaID != nil {
-		schemaID := int32(*message.Key.SchemaID)
-		data.Key.SchemaId = &schemaID
-	}
-
-	if message.Value.SchemaID != nil {
-		schemaID := int32(*message.Value.SchemaID)
-		data.Value.SchemaId = &schemaID
-	}
-
-	data.Key.TroubleshootReport = make([]*v1alpha.TroubleshootReport, 0, len(message.Key.Troubleshooting))
-	for _, ts := range message.Key.Troubleshooting {
-		data.Key.TroubleshootReport = append(
-			data.Key.TroubleshootReport, &v1alpha.TroubleshootReport{
-				SerdeName: ts.SerdeName,
-				Message:   ts.Message,
-			},
-		)
-	}
-
-	data.Value.TroubleshootReport = make([]*v1alpha.TroubleshootReport, 0, len(message.Value.Troubleshooting))
-	for _, ts := range message.Value.Troubleshooting {
-		data.Value.TroubleshootReport = append(
-			data.Value.TroubleshootReport, &v1alpha.TroubleshootReport{
-				SerdeName: ts.SerdeName,
-				Message:   ts.Message,
-			},
-		)
-	}
-
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Data{
 				Data: data,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnMessage", slog.Any("error", err))
 	}
 }
@@ -225,13 +186,14 @@ func (p *streamProgressReporter) OnComplete(elapsedMs int64, isCancelled bool, n
 		NextPageToken:    nextPageToken,
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Done{
 				Done: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnComplete", slog.Any("error", err))
 	}
 }
@@ -244,13 +206,14 @@ func (p *streamProgressReporter) OnError(message string) {
 		Message: message,
 	}
 
-	if err := p.stream.Send(
+	err := p.stream.Send(
 		&v1alpha.ListMessagesResponse{
 			ControlMessage: &v1alpha.ListMessagesResponse_Error{
 				Error: msg,
 			},
 		},
-	); err != nil {
+	)
+	if err != nil {
 		p.logger.Error("send error in stream OnError", slog.Any("error", err))
 	}
 }

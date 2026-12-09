@@ -204,8 +204,7 @@ func groupState(ctx context.Context, adminCl *kadm.Client, groupID string) (stri
 
 	consumer, err := adminCl.DescribeConsumerGroups(ctx, groupID)
 	if err != nil {
-		var ae *kadm.AuthError
-		if errors.As(err, &ae) {
+		if _, ok := errors.AsType[*kadm.AuthError](err); ok {
 			return "", errorToRestError(err)
 		}
 		// The broker has no ConsumerGroupDescribe, so the classic answer stands.

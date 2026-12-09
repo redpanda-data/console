@@ -40,7 +40,7 @@ func TestJsonSerde_DeserializePayload(t *testing.T) {
 
 				assert.Equal(t, `{"name": "John", "age": 30}`, string(payload.NormalizedPayload))
 
-				obj, ok := (payload.DeserializedPayload).(map[string]any)
+				obj, ok := payload.DeserializedPayload.(map[string]any)
 				require.Truef(t, ok, "parsed payload is not of type map[string]any")
 				assert.Equal(t, "John", obj["name"])
 				assert.EqualValues(t, 30, obj["age"])

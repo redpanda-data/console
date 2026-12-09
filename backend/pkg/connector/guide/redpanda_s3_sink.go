@@ -19,9 +19,7 @@ func NewRedpandaAwsS3SinkGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.redpanda.kafka.connect.s3.S3SinkConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			topicsToExport(),

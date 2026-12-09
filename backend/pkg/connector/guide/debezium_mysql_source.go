@@ -19,9 +19,7 @@ func NewDebeziumMySQLGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "io.debezium.connector.mysql.MySqlConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			{

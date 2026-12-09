@@ -11,11 +11,12 @@
 package transform
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 
 	commonv1alpha1 "buf.build/gen/go/redpandadata/common/protocolbuffers/go/redpanda/api/common/v1alpha1"
@@ -103,8 +104,8 @@ func (s *Service) ListTransforms(ctx context.Context, c *connect.Request[v1alpha
 	// Add pagination
 	var nextPageToken string
 	if c.Msg.GetPageSize() > 0 {
-		sort.SliceStable(transformsProto, func(i, j int) bool {
-			return transformsProto[i].Name < transformsProto[j].Name
+		slices.SortStableFunc(transformsProto, func(a, b *v1alpha2.TransformMetadata) int {
+			return cmp.Compare(a.Name, b.Name)
 		})
 		page, token, err := pagination.SliceToPaginatedWithToken(transformsProto, int(c.Msg.PageSize), c.Msg.GetPageToken(), "name", func(x *v1alpha2.TransformMetadata) string {
 			return x.GetName()

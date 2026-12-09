@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [],
+  "plugins": ["typescript"],
   "jsPlugins": ["./lint-rules/index.ts"],
   "categories": {
     "correctness": "off",
@@ -18,11 +18,14 @@
     "console/no-wall-clock-in-tests": "error",
     "console/no-test-timeout-or-unreasoned-skip": "error",
     "console/require-suppression-reason": "error",
-    "console/no-native-title-tooltip": "error"
+    "console/no-native-title-tooltip": "error",
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
+    "typescript/no-for-in-array": "error",
+    "typescript/no-array-delete": "error"
   },
   "options": {
     "reportUnusedDisableDirectives": "error",
-    "typeAware": false,
+    "typeAware": true,
     "typeCheck": false
   },
   "ignorePatterns": [

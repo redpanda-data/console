@@ -16,6 +16,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -43,8 +44,8 @@ func NewSlogLogger(opts ...Option) *slog.Logger {
 
 	// Build handler chain - handlers run in the order they were added
 	// Apply handlers in reverse order so the first added handler is the outermost
-	for i := len(cfg.handlers) - 1; i >= 0; i-- {
-		handler = cfg.handlers[i](handler)
+	for _, v := range slices.Backward(cfg.handlers) {
+		handler = v(handler)
 	}
 
 	// Add default attributes if any

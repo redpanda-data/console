@@ -74,8 +74,7 @@ func (s Service) ListLicenses(ctx context.Context, _ *connect.Request[v1alpha1.L
 	s.logger.InfoContext(ctx, "core license info", slog.Any("license", coreLicense))
 
 	if err != nil {
-		var httpErr *rpadmin.HTTPResponseError
-		if errors.As(err, &httpErr) {
+		if httpErr, ok := errors.AsType[*rpadmin.HTTPResponseError](err); ok {
 			errStr := err.Error()
 			errorBody, err := httpErr.DecodeGenericErrorBody()
 			if err == nil {

@@ -19,9 +19,7 @@ func NewBigQuerySinkGuide(opts ...Option) Guide {
 	}
 
 	return &WizardGuide{
-		DefaultGuide: DefaultGuide{
-			options: o,
-		},
+		options:   o,
 		className: "com.wepay.kafka.connect.bigquery.BigQuerySinkConnector",
 		wizardSteps: []model.ValidationResponseStep{
 			topicsToExport(),
