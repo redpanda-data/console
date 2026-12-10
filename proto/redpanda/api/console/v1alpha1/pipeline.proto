@@ -93,7 +93,7 @@ message StreamPipelineLogsRequest {
     (buf.validate.field).string.pattern = "^[A-Za-z0-9-_/]+$"
   ];
   // Number of recent lines to send for each container before following.
-  // Defaults to 1000.
+  // 0, like unset, sends 1000.
   int32 tail_lines = 2 [(buf.validate.field).int32 = {
     gte: 0
     lte: 10000
@@ -111,6 +111,7 @@ message StreamPipelineLogsResponse {
 
 // PipelineLogEntry is a log line written by a pipeline's workload.
 message PipelineLogEntry {
+  // When Kubernetes recorded the line. Always set.
   google.protobuf.Timestamp time = 1;
   string level = 2;
   string message = 3;
