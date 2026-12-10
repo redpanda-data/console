@@ -62,7 +62,7 @@ Each part has one job, which is also where to look when something breaks:
 | Part | Owns | Does not |
 |---|---|---|
 | Console | Login, RBAC (`admin` to change pipelines), the UI | Talk to Kubernetes; it has no Kubernetes client at all |
-| Pipeline API (Redpanda Operator) | The dataplane pipeline and secret API on `Pipeline` resources: mapping, validation (component catalog, lint, the superuser check), Kubernetes Secrets, pod logs | Log users in or authorize them; it trusts Console's token and forwarded user |
+| Pipeline API (Redpanda Operator) | The dataplane pipeline and secret API on `Pipeline` resources: mapping, validation (component catalog, lint, the superuser check), Kubernetes Secrets, pod logs | Log users in or authorize them; it verifies Console's token and trusts the user Console forwards |
 | Connect controller (Redpanda Operator) | Running pipelines: Deployments, the lint init container, cluster binding, status | Know about Console |
 
 The pipeline API serves the component list, config schema and lint, as Cloud's pipeline service
@@ -73,15 +73,24 @@ does, so they match the Connect image pipelines run and the components it turns 
 - **"The pipeline API at … is unreachable"** in Console: the pipeline API pod, its Service, or
   the NetworkPolicy. Console's `redpandaConnect.kubernetes.address` must match the Service, as `host:port`
   with an optional `http://` or `https://` and no path.
-- **"The pipeline API rejected Console's token"**: the pipeline API logs why (`rejected a call`, with a
-  `reason`): Console's service account is not in its `serviceAccounts`, the token is for another
-  audience (Console's projected token must use `redpanda-pipeline-api`), Kubernetes did not
-  authenticate it, or, with a shared token, the two tokens differ.
+- **"The pipeline API rejected Console's token"**: the pipeline API logs why, as `rejected a call` with a
+  `reason`:
+  - `not a service account token for the pipeline API`: the token is not for the
+    `redpanda-pipeline-api` audience, or `tokenFilepath` names another file.
+  - `not a token of one of the pipeline API's serviceAccounts`, or `<user> is not one of the pipeline API's
+    serviceAccounts`: Console runs as a service account the pipeline API does not list.
+  - `the token is not bound to a pod`: the token came from `kubectl create token` or the TokenRequest API
+    without a pod; the pipeline API accepts only projected tokens.
+  - `Kubernetes did not authenticate the token`, followed by Kubernetes' reason, such as a deleted pod.
+  - With only a shared token configured, `rejected a call without the pipeline API's token`: the two
+    tokens differ.
+- **"The pipeline API cannot verify service account tokens: its service account may not create
+  tokenreviews"**: the ClusterRoleBinding that lets the pipeline API create TokenReviews is missing.
 - **"The pipeline API refused Console"**: with the pipeline API's `tls.clientCaFile` set, Console's
   `tls.certFilepath` is missing or not signed by that CA; otherwise the pipeline API's own service account
   lacks a permission from its Role, which the message names.
 - **The pipeline API pod is not ready**: its log says why (`not ready`), usually the Role, a missing
-  `Pipeline` CRD, with the secret store on a Role without the `secrets` rule, or, with `serviceAccounts`,
+  `Pipeline` CRD, with the secret store on, a Role without the `secrets` rule, or, with `serviceAccounts`,
   the missing ClusterRole that lets it create TokenReviews.
 - **A `Console` resource with `spec.pipelines`**: its `PipelineAPIDeployed` condition says whether the
   operator deployed the pipeline API, and why not
@@ -96,7 +105,8 @@ does, so they match the Connect image pipelines run and the components it turns 
 
 ## Requirements
 
-- Redpanda Operator 26.3 or later, with the Connect controller enabled:
+- Redpanda Operator 26.3 or later, with the Connect controller enabled. While in preview, install the
+  chart from the branch, `./operator/chart`, with the image settings from the Preview note:
 
   ```bash
   helm upgrade --install redpanda-operator redpanda/operator \
@@ -115,8 +125,10 @@ does, so they match the Connect image pipelines run and the components it turns 
   pipelines' namespace (see [RBAC](#rbac)). The operator deploys it for a `Console` resource with
   `spec.pipelines`.
 - Console with an enterprise license, [authentication](#security) enabled, and your user bound to the
-  `admin` role in `authorization.roleBindings` to change pipelines. Console runs as its own service
-  account, not the namespace's default one that pipelines run as, and needs no Kubernetes permissions.
+  `admin` role in `authorization.roleBindings` to change pipelines. Console needs no Kubernetes
+  permissions. It must run as its own service account, not the namespace's default one: pipelines run
+  as that one unless they name another, and a pipeline that can mount a token for the pipeline API's
+  audience could then call the pipeline API as Console.
 
 ## Deploy with the Redpanda Operator
 
@@ -138,12 +150,15 @@ spec:
     # refused without it, unless allowBootstrapUser is true.
     userRef: {name: connect-pipelines}
     # allowBootstrapUser: false
-    # The pipeline API's container resources. Defaults to 50m CPU and 64Mi requested, 256Mi limit.
-    # resources: {}
+    # The pipeline API's container resources. Setting them replaces the defaults, which are these:
+    # resources:
+    #   requests: {cpu: 50m, memory: 64Mi}
+    #   limits: {memory: 256Mi}
   # While in preview, the Console Enterprise image from the branch (see the Preview note):
   # image: {repository: redpandadata/console-unstable, tag: UX-190-self-hosted-rpcn-<short commit>}
   # Plus Console's own settings: its license, authentication in config.authentication, and an
   # admin role binding in config.authorization.roleBindings for the users who change pipelines.
+  # Leave config.redpandaConnect and config.secretStore unset: the operator sets them.
 ```
 
 The operator then:
@@ -153,29 +168,36 @@ The operator then:
   and a NetworkPolicy that admits only Console;
 - creates a ClusterRole and ClusterRoleBinding, `redpanda-pipeline-api:<namespace>:<console>`, that let it
   create TokenReviews;
-- configures the pipeline API with the cluster reference, the User, the Schema Registry address
-  pipelines get as `${REDPANDA_SCHEMA_REGISTRY_URL}`, the Kubernetes secret store, and Console's service
-  account as the only caller;
+- configures the pipeline API with the cluster reference, the User, the Schema Registry address of the
+  cluster's Service, which pipelines get as `${REDPANDA_SCHEMA_REGISTRY_URL}`, the Kubernetes secret
+  store, and Console's service account as the only caller;
 - sets Console's `redpandaConnect.kubernetes` and `secretStore.kubernetes`, and mounts a projected token
   of Console's service account for the pipeline API.
 
-The `PipelineAPIDeployed` condition on the `Console` is `True` once this is done. It is `False` with the
-reason `ConnectControllerDisabled`, `UnsupportedCluster` (no `cluster.clusterRef` to a Redpanda in the
-Console's namespace), `UnsupportedServiceAccount` (Console runs as `default`) or `PermissionsFailed`.
+The `PipelineAPIDeployed` condition on the `Console` is `True` once this is done. It is `False`, with a
+message, and the operator deploys nothing for the reasons:
+
+- `ConnectControllerDisabled`: the operator does not run its Connect controller.
+- `UnsupportedCluster`: no `cluster.clusterRef` to a Redpanda in the Console's namespace.
+- `UnsupportedServiceAccount`: Console runs as the `default` service account.
+- `ConflictingConfig`: `config` sets `redpandaConnect` or `secretStore`.
+- `Invalid`: for example a `userRef` that is not a valid name.
+- `PermissionsFailed`: the operator could not create the ClusterRole and ClusterRoleBinding for
+  TokenReviews; the message says why. The pipeline API is deployed, but cannot verify Console yet.
 Turning `spec.pipelines` off, or deleting the `Console`, removes all of it; `Pipeline` resources and
 pipeline secrets stay.
 
 ## Deploy the pipeline API yourself
 
-For a Console installed otherwise, such as with its Helm chart. Console, with a projected token of its
-service account (these are Console Helm chart values):
+For a Console installed otherwise, such as with its Helm chart, deploy the pipeline API yourself and give
+Console a projected token of its service account. These are Console Helm chart values:
 
 ```yaml
 extraVolumes:
   - name: pipeline-api-token
     projected:
       sources:
-        # The kubelet replaces the token before it expires; 600 seconds is the shortest it allows.
+        # The kubelet replaces the token before it expires. The API server's minimum is 600 seconds.
         - serviceAccountToken: {audience: redpanda-pipeline-api, expirationSeconds: 600, path: token}
 extraVolumeMounts:
   - {name: pipeline-api-token, mountPath: /var/run/secrets/redpanda.com/pipeline-api, readOnly: true}
@@ -186,7 +208,9 @@ config:
       # The pipeline API's Service.
       address: redpanda-connect-api.redpanda.svc:8080
       # Read for every call. The pipeline API's serviceAccounts must name Console's service account,
-      # which the Console chart names <release>-console.
+      # usually <release>-console with the Console chart; check with
+      # kubectl get deploy <console> -o jsonpath='{..serviceAccountName}'. Console refuses the
+      # service account token Kubernetes mounts for its own API, which is not for this audience.
       tokenFilepath: /var/run/secrets/redpanda.com/pipeline-api/token
       # For a Console outside the cluster, the pipeline API's shared token instead, at least 32
       # characters, for example from the REDPANDACONNECT_KUBERNETES_TOKEN environment variable.
@@ -216,10 +240,12 @@ The pipeline API reads its config file from `--config` (or `CONFIG_FILEPATH`):
 
 ```yaml
 listen: ":8080"
-# The service accounts that may call the API, with a token Kubernetes issued them for tokenAudience,
-# verified with a TokenReview. The namespace defaults to the pipelines'.
+# The service accounts that may call the API, with a projected token Kubernetes issued them for
+# tokenAudience, verified with a TokenReview. The namespace defaults to the pipelines'; set it for a
+# Console in another namespace.
 serviceAccounts:
   - name: redpanda-console
+    # namespace: console
 # tokenAudience: redpanda-pipeline-api
 # For a Console outside the cluster: a shared token, at least 32 characters.
 # REDPANDA_CONNECT_API_TOKEN overrides it, so it can come from a Secret.
@@ -294,10 +320,11 @@ spec:
           image: localhost/redpanda-operator:dev
           command: ["/redpanda-operator", "pipeline-api", "--config", "/etc/pipeline-api/config.yaml"]
           ports: [{name: http, containerPort: 8080}]
-          # /readyz fails until the API has listed Pipelines and created a TokenReview once, so a
-          # missing CRD, Role or ClusterRole keeps a new pod out of service; after that, a Kubernetes
-          # API outage shows on each call instead. With tls.enabled, add `scheme: HTTPS` to both.
-          readinessProbe: {httpGet: {path: /readyz, port: http}}
+          # /readyz fails until the API has listed Pipelines, the pipeline Secrets with the secret
+          # store on, and created a TokenReview once, so a missing CRD, Role or ClusterRole keeps a new
+          # pod out of service; after that, a Kubernetes API outage shows on each call instead. With
+          # tls.enabled, add `scheme: HTTPS` to both. The check makes up to three Kubernetes API calls.
+          readinessProbe: {httpGet: {path: /readyz, port: http}, timeoutSeconds: 5}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
           volumeMounts: [{name: config, mountPath: /etc/pipeline-api}]
       volumes: [{name: config, configMap: {name: redpanda-connect-api}}]
@@ -310,7 +337,7 @@ spec:
   ports: [{name: http, port: 8080, targetPort: http}]
 ---
 # Only Console reaches the pipeline API. With Console in another namespace, add a namespaceSelector
-# for that namespace to the same `from` entry.
+# for that namespace to the same `from` entry, and its namespace to the API's serviceAccounts.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: redpanda-connect-api, namespace: redpanda}
@@ -449,11 +476,12 @@ A pipeline runs whatever components its configuration names, inside your Kuberne
 pipeline's Kafka identity. Treat changing a pipeline like deploying code. Console and the pipeline API
 enforce this:
 
-- **Console's token.** The pipeline API accepts only a token Kubernetes issued to one of its
-  `serviceAccounts` for its audience: Console's projected token, which expires within ten minutes and
-  stops working within a minute of its pod being deleted. Console still tells the pipeline API which user
-  a call is for, so whoever can use Console's service account, such as by reading Console pod's files or
-  creating tokens for it, can act as any Console user.
+- **Console's token.** The pipeline API accepts a projected token Kubernetes issued, bound to a pod, to
+  one of its `serviceAccounts` for its audience: Console's, which expires within ten minutes and stops
+  working within a minute of its pod being deleted. It also accepts its shared `token` when that is set,
+  so leave it unset in the cluster. Console still tells the pipeline API which user a call is for, so
+  whoever can use Console's service account, such as by reading the Console pod's files or running a pod
+  as it, can act as any Console user.
 - **Login required.** Console refuses `redpandaConnect.kubernetes` without authentication, because
   Console's RBAC only applies to a logged-in user. `insecureAllowUnauthenticated` exists for local
   development and logs a warning; never set it elsewhere.
