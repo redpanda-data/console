@@ -1385,7 +1385,7 @@ function InspectorRail({
               readOnly={!isEditing}
               resetToken={history.formEpoch}
               stop={
-                selectedFlowNode?.stopSlot && selectedFlowNode.endBehavior
+                offersStopConditions() && selectedFlowNode?.stopSlot && selectedFlowNode.endBehavior
                   ? {
                       slot: selectedFlowNode.stopSlot,
                       effective: selectedFlowNode.endBehavior,
