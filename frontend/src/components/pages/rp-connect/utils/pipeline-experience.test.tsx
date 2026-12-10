@@ -87,17 +87,17 @@ describe('pipeline experience', () => {
     expect(pipelineDocsLinks().gettingStarted).toContain('/cloud-data-platform/');
   });
 
-  test('standalone pipelines use secrets only once the backend reports a secret store', () => {
-    mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
-    // Before endpoint compatibility loads, most services read as supported, but not the secret store.
-    expect(secretsAvailable(null)).toBe(false);
-    expect(secretsAvailable(false)).toBe(false);
-    expect(secretsAvailable(true)).toBe(true);
-
-    // A Redpanda Cloud dataplane browsed without the Cloud UI serves no secret store either.
-    mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
-    expect(secretsAvailable(false)).toBe(false);
-  });
+  // On Kubernetes, or a Redpanda Cloud dataplane browsed without the Cloud UI: only the backend's report counts.
+  test.each([true, false])(
+    'standalone, with Kubernetes pipelines %s, uses secrets only once the backend reports a secret store',
+    (kubernetes) => {
+      mockAppFeatures.REDPANDA_CONNECT_KUBERNETES = kubernetes;
+      // Before endpoint compatibility loads, most services read as supported, but not the secret store.
+      expect(secretsAvailable(null)).toBe(false);
+      expect(secretsAvailable(false)).toBe(false);
+      expect(secretsAvailable(true)).toBe(true);
+    }
+  );
 
   test('embedded pipelines always have the Redpanda Cloud secret store', () => {
     mockIsEmbedded.mockReturnValue(true);

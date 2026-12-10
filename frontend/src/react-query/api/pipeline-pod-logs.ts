@@ -185,7 +185,7 @@ export function usePipelinePodLogs({
 
     const controller = new AbortController();
     // A refresh keeps showing the previous lines until the new read delivers.
-    const buffer = new PodLogBuffer((messages) => setResult({ source, messages }));
+    const buffer = new PodLogBuffer((received) => setResult({ source, messages: received }));
     const interval = setInterval(buffer.flush, LOG_FLUSH_INTERVAL_MS);
     // readPodLogs reports its own failures through the error state.
     void readPodLogs(pipelineId, live, controller.signal, buffer, {
