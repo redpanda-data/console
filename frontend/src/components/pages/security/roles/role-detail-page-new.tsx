@@ -174,7 +174,8 @@ const RolePrincipalsSection = ({ roleName }: { roleName: string }) => {
             className="w-56"
             clearable={false}
             creatable
-            createLabel="principal"
+            createActionLabel="Add"
+            createHint="Type any principal name..."
             disabled={isSubmitting}
             onChange={addMember}
             options={getUnassignedUserOptions(usersData?.users ?? [], allMembers)}
