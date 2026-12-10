@@ -59,7 +59,7 @@ import { LONG_LIVED_CACHE_STALE_TIME } from 'react-query/react-query.utils';
 import { toast } from 'sonner';
 import { generatePassword } from 'utils/password';
 import { generateServiceAccountName } from 'utils/service-account.utils';
-import { formatToastErrorMessageGRPC } from 'utils/toast.utils';
+import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 import { SASL_MECHANISMS } from 'utils/user';
 
 import { StepSurface } from './step-surface';
@@ -517,7 +517,7 @@ function useAddUserSubmit({
     async (userData) => {
       // Stops before the user is created: the pipeline could not read its password.
       if (!secretsAvailable) {
-        toast.error(ADD_USER_NEEDS_STORE);
+        showToast({ status: 'error', title: ADD_USER_NEEDS_STORE });
         return { success: false };
       }
       if (authMethod === AuthenticationMethod.SERVICE_ACCOUNT) {

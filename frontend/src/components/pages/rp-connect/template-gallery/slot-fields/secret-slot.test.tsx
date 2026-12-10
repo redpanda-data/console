@@ -17,7 +17,7 @@ import { ListSecretsResponseSchema } from 'protogen/redpanda/api/console/v1alpha
 import { listSecrets } from 'protogen/redpanda/api/console/v1alpha1/secret-SecretService_connectquery';
 import { useForm } from 'react-hook-form';
 import { useSupportedFeaturesStore } from 'state/supported-features';
-import { render, screen } from 'test-utils';
+import { act, render, screen } from 'test-utils';
 
 import { SecretSlotField } from './secret-slot';
 import type { SecretSlot } from '../pipeline-template-types';
@@ -62,6 +62,7 @@ describe('the secret slot', () => {
     });
   });
   afterEach(() => {
+    rs.useRealTimers();
     useSupportedFeaturesStore.setState(initialFeatures, true);
   });
 
@@ -74,10 +75,23 @@ describe('the secret slot', () => {
 
   it('without a secret store, says one is needed instead of offering secrets', () => {
     useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
-    const { listSecretsCalled } = renderSlot();
+    renderSlot();
 
     expect(screen.getByTestId('slot-dsn-needs-secret-store')).toBeInTheDocument();
     expect(screen.queryByTestId('slot-dsn-create')).not.toBeInTheDocument();
-    expect(listSecretsCalled).not.toHaveBeenCalled();
+  });
+
+  // Both cases advance the same time, so the store case proves the query would have fired.
+  it.each([
+    [true, 'lists'],
+    [false, 'never lists'],
+  ])('with a secret store: %s, %s the secrets', async (rpcnSecretsApi) => {
+    rs.useFakeTimers();
+    useSupportedFeaturesStore.setState({ rpcnSecretsApi });
+    const { listSecretsCalled } = renderSlot();
+
+    await act(() => rs.advanceTimersByTimeAsync(100));
+
+    expect(listSecretsCalled.mock.calls.length > 0).toBe(rpcnSecretsApi);
   });
 });
