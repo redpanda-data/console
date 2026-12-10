@@ -24,7 +24,6 @@ import { QuickAddSecrets } from 'components/ui/secret/quick-add-secrets';
 import { ArrowLeft, KeyRound } from 'lucide-react';
 import { Scope } from 'protogen/redpanda/api/dataplane/v1/secret_pb';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useListSecretsQuery } from 'react-query/api/secret';
 import { toast } from 'sonner';
 
 import type { PipelineTemplate } from './pipeline-template-types';
@@ -37,6 +36,7 @@ import {
 import { TemplateGalleryGrid } from './template-gallery-grid';
 import { AddTopicStep } from '../onboarding/add-topic-step';
 import type { AddTopicFormData, BaseStepRef, StepSubmissionResult } from '../types/wizard';
+import { usePipelineSecretsQuery } from '../utils/pipeline-experience';
 
 export type TemplateGalleryDialogProps = {
   open: boolean;
@@ -156,7 +156,7 @@ const useTemplateDialogSteps = (open: boolean) => {
 };
 
 const useExistingSecretIds = (open: boolean) => {
-  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: open });
+  const { data: secretsResponse } = usePipelineSecretsQuery(open);
   return useMemo(() => (secretsResponse?.secrets ?? []).map((s) => s?.id ?? '').filter(Boolean), [secretsResponse]);
 };
 
@@ -263,7 +263,7 @@ export const TemplateGalleryDialog = ({ open, onClose, onSubmit }: TemplateGalle
           <StepBackHeader
             backLabel="Back to template form"
             backTestId="template-add-secret-back"
-            description="Create a new Cloud secret. It will be auto-selected on the form when you return."
+            description="Create a new secret. It will be auto-selected on the form when you return."
             onBack={() => setView({ kind: 'form' })}
             title="Add a secret"
           />

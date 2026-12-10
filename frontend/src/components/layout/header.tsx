@@ -16,10 +16,9 @@ import { Fragment } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { ThemeModeSwitch } from './theme-mode-switch';
-import { isEmbedded, isFeatureFlagEnabled } from '../../config';
+import { isEmbedded } from '../../config';
 import { api, useApiStoreHook } from '../../state/backend-api';
 import { type BreadcrumbEntry, useUIStateStore } from '../../state/ui-state';
-import { isDarkModeAvailable } from '../../theme-init';
 import DataRefreshButton from '../misc/buttons/data-refresh/component';
 import {
   Breadcrumb,
@@ -71,9 +70,8 @@ function BreadcrumbHeaderRow({ useNewSidebar, breadcrumbItems }: BreadcrumbHeade
             </BreadcrumbList>
           </Breadcrumb>
         )}
-        {/* In this row, not the title row, so it holds its place on routes that hide the title row. This
-            load's availability rather than the live flag, so the switch writes the key the theme reads. */}
-        {!isEmbedded() && isDarkModeAvailable() && (
+        {/* In this row, not the title row, so it holds its place on routes that hide the title row. */}
+        {isEmbedded() ? null : (
           <div className="-my-1 ml-auto">
             <ThemeModeSwitch />
           </div>
@@ -176,7 +174,8 @@ function AppPageHeader() {
 export default AppPageHeader;
 
 /**
- * Whether the matched route draws its own title bar (`staticData.breadcrumbOnlyHeader`).
+ * Whether the matched route draws its own title bar (`staticData.breadcrumbOnlyHeader`). Embedded, the
+ * Cloud host draws the chrome, so such a route has no header at all.
  *
  * Resolved from the pathname rather than `useMatches()`: committed matches lag the
  * location by a render on soft navigation, flashing the title row on the way in.
@@ -219,21 +218,6 @@ function useShouldShowRefresh() {
 
 function useShouldHideHeader() {
   const { pathname } = useLocation();
-  const matchRoute = useMatchRoute();
-
-  // Hide header when PipelinePage renders (it has its own header/breadcrumbs)
-  const isPipelineRoute =
-    matchRoute({ to: '/rp-connect/$pipelineId' }) ||
-    matchRoute({ to: '/rp-connect/$pipelineId/edit' }) ||
-    matchRoute({ to: '/rp-connect/create' });
-
-  /**
-   * Flag is cloud-only (schema requires embedded mode).
-   * enablePipelineDiagrams: full new pipeline layout with diagrams.
-   */
-  if (isPipelineRoute && isEmbedded() && isFeatureFlagEnabled('enablePipelineDiagrams')) {
-    return true;
-  }
 
   // Only hide header in embedded mode for pages that have their own headers
   if (!isEmbedded()) {

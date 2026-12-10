@@ -9,17 +9,11 @@
  * by the Apache License, Version 2.0
  */
 
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-import RpConnectSecretCreate from '../../../components/pages/rp-connect/secrets/secrets-create';
-
+// The Secrets Store replaced the Redpanda Connect secret pages; old links land there.
 export const Route = createFileRoute('/rp-connect/secrets/create')({
-  staticData: {
-    title: 'Create Connector Secret',
+  beforeLoad: () => {
+    throw redirect({ to: '/secrets/create', replace: true });
   },
-  component: SecretCreateWrapper,
 });
-
-function SecretCreateWrapper() {
-  return <RpConnectSecretCreate matchedPath="/rp-connect/secrets/create" />;
-}

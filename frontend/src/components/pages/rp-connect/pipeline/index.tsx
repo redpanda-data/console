@@ -57,7 +57,8 @@ import {
   selectAutosaveEntry,
   useRpcnEditorAutosaveStore,
 } from 'state/rpcn-editor-autosave';
-import { useRpcnWizardStore } from 'state/rpcn-wizard-store';
+import { useSupportedFeaturesStore } from 'state/supported-features';
+import { type BreadcrumbEntry, setPageHeader } from 'state/ui-state';
 import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
 import { useShallow } from 'zustand/react/shallow';
@@ -87,6 +88,7 @@ import { PipelineThroughputCard } from './pipeline-throughput-card';
 import { type SaveContext, type SaveIntent, unsavedChangesCopy } from './save-actions';
 import { ScrollShadow } from './scroll-shadow';
 import { TemplateGalleryCta } from './template-cta';
+import { LogsTab } from './topic-logs-tab';
 import { useDeprecationMarkers } from './use-deprecation-markers';
 import { useEditorAutosave } from './use-editor-autosave';
 import {
@@ -107,13 +109,13 @@ import { AddConnectorDialog } from '../onboarding/add-connector-dialog';
 import { AddConnectorsCard } from '../onboarding/add-connectors-card';
 import { AddTopicStep } from '../onboarding/add-topic-step';
 import { AddUserStep } from '../onboarding/add-user-step';
-import { LogsTab } from '../pipelines-details';
 import { cpuToTasks, MIN_TASKS } from '../tasks';
 import { TemplateGalleryDialog } from '../template-gallery/template-gallery-dialog';
 import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema';
 import type { AddTopicFormData, BaseStepRef, UserStepRef, UserStepSubmissionData } from '../types/wizard';
 import { navigateToConnectClusters } from '../utils/navigation';
 import { changedNodeIds } from '../utils/pipeline-diff';
+import { isPipelineFeatureEnabled, usePipelineSecretsAvailable } from '../utils/pipeline-experience';
 import { parsePipelineFlowTree, shouldOfferTemplate } from '../utils/pipeline-flow-parser';
 import { enclosingNodeId, mapLintHintsToNodes, nodeLineRanges } from '../utils/pipeline-lint';
 import { useCreateModeInitialYaml } from '../utils/use-create-mode-initial-yaml';
@@ -401,6 +403,7 @@ function YamlViewPanel({
 }
 
 function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
+  const observabilityApi = useSupportedFeaturesStore((s) => s.observabilityApi);
   if (!pipeline) {
     return (
       <div className="flex min-h-96 items-center justify-center text-body text-muted-foreground">
@@ -408,11 +411,10 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
       </div>
     );
   }
-  const showThroughput =
-    isEmbedded() &&
-    (isServerless()
-      ? isFeatureFlagEnabled('enableDataplaneObservabilityServerless')
-      : isFeatureFlagEnabled('enableDataplaneObservability'));
+  // Standalone Console has throughput when its observability service is configured with Prometheus.
+  const showThroughput = isEmbedded()
+    ? isFeatureFlagEnabled(isServerless() ? 'enableDataplaneObservabilityServerless' : 'enableDataplaneObservability')
+    : observabilityApi;
   return (
     // Natural height on purpose: this lane scrolls with the page, so logs pagination sits right below
     // the table.
@@ -424,7 +426,7 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
         </>
       ) : null}
       <section className="flex flex-col gap-4">
-        {isFeatureFlagEnabled('enableNewPipelineLogs') ? (
+        {isPipelineFeatureEnabled('enableNewPipelineLogs') ? (
           // Title renders inline in the explorer's control row to line up with the table.
           <LogExplorer
             enableLiveView={pipeline.state === Pipeline_State.RUNNING}
@@ -662,7 +664,6 @@ function useEditorNodeSync(yaml: string) {
 function SidebarPanel({
   mode,
   yamlContent,
-  isPipelineDiagramsEnabled,
   errorNodeIds,
   unsavedNodeIds,
   onAddConnector,
@@ -671,7 +672,6 @@ function SidebarPanel({
 }: {
   mode: string;
   yamlContent: string;
-  isPipelineDiagramsEnabled: boolean;
   errorNodeIds?: ReadonlySet<string>;
   unsavedNodeIds?: ReadonlySet<string>;
   onAddConnector: (type: ConnectComponentType | 'resource') => void;
@@ -683,39 +683,30 @@ function SidebarPanel({
   // The full-document parses below tolerate stale YAML — defer it off the per-keystroke critical path.
   const deferredYaml = useDeferredValue(yamlContent);
   const offerTemplate = useShouldOfferTemplate(deferredYaml);
-  const showStructureTree = isPipelineDiagramsEnabled;
+  const secretsAvailable = usePipelineSecretsAvailable();
   const { activeNodeId, handleSelectNode } = useEditorNodeSync(deferredYaml);
-  const showTemplateCta = showStructureTree && canEdit && Boolean(onBrowseTemplates) && offerTemplate;
+  const showTemplateCta = canEdit && Boolean(onBrowseTemplates) && offerTemplate;
 
   return (
-    <div className="flex w-[300px] shrink-0 flex-col overflow-hidden border-r border-border!">
+    // Below md the sidebar hides so the editor keeps the width.
+    <div className="hidden w-[300px] shrink-0 flex-col overflow-hidden border-r border-border! md:flex">
       {/* Relative so the template entry point can float pinned at the bottom with an enter/exit animation. */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <ScrollShadow className="h-full overflow-x-hidden">
-          {showStructureTree ? (
-            <PipelineStructureTree
-              configYaml={deferredYaml}
-              errorNodeIds={errorNodeIds}
-              onAddConnector={canEdit ? (section) => onAddConnector(section as ConnectComponentType) : undefined}
-              onSelectNode={handleSelectNode}
-              selectedNodeId={activeNodeId}
-              unsavedNodeIds={unsavedNodeIds}
-            />
-          ) : null}
+          <PipelineStructureTree
+            configYaml={deferredYaml}
+            errorNodeIds={errorNodeIds}
+            onAddConnector={canEdit ? (section) => onAddConnector(section as ConnectComponentType) : undefined}
+            onSelectNode={handleSelectNode}
+            selectedNodeId={activeNodeId}
+            unsavedNodeIds={unsavedNodeIds}
+          />
         </ScrollShadow>
-        {showStructureTree && onBrowseTemplates ? (
-          <TemplateGalleryCta onBrowseTemplates={onBrowseTemplates} show={showTemplateCta} />
-        ) : null}
+        {onBrowseTemplates ? <TemplateGalleryCta onBrowseTemplates={onBrowseTemplates} show={showTemplateCta} /> : null}
       </div>
       {mode !== 'view' && (
         <>
-          <AddConnectorsCard
-            editorContent={yamlContent}
-            hasInput={yamlContent.includes('input:')}
-            hasOutput={yamlContent.includes('output:')}
-            hideInputOutput={isPipelineDiagramsEnabled}
-            onAddConnector={onAddConnector}
-          />
+          <AddConnectorsCard editorContent={yamlContent} onAddConnector={onAddConnector} />
           <div className="px-4 pb-4">
             <Separator className="mb-3" variant="subtle" />
             <div className="flex flex-col gap-2">
@@ -731,16 +722,18 @@ function SidebarPanel({
                   <Zap />
                   Variables
                 </Button>
-                <Button
-                  className="max-w-fit"
-                  icon={<Plus />}
-                  onClick={() => onOpenCommandMenu('secrets')}
-                  size="xs"
-                  variant="outline"
-                >
-                  <KeyRound />
-                  Secrets
-                </Button>
+                {secretsAvailable ? (
+                  <Button
+                    className="max-w-fit"
+                    icon={<Plus />}
+                    onClick={() => onOpenCommandMenu('secrets')}
+                    size="xs"
+                    variant="outline"
+                  >
+                    <KeyRound />
+                    Secrets
+                  </Button>
+                ) : null}
                 <Button
                   className="max-w-fit"
                   icon={<Plus />}
@@ -781,17 +774,11 @@ type LaneTab = {
   disabled?: boolean;
 };
 
-// The visual editor builds on the diagram parsing, so it also requires the diagrams flag and the
-// embedded Cloud UI.
-const isVisualEditorFeatureEnabled = (): boolean =>
-  isFeatureFlagEnabled('enableRpcnVisualEditor') && isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded();
-
 export default function PipelinePage() {
   const { pipelineId } = usePipelineMode();
-  const isVisualEditorEnabled = isVisualEditorFeatureEnabled();
   // Keyed by pipeline id so each pipeline gets a fresh editor store.
   return (
-    <PipelineEditorProvider initialEditLane={isVisualEditorEnabled ? 'visual' : 'yaml'} key={pipelineId ?? 'create'}>
+    <PipelineEditorProvider initialEditLane="visual" key={pipelineId ?? 'create'}>
       <PipelinePageContent />
     </PipelineEditorProvider>
   );
@@ -807,10 +794,8 @@ function usePipelinePageConfig() {
     mode,
     pipelineId,
     isServerlessMode: search.serverless === 'true',
-    isSlashMenuEnabled: isFeatureFlagEnabled('enableConnectSlashMenu'),
-    isPipelineDiagramsEnabled: isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded(),
-    isVisualEditorEnabled: isVisualEditorFeatureEnabled(),
-    isTemplateGalleryEnabled: isFeatureFlagEnabled('enableRpcnTemplateGallery'),
+    isSlashMenuEnabled: isPipelineFeatureEnabled('enableConnectSlashMenu'),
+    isTemplateGalleryEnabled: isPipelineFeatureEnabled('enableRpcnTemplateGallery'),
   };
 }
 
@@ -887,8 +872,8 @@ function usePipelineSettingsForm() {
   });
 }
 
-// Create mode proves draft support from another pipeline; an empty cluster, or a failed sample, falls
-// back to the flag rather than to a save that deploys.
+// Create mode proves draft support from another pipeline. Embedded, the Cloud flag vouches for an empty
+// cluster or a failed sample; standalone has no flag, so there only a pipeline proves it.
 function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
   const draftsFlagEnabled = areDraftsEnabled();
   const {
@@ -899,11 +884,10 @@ function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
     enabled: draftsFlagEnabled && mode === 'create',
   });
   const samplePipelines = sampleResponse?.response?.pipelines;
+  const flagVouches = isEmbedded() && (isSampleFailed || samplePipelines?.length === 0);
   const draftsEnabled =
     draftsFlagEnabled &&
-    (mode === 'create'
-      ? isSampleFailed || samplePipelines?.length === 0 || provesDraftSupport(samplePipelines?.[0])
-      : provesDraftSupport(pipeline));
+    (mode === 'create' ? flagVouches || provesDraftSupport(samplePipelines?.[0]) : provesDraftSupport(pipeline));
   return { draftsEnabled, isCheckingDraftSupport };
 }
 
@@ -1005,7 +989,6 @@ function usePipelineSaveSession({ config, editorState, form, server }: SessionIn
     mode: config.mode,
     pipelineId: config.pipelineId,
     pipeline: server.pipeline,
-    isPipelineDiagramsEnabled: config.isPipelineDiagramsEnabled,
     onBeforeGuardedNavigate: guard.markNavigationAllowed,
     saveContext: server.saveContext,
     attachedServiceAccount,
@@ -1095,24 +1078,20 @@ function usePipelineDocumentLoad({
   server,
   clearErrorLintHints,
 }: SessionInputs & { clearErrorLintHints: () => void }) {
-  const { mode, isPipelineDiagramsEnabled } = config;
+  const { mode } = config;
   const { editorStore, hydratedPipelineId } = editorState;
   const { hydrateFromServer, resolveInitialYaml } = editorState.actions;
   const { pipeline } = server;
 
-  // On document change: clear stale lint and mirror create-mode YAML to the wizard store.
+  // On document change: clear stale lint.
   useEffect(
     () =>
       editorStore.subscribe((state, prev) => {
-        if (state.yamlContent === prev.yamlContent) {
-          return;
-        }
-        clearErrorLintHints();
-        if (mode === 'create' && !isPipelineDiagramsEnabled) {
-          useRpcnWizardStore.getState().setYamlContent({ yamlContent: state.yamlContent });
+        if (state.yamlContent !== prev.yamlContent) {
+          clearErrorLintHints();
         }
       }),
-    [editorStore, clearErrorLintHints, mode, isPipelineDiagramsEnabled]
+    [editorStore, clearErrorLintHints]
   );
   // Hydrate from the loaded pipeline once per id, so re-renders don't clobber edits.
   useEffect(() => {
@@ -1126,23 +1105,22 @@ function usePipelineDocumentLoad({
     enabled: mode === 'create',
     isServerlessMode: config.isServerlessMode,
     components: server.components,
-    isPipelineDiagramsEnabled,
     onResolved: resolveInitialYaml,
   });
   return isInitializing;
 }
 
-// Create + diagrams: useCreateModeInitialYaml bails, so seed the baseline here or the unsaved-changes
-// guard never arms. Serverless resolves its own baseline later; seeding '' first would read false-dirty.
+// Create has no starting YAML to wait for, so seed the baseline here or the unsaved-changes guard never
+// arms. Serverless resolves its own baseline later; seeding '' first would read false-dirty.
 function useCreateModeBaseline(config: PipelinePageConfig, editorState: PipelineEditorState) {
-  const { mode, isPipelineDiagramsEnabled, isServerlessMode } = config;
+  const { mode, isServerlessMode } = config;
   const { initialYaml, yamlContent } = editorState;
   const { resolveInitialYaml } = editorState.actions;
   useEffect(() => {
-    if (mode === 'create' && isPipelineDiagramsEnabled && !isServerlessMode && initialYaml === null) {
+    if (mode === 'create' && !isServerlessMode && initialYaml === null) {
       resolveInitialYaml(yamlContent);
     }
-  }, [mode, isPipelineDiagramsEnabled, isServerlessMode, initialYaml, yamlContent, resolveInitialYaml]);
+  }, [mode, isServerlessMode, initialYaml, yamlContent, resolveInitialYaml]);
 }
 
 // A start refused from the list or detail page hands its hints over; seeded after hydration, which clears them.
@@ -1435,12 +1413,10 @@ function usePipelineEditorActions({
 
 function viewLaneTabs({
   editingDraft,
-  isVisualEditorEnabled,
   goToYamlNode,
   setActiveViewLane,
 }: {
   editingDraft: boolean;
-  isVisualEditorEnabled: boolean;
   goToYamlNode: () => void;
   setActiveViewLane: (lane: ViewLane) => void;
 }): LaneTab[] {
@@ -1450,32 +1426,28 @@ function viewLaneTabs({
       ? []
       : [{ value: 'monitor', label: 'Monitor', onSelect: () => setActiveViewLane('monitor') } as LaneTab]),
     { value: 'configuration', label: 'YAML', onSelect: () => goToYamlNode() },
+    { value: 'visual', label: 'Visual', onSelect: () => setActiveViewLane('visual') },
   ];
-  if (isVisualEditorEnabled) {
-    viewLanes.push({ value: 'visual', label: 'Visual', onSelect: () => setActiveViewLane('visual') });
-  }
   return viewLanes;
 }
 
 function editLaneTabs({
   mode,
-  isVisualEditorEnabled,
   goToYamlNode,
   setActiveEditLane,
   changeCount,
   hasUnsavedChanges,
 }: {
   mode: PipelineMode;
-  isVisualEditorEnabled: boolean;
   goToYamlNode: () => void;
   setActiveEditLane: (lane: EditLane) => void;
   changeCount: number;
   hasUnsavedChanges: boolean;
 }): LaneTab[] {
-  const editLanes: LaneTab[] = [{ value: 'yaml', label: 'YAML', onSelect: () => goToYamlNode() }];
-  if (isVisualEditorEnabled) {
-    editLanes.push({ value: 'visual', label: 'Visual', onSelect: () => setActiveEditLane('visual') });
-  }
+  const editLanes: LaneTab[] = [
+    { value: 'yaml', label: 'YAML', onSelect: () => goToYamlNode() },
+    { value: 'visual', label: 'Visual', onSelect: () => setActiveEditLane('visual') },
+  ];
   // Only where something is saved to compare against.
   if (mode === 'edit') {
     editLanes.push({
@@ -1549,7 +1521,7 @@ function usePipelineLanes({
   hasUnsavedChanges: boolean;
   changeCount: number;
 }) {
-  const { mode, isVisualEditorEnabled } = config;
+  const { mode } = config;
   const { editorStore, selectedNodeId } = editorState;
   const { requestRevealNode, setActiveViewLane, setActiveEditLane } = editorState.actions;
   const layout = laneLayout(mode, editorState.activeViewLane, editorState.activeEditLane, server.editingDraft);
@@ -1576,11 +1548,10 @@ function usePipelineLanes({
   const { pipeline, editingDraft } = server;
   const lanes = useMemo<LaneTab[]>(() => {
     if (mode === 'view') {
-      return pipeline ? viewLaneTabs({ editingDraft, isVisualEditorEnabled, goToYamlNode, setActiveViewLane }) : [];
+      return pipeline ? viewLaneTabs({ editingDraft, goToYamlNode, setActiveViewLane }) : [];
     }
     return editLaneTabs({
       mode,
-      isVisualEditorEnabled,
       goToYamlNode,
       setActiveEditLane,
       changeCount,
@@ -1590,7 +1561,6 @@ function usePipelineLanes({
     mode,
     pipeline,
     editingDraft,
-    isVisualEditorEnabled,
     goToYamlNode,
     setActiveViewLane,
     setActiveEditLane,
@@ -1760,17 +1730,23 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
   const { lintHints } = saveSession.lint;
   const { setYamlContent, setAddConnectorType, setIsTemplateDialogOpen, setIsConfigDialogOpen } = editorState.actions;
   const onBrowseTemplates = config.isTemplateGalleryEnabled ? () => setIsTemplateDialogOpen(true) : undefined;
+  // Add user stores the password as a secret, so it needs a secret store.
+  const onAddSasl = usePipelineSecretsAvailable() ? actions.diagramDialogs.handleAddSasl : undefined;
   return (
     // min-w-0 + overflow-hidden keep the editor region from propagating width upward.
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
       {lanes.showSidebar ? (
         // The monitor lane is document-height, so the structure tree is absolute: with intrinsic
         // height, a huge pipeline would stretch the page far past the metrics.
-        <div className={cn(lanes.isMonitorLane && 'relative w-[300px] shrink-0', !lanes.isMonitorLane && 'contents')}>
+        <div
+          className={cn(
+            lanes.isMonitorLane && 'relative hidden w-[300px] shrink-0 md:block',
+            !lanes.isMonitorLane && 'contents'
+          )}
+        >
           <div className={cn(lanes.isMonitorLane ? 'absolute inset-0 flex' : 'contents')}>
             <SidebarPanel
               errorNodeIds={documentSession.errorNodeIds}
-              isPipelineDiagramsEnabled={config.isPipelineDiagramsEnabled}
               mode={mode}
               onAddConnector={(type) => setAddConnectorType(type)}
               onBrowseTemplates={onBrowseTemplates}
@@ -1810,7 +1786,7 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
             lintHints={Object.values(lintHints)}
             mode={mode}
             onAddConnector={(type) => setAddConnectorType(type)}
-            onAddSasl={actions.diagramDialogs.handleAddSasl}
+            onAddSasl={onAddSasl}
             onAddTopic={actions.diagramDialogs.handleAddTopic}
             onBrowseTemplates={onBrowseTemplates}
             onNavigateToYaml={lanes.goToYamlNode}
@@ -2205,8 +2181,31 @@ function PipelineConnectorDialogs({ page }: { page: PipelinePageModel }) {
   );
 }
 
+const CONNECT_BREADCRUMB: BreadcrumbEntry = { title: 'Redpanda Connect', linkTo: '/connect-clusters' };
+
+/** Standalone Console shows its breadcrumb row above the page; embedded, the Cloud host names the page. */
+function usePipelineBreadcrumbs(name: string | undefined) {
+  const { mode, pipelineId } = usePipelineMode();
+  useEffect(() => {
+    if (isEmbedded()) {
+      return;
+    }
+    if (mode === 'create' || !pipelineId) {
+      setPageHeader('Create pipeline', [CONNECT_BREADCRUMB, { title: 'Create pipeline', linkTo: '' }]);
+      return;
+    }
+    const title = name || pipelineId;
+    const breadcrumbs = [CONNECT_BREADCRUMB, { title, linkTo: `/rp-connect/${pipelineId}` }];
+    if (mode === 'edit') {
+      breadcrumbs.push({ title: 'Edit', linkTo: `/rp-connect/${pipelineId}/edit` });
+    }
+    setPageHeader(title, breadcrumbs);
+  }, [mode, pipelineId, name]);
+}
+
 function PipelinePageContent() {
   const page = usePipelinePageModel();
+  usePipelineBreadcrumbs(page.server.pipeline?.displayName);
   const {
     expanded,
     toggleExpanded,

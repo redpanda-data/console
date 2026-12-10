@@ -97,6 +97,10 @@ export class Feature {
     endpoint: 'redpanda.api.dataplane.v1alpha3.SQLService',
     method: 'POST',
   };
+  static readonly ObservabilityService: FeatureEntry = {
+    endpoint: 'redpanda.api.dataplane.v1alpha3.ObservabilityService',
+    method: 'POST',
+  };
 }
 
 /**
@@ -115,6 +119,8 @@ function computeSupported(f: FeatureEntry, c: EndpointCompatibility | null): { s
       case Feature.GetQuotas.endpoint:
       case Feature.SchemaRegistryContexts.endpoint:
       case Feature.SQLService.endpoint:
+      case Feature.ObservabilityService.endpoint:
+      case Feature.SecretService.endpoint:
         return { supported: false };
       default:
         return { supported: true };
@@ -131,6 +137,7 @@ function computeSupported(f: FeatureEntry, c: EndpointCompatibility | null): { s
     f.endpoint.includes('.SecurityService') ||
     f.endpoint.includes('.SecretService') ||
     f.endpoint.includes('.SQLService') ||
+    f.endpoint === Feature.ObservabilityService.endpoint ||
     f.endpoint === Feature.ClusterFenceService.endpoint ||
     f.endpoint === Feature.ClusterFence.endpoint ||
     f.endpoint === Feature.ShadowLinkSchemaRegistrySync.endpoint ||
@@ -201,6 +208,7 @@ function computeAllFeatures(c: EndpointCompatibility | null) {
     shadowLinkRoleSync: compute(Feature.ShadowLinkRoleSync),
     schemaRegistryContexts: compute(Feature.SchemaRegistryContexts),
     sqlApi: compute(Feature.SQLService),
+    observabilityApi: compute(Feature.ObservabilityService),
     featureErrors: errors,
   };
 }
@@ -208,6 +216,8 @@ function computeAllFeatures(c: EndpointCompatibility | null) {
 type SupportedFeaturesStore = {
   // State
   endpointCompatibility: EndpointCompatibility | null;
+  /** The endpoint compatibility request failed, so `endpointCompatibility` stays null. */
+  endpointCompatibilityFailed: boolean;
   featureErrors: string[];
 
   // Feature flags (recomputed when endpointCompatibility changes)
@@ -234,9 +244,12 @@ type SupportedFeaturesStore = {
   shadowLinkRoleSync: boolean;
   schemaRegistryContexts: boolean;
   sqlApi: boolean;
+  /** The observability service serves Prometheus queries, such as a pipeline's throughput. */
+  observabilityApi: boolean;
 
   // Actions
   setEndpointCompatibility: (ec: EndpointCompatibility) => void;
+  setEndpointCompatibilityFailed: () => void;
   addFeatureError: (error: string) => void;
   clearFeatureErrors: () => void;
 };
@@ -246,14 +259,17 @@ const initialFeatures = computeAllFeatures(null);
 export const useSupportedFeaturesStore = create<SupportedFeaturesStore>((set) => ({
   // Initial state
   endpointCompatibility: null,
+  endpointCompatibilityFailed: false,
   ...initialFeatures,
 
   // Actions
   setEndpointCompatibility: (ec: EndpointCompatibility) =>
     set({
       endpointCompatibility: ec,
+      endpointCompatibilityFailed: false,
       ...computeAllFeatures(ec),
     }),
+  setEndpointCompatibilityFailed: () => set({ endpointCompatibilityFailed: true }),
 
   addFeatureError: (error: string) =>
     set((state) => ({

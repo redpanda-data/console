@@ -9,18 +9,11 @@
  * by the Apache License, Version 2.0
  */
 
-import { createFileRoute, useParams } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-import RpConnectSecretUpdate from '../../../../components/pages/rp-connect/secrets/secrets-update';
-
+// The Secrets Store replaced the Redpanda Connect secret pages; old links land there.
 export const Route = createFileRoute('/rp-connect/secrets/$secretId/edit')({
-  staticData: {
-    title: 'Edit Connector Secret',
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/secrets/$id/edit', params: { id: params.secretId }, replace: true });
   },
-  component: SecretEditWrapper,
 });
-
-function SecretEditWrapper() {
-  const { secretId } = useParams({ from: '/rp-connect/secrets/$secretId/edit' });
-  return <RpConnectSecretUpdate matchedPath={`/rp-connect/secrets/${secretId}/edit`} secretId={secretId} />;
-}

@@ -9,19 +9,14 @@ export const FEATURE_FLAGS = {
   // Needs a dataplane with STATE_DRAFT; an older one deploys what was asked to be parked.
   enableRpcnPipelineDrafts: false,
   enableRpcnTemplateGallery: false,
-  enableRpcnVisualEditor: false,
   enableDataplaneObservabilityServerless: false,
   enableDataplaneObservability: false,
   enableNewPipelineLogs: false,
-  enablePipelineDiagrams: false,
   enableConnectSlashMenu: false,
   enableNewTopicMessagesPage: false,
   // Embedded only: self-hosted Console shows cluster fencing wherever the cluster supports it.
   enableClusterFencing: false,
   enableServerlessEgressGateway: false,
-  // Standalone only: from the next page load, shows the header's theme switch and defaults the theme to
-  // the OS preference (theme-init.ts). Embedded Console follows the Cloud UI host.
-  enableDarkMode: false,
 };
 
 // Cloud-managed tag keys for service account integration

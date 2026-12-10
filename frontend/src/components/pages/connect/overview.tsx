@@ -38,7 +38,7 @@ import { isEmbedded, isServerless } from '../../../config';
 import { appGlobal } from '../../../state/app-global';
 import { api } from '../../../state/backend-api';
 import type { ClusterConnectorInfo, ClusterConnectors, ClusterConnectorTaskInfo } from '../../../state/rest-interfaces';
-import { Features, useSupportedFeaturesStore } from '../../../state/supported-features';
+import { useSupportedFeaturesStore } from '../../../state/supported-features';
 import { uiSettings } from '../../../state/ui';
 import { DefaultSkeleton } from '../../../utils/tsx-utils';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
@@ -48,7 +48,6 @@ import Section from '../../misc/section';
 import Tabs, { type Tab } from '../../misc/tabs/tabs';
 import { PageComponent, type PageInitHelper } from '../page';
 import { PipelineListPage } from '../rp-connect/pipeline/list';
-import RpConnectPipelinesList from '../rp-connect/pipelines-list';
 import { RedpandaConnectIntro } from '../rp-connect/redpanda-connect-intro';
 
 // Legacy table parity: 50 rows a page, pager only past that. No column-visibility UI, so hiding is off.
@@ -60,46 +59,32 @@ const TABLE_OPTIONS = {
 const ConnectView = {
   KafkaConnect: 'kafka-connect',
   RedpandaConnect: 'redpanda-connect',
-  RedpandaConnectSecret: 'redpanda-connect-secret',
 } as const;
 
 type ConnectView = (typeof ConnectView)[keyof typeof ConnectView];
 
-/**
- * The Redpanda Connect Secret Manager introduces a new tab in Redpanda Connect.
- * this logic determines which tab should be opened based on the `defaultTab`
- * query parameter in the URL.
- */
-const getDefaultView = (defaultView: string): { initialTab: ConnectView; redpandaConnectTab: ConnectView } => {
-  const showKafkaTab = { initialTab: ConnectView.KafkaConnect, redpandaConnectTab: ConnectView.RedpandaConnect };
-  const showRedpandaConnectTab = {
-    initialTab: ConnectView.RedpandaConnect,
-    redpandaConnectTab: ConnectView.RedpandaConnect,
-  };
-
-  switch (defaultView) {
-    case 'kafka-connect':
-      return showKafkaTab;
-    case 'redpanda-connect':
-      return showRedpandaConnectTab;
-    case 'redpanda-connect-secret':
-      return { initialTab: ConnectView.RedpandaConnect, redpandaConnectTab: ConnectView.RedpandaConnectSecret };
-    default:
-      return showRedpandaConnectTab;
-  }
-};
+/** The tab `?defaultTab=` opens. Old `redpanda-connect-secret` links open Redpanda Connect. */
+const getDefaultView = (defaultView: string): ConnectView =>
+  defaultView === ConnectView.KafkaConnect ? ConnectView.KafkaConnect : ConnectView.RedpandaConnect;
 
 const WrapKafkaConnectOverview: FunctionComponent<{
   matchedPath: string;
-  defaultTab?: ConnectView;
+  defaultTab?: string;
 }> = (props) => {
   const { data: kafkaConnectors, isLoading: isLoadingKafkaConnectors } = useKafkaConnectConnectorsQuery();
 
   const isKafkaConnectEnabled = kafkaConnectors?.isConfigured === true;
+  const hasPipelinesApi = useSupportedFeaturesStore((s) => s.pipelinesApi);
+  // Until endpoint compatibility loads, every service reads as supported; a failed load stays that way.
+  const endpointsSettled = useSupportedFeaturesStore(
+    (s) => s.endpointCompatibility !== null || s.endpointCompatibilityFailed
+  );
 
   return (
     <KafkaConnectOverview
       defaultView={props.defaultTab ?? ''}
+      endpointsSettled={endpointsSettled}
+      hasPipelinesApi={hasPipelinesApi}
       isKafkaConnectEnabled={isKafkaConnectEnabled}
       isLoadingKafkaConnectors={isLoadingKafkaConnectors}
       matchedPath={props.matchedPath}
@@ -107,13 +92,10 @@ const WrapKafkaConnectOverview: FunctionComponent<{
   );
 };
 
-const RpConnectTabContent = () => {
-  const featurePipelinesApi = useSupportedFeaturesStore((s) => s.pipelinesApi);
-  return featurePipelinesApi ? <RpConnectPipelinesList matchedPath="/rp-connect" /> : <RedpandaConnectIntro />;
-};
-
 class KafkaConnectOverview extends PageComponent<{
   defaultView: string;
+  endpointsSettled: boolean;
+  hasPipelinesApi: boolean;
   isKafkaConnectEnabled: boolean;
   isLoadingKafkaConnectors: boolean;
 }> {
@@ -133,9 +115,13 @@ class KafkaConnectOverview extends PageComponent<{
   }
 
   render() {
-    // Cloud gets the new list; self-hosted keeps the tabs below.
-    if (isEmbedded()) {
-      return <PipelineListPage />;
+    // Standalone waits for endpoint compatibility to know whether its backend serves pipelines.
+    if (!(isEmbedded() || this.props.endpointsSettled)) {
+      return <WaitingRedpanda />;
+    }
+    // Wherever pipelines exist, the pipeline list; without them, the Redpanda Connect intro and Kafka Connect tabs.
+    if (isEmbedded() || this.props.hasPipelinesApi) {
+      return <PipelineListPage defaultTab={getDefaultView(this.props.defaultView)} />;
     }
     if (this.props.isLoadingKafkaConnectors) {
       return <WaitingRedpanda />;
@@ -157,15 +143,11 @@ class KafkaConnectOverview extends PageComponent<{
               {this.props.isKafkaConnectEnabled
                 ? 'Redpanda Connect is an alternative to Kafka Connect. Choose from a growing ecosystem of readily available connectors.'
                 : 'Redpanda Connect is a data streaming service for building scalable, high-performance data pipelines that drive real-time analytics and actionable business insights. Integrate data across systems with hundreds of prebuilt connectors, change data capture (CDC) capabilities, and YAML-configurable pipelines.'}{' '}
-              <Link
-                href={Features.pipelinesApi ? docsLinks.cloud.connectAbout : docsLinks.connect.home}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
+              <Link href={docsLinks.connect.home} rel="noopener noreferrer" target="_blank">
                 Learn more
               </Link>
             </div>
-            <RpConnectTabContent />
+            <RedpandaConnectIntro />
           </div>
         ),
       },
@@ -174,13 +156,7 @@ class KafkaConnectOverview extends PageComponent<{
         title: <div className="min-w-[180px]">Kafka Connect</div>,
         content: (
           <div className="flex flex-col gap-4">
-            <div className="text-body">
-              Kafka Connect is our set of managed connectors. These provide a way to integrate your Redpanda data with
-              different data systems.{' '}
-              <Link href={docsLinks.cloud.managedConnectors} rel="noopener noreferrer" target="_blank">
-                Learn more.
-              </Link>
-            </div>
+            <KafkaConnectDescription />
             <TabKafkaConnect />
           </div>
         ),
@@ -201,7 +177,7 @@ class KafkaConnectOverview extends PageComponent<{
         )}
         {(() => {
           if (tabs.length !== 1) {
-            return <Tabs defaultSelectedTabKey={getDefaultView(this.props.defaultView).initialTab} tabs={tabs} />;
+            return <Tabs defaultSelectedTabKey={getDefaultView(this.props.defaultView)} tabs={tabs} />;
           }
 
           const tabContent = tabs[0].content;
@@ -483,6 +459,23 @@ class TabTasks extends Component {
     );
   }
 }
+
+/** Embedded, Cloud manages the connectors; standalone, they run on the user's own Kafka Connect clusters. */
+export const KafkaConnectDescription = () => (
+  <div className="text-body">
+    {isEmbedded()
+      ? 'Kafka Connect is our set of managed connectors.'
+      : 'Kafka Connect runs connectors on your own Kafka Connect clusters.'}{' '}
+    These provide a way to integrate your Redpanda data with different data systems.{' '}
+    <Link
+      href={isEmbedded() ? docsLinks.cloud.managedConnectors : docsLinks.selfManaged.kafkaConnect}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      Learn more
+    </Link>
+  </div>
+);
 
 // biome-ignore lint/complexity/noBannedTypes: empty object represents pages with no route params
 export const TabKafkaConnect = (_p: {}) => {
