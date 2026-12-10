@@ -176,9 +176,10 @@ spec:
     #   limits: {memory: 256Mi}
   # While in preview, the Console Enterprise image from the branch (see the Preview note):
   # image: {repository: redpandadata/console-unstable, tag: UX-190-self-hosted-rpcn-<short commit>}
-  # Plus Console's own settings: its license, authentication in config.authentication, and an
-  # admin role binding in config.authorization.roleBindings for the users who change pipelines.
-  # Leave config.redpandaConnect and config.secretStore unset: the operator sets them.
+  # Plus Console's own settings: its license, a login in config.authentication (basic or OIDC; the
+  # operator checks it is on), and an admin role binding in config.authorization.roleBindings for
+  # the users who change pipelines. Leave config.redpandaConnect and config.secretStore unset: the
+  # operator sets them.
 ```
 
 The operator then:
@@ -201,6 +202,9 @@ message, for these reasons; for all but the last, the operator deploys nothing:
 - `UnsupportedCluster`: no `cluster.clusterRef` to a Redpanda in the Console's namespace.
 - `UnsupportedServiceAccount`: Console runs as the `default` service account.
 - `ConflictingConfig`: `config` sets `redpandaConnect` or `secretStore`.
+- `AuthenticationRequired`: neither `config.authentication.basic.enabled` nor
+  `config.authentication.oidc.enabled` is true (or set to `true` in `extraEnv` as
+  `AUTHENTICATION_BASIC_ENABLED` or `AUTHENTICATION_OIDC_ENABLED`); Console would refuse to start.
 - `Invalid`: for example a `userRef` that is not a valid name.
 - `PermissionsFailed`: the operator could not create the ClusterRole and ClusterRoleBinding for
   TokenReviews; the message says why. The pipeline API is deployed, but cannot verify Console yet.
