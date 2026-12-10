@@ -13,15 +13,16 @@
 package pipelineapi
 
 const (
-	// BearerPrefix starts the Authorization header of every call; the token
-	// is shared between Console and the pipeline API.
+	// BearerPrefix starts the Authorization header of every call, with
+	// Console's service account token for the pipeline API's audience, or a
+	// token shared with the pipeline API.
 	BearerPrefix = "Bearer "
 
 	// PrincipalHeader carries the Console user a call is made for. Console
 	// authorizes the user; the pipeline API trusts the header only from a
-	// caller with the token, and records it as a pipeline's creator.
+	// caller it authenticated, and records it as a pipeline's creator.
 	PrincipalHeader = "X-Redpanda-Console-Principal"
 
-	// MinTokenLength keeps the shared token out of guessing range.
+	// MinTokenLength keeps a shared token out of guessing range.
 	MinTokenLength = 32
 )
