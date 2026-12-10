@@ -232,7 +232,7 @@ const PodLogsError = ({ error, live, onReconnect }: { error: string; live: boole
     <AlertDescription className="flex flex-col items-start gap-2">
       {error}
       <Button onClick={onReconnect} size="sm" variant="outline">
-        Reconnect
+        {live ? 'Reconnect' : 'Retry'}
       </Button>
     </AlertDescription>
   </Alert>
@@ -252,10 +252,13 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
     setSorting([]);
   };
 
-  // Sync live mode on enableLiveView change, but not on mount — start in history.
+  // Sync live mode on enableLiveView change, but not on mount — start in history. A stopping pipeline's pods
+  // take their logs with them, so pod logs stay live: the stream keeps the last lines and follows a restart.
   const mountedRef = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: syncs only when enableLiveView changes
   useEffect(() => {
-    if (mountedRef.current) {
+    const keepPodStream = source === 'pods' && !enableLiveView && PODS_GOING_AWAY.has(pipeline.state);
+    if (mountedRef.current && !keepPodStream) {
       setLiveViewEnabled(enableLiveView);
       setPageIndex(0);
       setSorting([]);
@@ -459,7 +462,8 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
             // Enlarged for discoverability (user feedback).
             className="h-5 w-9 **:data-[slot=switch-thumb]:size-4.5"
             data-testid="log-live-toggle"
-            disabled={!enableLiveView}
+            // Live pod logs outlast a stop, so they can still be switched off.
+            disabled={!(enableLiveView || liveViewEnabled)}
             id="live-view-toggle"
             onCheckedChange={(checked) => {
               setLiveView(checked);

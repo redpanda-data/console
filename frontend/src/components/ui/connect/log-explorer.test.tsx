@@ -332,6 +332,28 @@ describe('LogExplorer', () => {
       expect(podRefresh).not.toHaveBeenCalled();
     });
 
+    test('keeps following the pods of a pipeline that stops, keeping their last lines', async () => {
+      const user = userEvent.setup();
+      mockPodReturn = { ...mockPodReturn, messages: [makeMessage({})] };
+      const explorer = (state: Pipeline_State) => (
+        <TooltipProvider delayDuration={0}>
+          <LogExplorer enableLiveView={state === Pipeline_State.RUNNING} pipeline={{ ...pipeline, state } as Pipeline} source="pods" />
+        </TooltipProvider>
+      );
+      const { rerender } = render(explorer(Pipeline_State.RUNNING));
+      await user.click(screen.getByTestId('log-live-toggle'));
+
+      for (const state of [Pipeline_State.STOPPING, Pipeline_State.STOPPED]) {
+        rerender(explorer(state));
+      }
+
+      expect(mockUsePodLogs).toHaveBeenLastCalledWith(expect.objectContaining({ live: true }));
+      expect(screen.getByTestId('log-live-toggle')).toBeChecked();
+      // Still switchable off, though a stopped pipeline can't be followed again.
+      await user.click(screen.getByTestId('log-live-toggle'));
+      expect(mockUsePodLogs).toHaveBeenLastCalledWith(expect.objectContaining({ live: false }));
+    });
+
     test('keeps following a pipeline that is starting instead of calling it stopped', async () => {
       const user = userEvent.setup();
       renderExplorer({
@@ -349,10 +371,22 @@ describe('LogExplorer', () => {
       const user = userEvent.setup();
       const podRefresh = rs.fn();
       mockPodReturn = { ...mockPodReturn, refresh: podRefresh, error: 'Live logs stopped.', messages: [makeMessage({})] };
-      renderExplorer({ source: 'pods' });
+      renderExplorer({ source: 'pods', enableLiveView: true });
+      await user.click(screen.getByTestId('log-live-toggle'));
 
       expect(screen.getByTestId('pod-logs-error')).toHaveTextContent('Live logs stopped.');
       await user.click(screen.getByRole('button', { name: 'Reconnect' }));
+      expect(podRefresh).toHaveBeenCalled();
+    });
+
+    test('offers a retry when reading the recent lines fails', async () => {
+      const user = userEvent.setup();
+      const podRefresh = rs.fn();
+      mockPodReturn = { ...mockPodReturn, refresh: podRefresh, error: 'pods are forbidden', messages: [makeMessage({})] };
+      renderExplorer({ source: 'pods' });
+
+      expect(screen.getByTestId('pod-logs-error')).toHaveTextContent('Failed to load logs');
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
       expect(podRefresh).toHaveBeenCalled();
     });
 
