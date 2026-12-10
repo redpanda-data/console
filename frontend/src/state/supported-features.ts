@@ -343,9 +343,6 @@ const Features = {
   get sqlApi() {
     return useSupportedFeaturesStore.getState().sqlApi;
   },
-  get observabilityApi() {
-    return useSupportedFeaturesStore.getState().observabilityApi;
-  },
 };
 
 export { Features };

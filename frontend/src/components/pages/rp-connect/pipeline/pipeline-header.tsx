@@ -333,8 +333,9 @@ export function PipelineViewHeader({
 
   return (
     <header className={headerClassName(expanded)}>
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* Wraps on a narrow screen, like the edit header. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-auto items-center gap-2">
           <BackButton onClick={onBack} />
           <ElementTooltip content={name}>
             <h1 className="min-w-0 truncate text-heading-xl">{name}</h1>
@@ -351,7 +352,7 @@ export function PipelineViewHeader({
             variant="ghost"
           />
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button
             as="a"
             href={pipelineDocsLinks().gettingStarted}

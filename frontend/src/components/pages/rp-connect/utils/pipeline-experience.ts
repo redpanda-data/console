@@ -59,7 +59,8 @@ export const pipelineDocsLinks = () =>
       }
     : {
         about: isEmbedded() ? docsLinks.cloud.connectAbout : docsLinks.connect.home,
-        gettingStarted: docsLinks.cloud.connectQuickstart,
+        // Cloud's quickstart walks through Cloud UI.
+        gettingStarted: isEmbedded() ? docsLinks.cloud.connectQuickstart : docsLinks.connect.home,
         components: docsLinks.cloud.connectComponents,
       };
 

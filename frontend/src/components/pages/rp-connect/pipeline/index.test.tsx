@@ -1426,7 +1426,7 @@ describe('the PipelinePage', () => {
       expect(useUIStateStore.getState().pageBreadcrumbs.map((crumb) => crumb.title)).toEqual(crumbs);
     });
 
-    it('has the features Cloud flags gate, with every flag off', async () => {
+    it('has the new log explorer, which Cloud gates behind a flag that is off here', async () => {
       mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
 
       render(<PipelinePage />, { transport: createTransport() });
