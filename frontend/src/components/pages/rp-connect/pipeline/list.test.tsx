@@ -32,6 +32,7 @@ import {
 import { appGlobal } from 'state/app-global';
 import { useRpcnEditorAutosaveStore } from 'state/rpcn-editor-autosave';
 import { renderWithFileRoutes, screen, waitFor, within } from 'test-utils';
+import { AppFeatures } from 'utils/env';
 
 const mockIsFeatureFlagEnabled = rs.fn((_flag: string) => false);
 rs.mock('config', () => {
@@ -237,6 +238,19 @@ describe('the PipelineListPage', () => {
       // Two `redpanda` inputs render as one badge carrying ×2.
       expect(within(row).getByText('×2')).toBeInTheDocument();
       expect(within(row).getAllByText('redpanda')).toHaveLength(1);
+    });
+
+    // The operator restarts a pipeline whose inputs end, so on Kubernetes none stops on its own.
+    it('on Kubernetes, says nothing about how pipelines end', async () => {
+      AppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
+      try {
+        renderList();
+        await waitFor(() => expect(screen.getByText('nightly-export')).toBeInTheDocument());
+        expect(within(rowFor('nightly-export')).queryByText('Until done')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Runs' })).not.toBeInTheDocument();
+      } finally {
+        AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+      }
     });
   });
 

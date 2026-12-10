@@ -36,7 +36,7 @@ const HISTORY_MAX_RESULTS = 1000;
 const LIVE_TIMEOUT_MS = 30 * ONE_MINUTE;
 // Reads at most HISTORY_MAX_RESULTS per partition, so a healthy search is well under a second.
 const HISTORY_TIMEOUT_MS = 15 * ONE_SECOND;
-const FLUSH_INTERVAL_MS = 200;
+export const LOG_FLUSH_INTERVAL_MS = 200;
 /**
  * Sliding-window cap for the live-tail log buffer. A live stream runs for up to 30 minutes
  * and `flushMessages` prepends every batch with no limit, so without a cap the reducer's
@@ -58,7 +58,7 @@ type SearchProgress = {
   messagesConsumed: number;
 };
 
-type UseLogSearchReturn = {
+export type UseLogSearchReturn = {
   messages: TopicMessage[];
   phase: string | null;
   error: string | null;
@@ -205,7 +205,7 @@ async function runHistoryStream(opts: HistoryStreamOpts) {
   return opts.messagesRef.current ?? [];
 }
 
-const ZERO_PROGRESS: SearchProgress = { bytesConsumed: 0, messagesConsumed: 0 };
+export const ZERO_PROGRESS: SearchProgress = { bytesConsumed: 0, messagesConsumed: 0 };
 
 function useLogHistory(opts: { pipelineId: string; serverless: boolean; enabled: boolean }) {
   const messagesRef = useRef<TopicMessage[]>([]);
@@ -222,7 +222,7 @@ function useLogHistory(opts: { pipelineId: string; serverless: boolean; enabled:
     const interval = setInterval(() => {
       setStreamingMessages([...(messagesRef.current ?? [])]);
       setProgress({ ...progressRef.current });
-    }, FLUSH_INTERVAL_MS);
+    }, LOG_FLUSH_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [phase]);
 
@@ -458,7 +458,7 @@ function useLivePendingFlush(
     if (!enabled) {
       return;
     }
-    const interval = setInterval(() => flushPendingMessages(pendingRef, dispatch), FLUSH_INTERVAL_MS);
+    const interval = setInterval(() => flushPendingMessages(pendingRef, dispatch), LOG_FLUSH_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [enabled, pendingRef, dispatch]);
 }

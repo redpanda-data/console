@@ -9,9 +9,10 @@
  * by the Apache License, Version 2.0
  */
 
-import { describe, expect, it, rs } from '@rstest/core';
+import { describe, expect, it, onTestFinished, rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { act, render, screen } from 'test-utils';
+import { AppFeatures } from 'utils/env';
 
 import { PipelineStructureTree } from './pipeline-structure-tree';
 
@@ -232,5 +233,20 @@ describe('the PipelineStructureTree stop conditions', () => {
     );
     const row = await screen.findByRole('treeitem', { name: 'kafka_franz' });
     expect(row).toHaveAccessibleDescription('Stops after 30 seconds without new messages.');
+  });
+
+  // The operator's Deployment restarts a pipeline whose inputs have ended.
+  it('on Kubernetes, says nothing about inputs stopping', async () => {
+    AppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
+    onTestFinished(() => {
+      AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+    });
+    render(
+      <PipelineStructureTree
+        configYaml={'input:\n  read_until:\n    idle_timeout: 30s\n    input:\n      kafka_franz: {}\n'}
+      />
+    );
+    const row = await screen.findByRole('treeitem', { name: 'kafka_franz' });
+    expect(row).not.toHaveAttribute('aria-describedby');
   });
 });

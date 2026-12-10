@@ -42,6 +42,7 @@ import { pluralize, pluralizeWithNumber } from 'utils/string';
 import { StopRow } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { InputEndBehavior } from '../utils/input-end-behavior';
+import { offersStopConditions } from '../utils/pipeline-experience';
 import { FLOW_CARD_WIDTH, FLOW_SPINE_HANDLE_LEFT, type FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import type { NodeMetaEntry } from '../utils/pipeline-flow-meta';
 import { hasStopSlot, type StopSlot, sectionLabel } from '../utils/pipeline-flow-parser';
@@ -249,8 +250,9 @@ export type FlowCardData = {
 };
 
 // An input's stop row, on cards and broker/sequence markers that can take a stop condition.
+// Hidden on Kubernetes, where a pipeline whose inputs end restarts instead of stopping.
 const InputStopRow = ({ data, isGroup }: { data: FlowCardData; isGroup?: boolean }) =>
-  hasStopSlot(data) ? (
+  hasStopSlot(data) && offersStopConditions() ? (
     <StopRow
       effective={data.endBehavior}
       isGroup={isGroup}

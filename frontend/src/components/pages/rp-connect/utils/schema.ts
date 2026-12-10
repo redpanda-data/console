@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { rpcnWizardStore } from 'state/rpcn-wizard-store';
 import { formatToastErrorMessageGRPC } from 'utils/toast.utils';
 
+import { isSelfHostedPipelines } from './pipeline-experience';
 import { isConsumerGroupField, isPasswordField, isSchemaRegistryUrlField, isTopicField, isUserField } from './wizard';
 import {
   getContextualVariableSyntax,
@@ -295,7 +296,10 @@ function populateContextualVariables(
   }
 }
 
-/** Redpanda Cloud connection defaults: TLS enabled, SASL mechanism from session or SCRAM-SHA-256. */
+// The Redpanda Operator merges the bound cluster's TLS into these when they are a top-level input or output.
+const OPERATOR_MERGED_COMPONENTS: ReadonlySet<string> = new Set(['redpanda', 'redpanda_common']);
+
+/** Connection defaults: TLS, and the SASL mechanism from the session or SCRAM-SHA-256. */
 function populateConnectionDefaults(
   spec: RawFieldSpec,
   componentName?: string,
@@ -305,9 +309,10 @@ function populateConnectionDefaults(
     return;
   }
 
-  // { enabled: true } bypasses child generation, so no client_certs/password leak.
+  // A literal object bypasses child generation, so no client_certs/password leak. The others connect to
+  // brokers the user names, often another cluster's, so they trust the system CAs rather than this cluster's.
   if (spec.name === 'tls' && spec.type === 'object') {
-    return { enabled: true };
+    return isSelfHostedPipelines() && OPERATOR_MERGED_COMPONENTS.has(componentName) ? undefined : { enabled: true };
   }
 
   const isMechanismField = spec.name.toLowerCase() === 'mechanism' && parentName?.toLowerCase() === 'sasl';

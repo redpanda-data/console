@@ -4,6 +4,9 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv1";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv1";
+import { file_buf_validate_validate } from "../../../../buf/validate/validate_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import { file_redpanda_api_auth_v1_authorization } from "../../auth/v1/authorization_pb";
 import type { CreatePipelineRequest as CreatePipelineRequest$1, CreatePipelineResponse as CreatePipelineResponse$1, DeletePipelineRequest as DeletePipelineRequest$1, DeletePipelineResponse as DeletePipelineResponse$1, GetPipelineRequest as GetPipelineRequest$1, GetPipelineResponse as GetPipelineResponse$1, GetPipelinesBySecretsRequest as GetPipelinesBySecretsRequest$1, GetPipelinesBySecretsResponse as GetPipelinesBySecretsResponse$1, GetPipelineServiceConfigSchemaRequest as GetPipelineServiceConfigSchemaRequest$1, GetPipelineServiceConfigSchemaResponse as GetPipelineServiceConfigSchemaResponse$1, GetPipelinesForSecretRequest as GetPipelinesForSecretRequest$1, GetPipelinesForSecretResponse as GetPipelinesForSecretResponse$1, ListPipelinesRequest as ListPipelinesRequest$1, ListPipelinesResponse as ListPipelinesResponse$1, StartPipelineRequest as StartPipelineRequest$1, StartPipelineResponse as StartPipelineResponse$1, StopPipelineRequest as StopPipelineRequest$1, StopPipelineResponse as StopPipelineResponse$1, UpdatePipelineRequest as UpdatePipelineRequest$1, UpdatePipelineResponse as UpdatePipelineResponse$1 } from "../../dataplane/v1/pipeline_pb";
 import { file_redpanda_api_dataplane_v1_pipeline } from "../../dataplane/v1/pipeline_pb";
@@ -13,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file redpanda/api/console/v1alpha1/pipeline.proto.
  */
 export const file_redpanda_api_console_v1alpha1_pipeline: GenFile = /*@__PURE__*/
-  fileDesc("CixyZWRwYW5kYS9hcGkvY29uc29sZS92MWFscGhhMS9waXBlbGluZS5wcm90bxIdcmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEiWgoVQ3JlYXRlUGlwZWxpbmVSZXF1ZXN0EkEKB3JlcXVlc3QYASABKAsyMC5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkNyZWF0ZVBpcGVsaW5lUmVxdWVzdCJdChZDcmVhdGVQaXBlbGluZVJlc3BvbnNlEkMKCHJlc3BvbnNlGAEgASgLMjEucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5DcmVhdGVQaXBlbGluZVJlc3BvbnNlIlQKEkdldFBpcGVsaW5lUmVxdWVzdBI+CgdyZXF1ZXN0GAEgASgLMi0ucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5HZXRQaXBlbGluZVJlcXVlc3QiVwoTR2V0UGlwZWxpbmVSZXNwb25zZRJACghyZXNwb25zZRgBIAEoCzIuLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuR2V0UGlwZWxpbmVSZXNwb25zZSJaChVEZWxldGVQaXBlbGluZVJlcXVlc3QSQQoHcmVxdWVzdBgBIAEoCzIwLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuRGVsZXRlUGlwZWxpbmVSZXF1ZXN0Il0KFkRlbGV0ZVBpcGVsaW5lUmVzcG9uc2USQwoIcmVzcG9uc2UYASABKAsyMS5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkRlbGV0ZVBpcGVsaW5lUmVzcG9uc2UiWAoUTGlzdFBpcGVsaW5lc1JlcXVlc3QSQAoHcmVxdWVzdBgBIAEoCzIvLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuTGlzdFBpcGVsaW5lc1JlcXVlc3QiWwoVTGlzdFBpcGVsaW5lc1Jlc3BvbnNlEkIKCHJlc3BvbnNlGAEgASgLMjAucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5MaXN0UGlwZWxpbmVzUmVzcG9uc2UiWgoVVXBkYXRlUGlwZWxpbmVSZXF1ZXN0EkEKB3JlcXVlc3QYASABKAsyMC5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLlVwZGF0ZVBpcGVsaW5lUmVxdWVzdCJdChZVcGRhdGVQaXBlbGluZVJlc3BvbnNlEkMKCHJlc3BvbnNlGAEgASgLMjEucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5VcGRhdGVQaXBlbGluZVJlc3BvbnNlIlYKE1N0b3BQaXBlbGluZVJlcXVlc3QSPwoHcmVxdWVzdBgBIAEoCzIuLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuU3RvcFBpcGVsaW5lUmVxdWVzdCJZChRTdG9wUGlwZWxpbmVSZXNwb25zZRJBCghyZXNwb25zZRgBIAEoCzIvLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuU3RvcFBpcGVsaW5lUmVzcG9uc2UiWAoUU3RhcnRQaXBlbGluZVJlcXVlc3QSQAoHcmVxdWVzdBgBIAEoCzIvLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuU3RhcnRQaXBlbGluZVJlcXVlc3QiWwoVU3RhcnRQaXBlbGluZVJlc3BvbnNlEkIKCHJlc3BvbnNlGAEgASgLMjAucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5TdGFydFBpcGVsaW5lUmVzcG9uc2UiegolR2V0UGlwZWxpbmVTZXJ2aWNlQ29uZmlnU2NoZW1hUmVxdWVzdBJRCgdyZXF1ZXN0GAEgASgLMkAucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5HZXRQaXBlbGluZVNlcnZpY2VDb25maWdTY2hlbWFSZXF1ZXN0In0KJkdldFBpcGVsaW5lU2VydmljZUNvbmZpZ1NjaGVtYVJlc3BvbnNlElMKCHJlc3BvbnNlGAEgASgLMkEucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5HZXRQaXBlbGluZVNlcnZpY2VDb25maWdTY2hlbWFSZXNwb25zZSJoChxHZXRQaXBlbGluZXNGb3JTZWNyZXRSZXF1ZXN0EkgKB3JlcXVlc3QYASABKAsyNy5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkdldFBpcGVsaW5lc0ZvclNlY3JldFJlcXVlc3QiawodR2V0UGlwZWxpbmVzRm9yU2VjcmV0UmVzcG9uc2USSgoIcmVzcG9uc2UYASABKAsyOC5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkdldFBpcGVsaW5lc0ZvclNlY3JldFJlc3BvbnNlImgKHEdldFBpcGVsaW5lc0J5U2VjcmV0c1JlcXVlc3QSSAoHcmVxdWVzdBgBIAEoCzI3LnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuR2V0UGlwZWxpbmVzQnlTZWNyZXRzUmVxdWVzdCJrCh1HZXRQaXBlbGluZXNCeVNlY3JldHNSZXNwb25zZRJKCghyZXNwb25zZRgBIAEoCzI4LnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuR2V0UGlwZWxpbmVzQnlTZWNyZXRzUmVzcG9uc2UyuQsKD1BpcGVsaW5lU2VydmljZRKHAQoOQ3JlYXRlUGlwZWxpbmUSNC5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5DcmVhdGVQaXBlbGluZVJlcXVlc3QaNS5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5DcmVhdGVQaXBlbGluZVJlc3BvbnNlIgiKph0ECAIQBBJ+CgtHZXRQaXBlbGluZRIxLnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkdldFBpcGVsaW5lUmVxdWVzdBoyLnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkdldFBpcGVsaW5lUmVzcG9uc2UiCIqmHQQIARAEEocBCg5EZWxldGVQaXBlbGluZRI0LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkRlbGV0ZVBpcGVsaW5lUmVxdWVzdBo1LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkRlbGV0ZVBpcGVsaW5lUmVzcG9uc2UiCIqmHQQIAhAEEoQBCg1MaXN0UGlwZWxpbmVzEjMucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuTGlzdFBpcGVsaW5lc1JlcXVlc3QaNC5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5MaXN0UGlwZWxpbmVzUmVzcG9uc2UiCIqmHQQIARAEEocBCg5VcGRhdGVQaXBlbGluZRI0LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLlVwZGF0ZVBpcGVsaW5lUmVxdWVzdBo1LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLlVwZGF0ZVBpcGVsaW5lUmVzcG9uc2UiCIqmHQQIAhAEEoEBCgxTdG9wUGlwZWxpbmUSMi5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5TdG9wUGlwZWxpbmVSZXF1ZXN0GjMucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuU3RvcFBpcGVsaW5lUmVzcG9uc2UiCIqmHQQIAhAEEoQBCg1TdGFydFBpcGVsaW5lEjMucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuU3RhcnRQaXBlbGluZVJlcXVlc3QaNC5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5TdGFydFBpcGVsaW5lUmVzcG9uc2UiCIqmHQQIAhAEErcBCh5HZXRQaXBlbGluZVNlcnZpY2VDb25maWdTY2hlbWESRC5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5HZXRQaXBlbGluZVNlcnZpY2VDb25maWdTY2hlbWFSZXF1ZXN0GkUucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuR2V0UGlwZWxpbmVTZXJ2aWNlQ29uZmlnU2NoZW1hUmVzcG9uc2UiCIqmHQQIARAEEpwBChVHZXRQaXBlbGluZXNGb3JTZWNyZXQSOy5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5HZXRQaXBlbGluZXNGb3JTZWNyZXRSZXF1ZXN0GjwucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuR2V0UGlwZWxpbmVzRm9yU2VjcmV0UmVzcG9uc2UiCIqmHQQIARAEEpwBChVHZXRQaXBlbGluZXNCeVNlY3JldHMSOy5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5HZXRQaXBlbGluZXNCeVNlY3JldHNSZXF1ZXN0GjwucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuR2V0UGlwZWxpbmVzQnlTZWNyZXRzUmVzcG9uc2UiCIqmHQQIARAEYgZwcm90bzM", [file_redpanda_api_auth_v1_authorization, file_redpanda_api_dataplane_v1_pipeline]);
+  fileDesc("CixyZWRwYW5kYS9hcGkvY29uc29sZS92MWFscGhhMS9waXBlbGluZS5wcm90bxIdcmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEiWgoVQ3JlYXRlUGlwZWxpbmVSZXF1ZXN0EkEKB3JlcXVlc3QYASABKAsyMC5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkNyZWF0ZVBpcGVsaW5lUmVxdWVzdCJdChZDcmVhdGVQaXBlbGluZVJlc3BvbnNlEkMKCHJlc3BvbnNlGAEgASgLMjEucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5DcmVhdGVQaXBlbGluZVJlc3BvbnNlIlQKEkdldFBpcGVsaW5lUmVxdWVzdBI+CgdyZXF1ZXN0GAEgASgLMi0ucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5HZXRQaXBlbGluZVJlcXVlc3QiVwoTR2V0UGlwZWxpbmVSZXNwb25zZRJACghyZXNwb25zZRgBIAEoCzIuLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuR2V0UGlwZWxpbmVSZXNwb25zZSJaChVEZWxldGVQaXBlbGluZVJlcXVlc3QSQQoHcmVxdWVzdBgBIAEoCzIwLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuRGVsZXRlUGlwZWxpbmVSZXF1ZXN0Il0KFkRlbGV0ZVBpcGVsaW5lUmVzcG9uc2USQwoIcmVzcG9uc2UYASABKAsyMS5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkRlbGV0ZVBpcGVsaW5lUmVzcG9uc2UiWAoUTGlzdFBpcGVsaW5lc1JlcXVlc3QSQAoHcmVxdWVzdBgBIAEoCzIvLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuTGlzdFBpcGVsaW5lc1JlcXVlc3QiWwoVTGlzdFBpcGVsaW5lc1Jlc3BvbnNlEkIKCHJlc3BvbnNlGAEgASgLMjAucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5MaXN0UGlwZWxpbmVzUmVzcG9uc2UiWgoVVXBkYXRlUGlwZWxpbmVSZXF1ZXN0EkEKB3JlcXVlc3QYASABKAsyMC5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLlVwZGF0ZVBpcGVsaW5lUmVxdWVzdCJdChZVcGRhdGVQaXBlbGluZVJlc3BvbnNlEkMKCHJlc3BvbnNlGAEgASgLMjEucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5VcGRhdGVQaXBlbGluZVJlc3BvbnNlIlYKE1N0b3BQaXBlbGluZVJlcXVlc3QSPwoHcmVxdWVzdBgBIAEoCzIuLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuU3RvcFBpcGVsaW5lUmVxdWVzdCJZChRTdG9wUGlwZWxpbmVSZXNwb25zZRJBCghyZXNwb25zZRgBIAEoCzIvLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuU3RvcFBpcGVsaW5lUmVzcG9uc2UiWAoUU3RhcnRQaXBlbGluZVJlcXVlc3QSQAoHcmVxdWVzdBgBIAEoCzIvLnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuU3RhcnRQaXBlbGluZVJlcXVlc3QiWwoVU3RhcnRQaXBlbGluZVJlc3BvbnNlEkIKCHJlc3BvbnNlGAEgASgLMjAucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5TdGFydFBpcGVsaW5lUmVzcG9uc2UiegolR2V0UGlwZWxpbmVTZXJ2aWNlQ29uZmlnU2NoZW1hUmVxdWVzdBJRCgdyZXF1ZXN0GAEgASgLMkAucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5HZXRQaXBlbGluZVNlcnZpY2VDb25maWdTY2hlbWFSZXF1ZXN0In0KJkdldFBpcGVsaW5lU2VydmljZUNvbmZpZ1NjaGVtYVJlc3BvbnNlElMKCHJlc3BvbnNlGAEgASgLMkEucmVkcGFuZGEuYXBpLmRhdGFwbGFuZS52MS5HZXRQaXBlbGluZVNlcnZpY2VDb25maWdTY2hlbWFSZXNwb25zZSJoChxHZXRQaXBlbGluZXNGb3JTZWNyZXRSZXF1ZXN0EkgKB3JlcXVlc3QYASABKAsyNy5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkdldFBpcGVsaW5lc0ZvclNlY3JldFJlcXVlc3QiawodR2V0UGlwZWxpbmVzRm9yU2VjcmV0UmVzcG9uc2USSgoIcmVzcG9uc2UYASABKAsyOC5yZWRwYW5kYS5hcGkuZGF0YXBsYW5lLnYxLkdldFBpcGVsaW5lc0ZvclNlY3JldFJlc3BvbnNlImgKHEdldFBpcGVsaW5lc0J5U2VjcmV0c1JlcXVlc3QSSAoHcmVxdWVzdBgBIAEoCzI3LnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuR2V0UGlwZWxpbmVzQnlTZWNyZXRzUmVxdWVzdCJrCh1HZXRQaXBlbGluZXNCeVNlY3JldHNSZXNwb25zZRJKCghyZXNwb25zZRgBIAEoCzI4LnJlZHBhbmRhLmFwaS5kYXRhcGxhbmUudjEuR2V0UGlwZWxpbmVzQnlTZWNyZXRzUmVzcG9uc2UifQoZU3RyZWFtUGlwZWxpbmVMb2dzUmVxdWVzdBIwCgtwaXBlbGluZV9pZBgBIAEoCUIbukgYyAEBchMyEV5bQS1aYS16MC05LV8vXSskEh4KCnRhaWxfbGluZXMYAiABKAVCCrpIBxoFGJBOKAASDgoGZm9sbG93GAMgASgIIl4KGlN0cmVhbVBpcGVsaW5lTG9nc1Jlc3BvbnNlEkAKB2VudHJpZXMYASADKAsyLy5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5QaXBlbGluZUxvZ0VudHJ5IrsCChBQaXBlbGluZUxvZ0VudHJ5EigKBHRpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWxldmVsGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSDAoEcGF0aBgEIAEoCRINCgVsYWJlbBgFIAEoCRITCgtpbnN0YW5jZV9pZBgGIAEoCRIRCgljb250YWluZXIYByABKAkSEAoIcHJldmlvdXMYCCABKAgSUwoKYXR0cmlidXRlcxgJIAMoCzI/LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLlBpcGVsaW5lTG9nRW50cnkuQXR0cmlidXRlc0VudHJ5GjEKD0F0dHJpYnV0ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBMtEMCg9QaXBlbGluZVNlcnZpY2UShwEKDkNyZWF0ZVBpcGVsaW5lEjQucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuQ3JlYXRlUGlwZWxpbmVSZXF1ZXN0GjUucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuQ3JlYXRlUGlwZWxpbmVSZXNwb25zZSIIiqYdBAgCEAQSfgoLR2V0UGlwZWxpbmUSMS5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5HZXRQaXBlbGluZVJlcXVlc3QaMi5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5HZXRQaXBlbGluZVJlc3BvbnNlIgiKph0ECAEQBBKHAQoORGVsZXRlUGlwZWxpbmUSNC5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5EZWxldGVQaXBlbGluZVJlcXVlc3QaNS5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5EZWxldGVQaXBlbGluZVJlc3BvbnNlIgiKph0ECAIQBBKEAQoNTGlzdFBpcGVsaW5lcxIzLnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkxpc3RQaXBlbGluZXNSZXF1ZXN0GjQucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuTGlzdFBpcGVsaW5lc1Jlc3BvbnNlIgiKph0ECAEQBBKHAQoOVXBkYXRlUGlwZWxpbmUSNC5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5VcGRhdGVQaXBlbGluZVJlcXVlc3QaNS5yZWRwYW5kYS5hcGkuY29uc29sZS52MWFscGhhMS5VcGRhdGVQaXBlbGluZVJlc3BvbnNlIgiKph0ECAIQBBKBAQoMU3RvcFBpcGVsaW5lEjIucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuU3RvcFBpcGVsaW5lUmVxdWVzdBozLnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLlN0b3BQaXBlbGluZVJlc3BvbnNlIgiKph0ECAIQBBKEAQoNU3RhcnRQaXBlbGluZRIzLnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLlN0YXJ0UGlwZWxpbmVSZXF1ZXN0GjQucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuU3RhcnRQaXBlbGluZVJlc3BvbnNlIgiKph0ECAIQBBK3AQoeR2V0UGlwZWxpbmVTZXJ2aWNlQ29uZmlnU2NoZW1hEkQucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuR2V0UGlwZWxpbmVTZXJ2aWNlQ29uZmlnU2NoZW1hUmVxdWVzdBpFLnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkdldFBpcGVsaW5lU2VydmljZUNvbmZpZ1NjaGVtYVJlc3BvbnNlIgiKph0ECAEQBBKcAQoVR2V0UGlwZWxpbmVzRm9yU2VjcmV0EjsucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuR2V0UGlwZWxpbmVzRm9yU2VjcmV0UmVxdWVzdBo8LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkdldFBpcGVsaW5lc0ZvclNlY3JldFJlc3BvbnNlIgiKph0ECAEQBBKcAQoVR2V0UGlwZWxpbmVzQnlTZWNyZXRzEjsucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuR2V0UGlwZWxpbmVzQnlTZWNyZXRzUmVxdWVzdBo8LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLkdldFBpcGVsaW5lc0J5U2VjcmV0c1Jlc3BvbnNlIgiKph0ECAEQBBKVAQoSU3RyZWFtUGlwZWxpbmVMb2dzEjgucmVkcGFuZGEuYXBpLmNvbnNvbGUudjFhbHBoYTEuU3RyZWFtUGlwZWxpbmVMb2dzUmVxdWVzdBo5LnJlZHBhbmRhLmFwaS5jb25zb2xlLnYxYWxwaGExLlN0cmVhbVBpcGVsaW5lTG9nc1Jlc3BvbnNlIgiKph0ECAEQBDABYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_redpanda_api_auth_v1_authorization, file_redpanda_api_dataplane_v1_pipeline]);
 
 /**
  * @generated from message redpanda.api.console.v1alpha1.CreatePipelineRequest
@@ -356,6 +359,134 @@ export const GetPipelinesBySecretsResponseSchema: GenMessage<GetPipelinesBySecre
   messageDesc(file_redpanda_api_console_v1alpha1_pipeline, 19);
 
 /**
+ * @generated from message redpanda.api.console.v1alpha1.StreamPipelineLogsRequest
+ */
+export type StreamPipelineLogsRequest = Message<"redpanda.api.console.v1alpha1.StreamPipelineLogsRequest"> & {
+  /**
+   * @generated from field: string pipeline_id = 1;
+   */
+  pipelineId: string;
+
+  /**
+   * Number of recent lines to send for each container before following.
+   * 0, like unset, sends 1000.
+   *
+   * @generated from field: int32 tail_lines = 2;
+   */
+  tailLines: number;
+
+  /**
+   * Keeps the stream open and sends lines as they are written, including the
+   * lines of pods that start later. The server may end a followed stream with
+   * OK, for example after 30 minutes; reconnect to keep following. Responses
+   * without entries keep an idle stream open.
+   *
+   * @generated from field: bool follow = 3;
+   */
+  follow: boolean;
+};
+
+/**
+ * Describes the message redpanda.api.console.v1alpha1.StreamPipelineLogsRequest.
+ * Use `create(StreamPipelineLogsRequestSchema)` to create a new message.
+ */
+export const StreamPipelineLogsRequestSchema: GenMessage<StreamPipelineLogsRequest> = /*@__PURE__*/
+  messageDesc(file_redpanda_api_console_v1alpha1_pipeline, 20);
+
+/**
+ * @generated from message redpanda.api.console.v1alpha1.StreamPipelineLogsResponse
+ */
+export type StreamPipelineLogsResponse = Message<"redpanda.api.console.v1alpha1.StreamPipelineLogsResponse"> & {
+  /**
+   * @generated from field: repeated redpanda.api.console.v1alpha1.PipelineLogEntry entries = 1;
+   */
+  entries: PipelineLogEntry[];
+};
+
+/**
+ * Describes the message redpanda.api.console.v1alpha1.StreamPipelineLogsResponse.
+ * Use `create(StreamPipelineLogsResponseSchema)` to create a new message.
+ */
+export const StreamPipelineLogsResponseSchema: GenMessage<StreamPipelineLogsResponse> = /*@__PURE__*/
+  messageDesc(file_redpanda_api_console_v1alpha1_pipeline, 21);
+
+/**
+ * PipelineLogEntry is a log line written by a pipeline's workload.
+ *
+ * @generated from message redpanda.api.console.v1alpha1.PipelineLogEntry
+ */
+export type PipelineLogEntry = Message<"redpanda.api.console.v1alpha1.PipelineLogEntry"> & {
+  /**
+   * When Kubernetes recorded the line. Always set.
+   *
+   * @generated from field: google.protobuf.Timestamp time = 1;
+   */
+  time?: Timestamp;
+
+  /**
+   * @generated from field: string level = 2;
+   */
+  level: string;
+
+  /**
+   * @generated from field: string message = 3;
+   */
+  message: string;
+
+  /**
+   * Config path of the component that logged the line, for example
+   * root.output.
+   *
+   * @generated from field: string path = 4;
+   */
+  path: string;
+
+  /**
+   * Label of the component that logged the line.
+   *
+   * @generated from field: string label = 5;
+   */
+  label: string;
+
+  /**
+   * Name of the pod that wrote the line.
+   *
+   * @generated from field: string instance_id = 6;
+   */
+  instanceId: string;
+
+  /**
+   * Container that wrote the line: "connect" for the pipeline, "lint" for the
+   * configuration check that runs before it.
+   *
+   * @generated from field: string container = 7;
+   */
+  container: string;
+
+  /**
+   * Whether the line was written by a previous, terminated run of the
+   * container, for example before a crash.
+   *
+   * @generated from field: bool previous = 8;
+   */
+  previous: boolean;
+
+  /**
+   * Any other fields of a structured log line.
+   *
+   * @generated from field: map<string, string> attributes = 9;
+   */
+  attributes: { [key: string]: string };
+};
+
+/**
+ * Describes the message redpanda.api.console.v1alpha1.PipelineLogEntry.
+ * Use `create(PipelineLogEntrySchema)` to create a new message.
+ */
+export const PipelineLogEntrySchema: GenMessage<PipelineLogEntry> = /*@__PURE__*/
+  messageDesc(file_redpanda_api_console_v1alpha1_pipeline, 22);
+
+/**
  * @generated from service redpanda.api.console.v1alpha1.PipelineService
  */
 export const PipelineService: GenService<{
@@ -438,6 +569,17 @@ export const PipelineService: GenService<{
     methodKind: "unary";
     input: typeof GetPipelinesBySecretsRequestSchema;
     output: typeof GetPipelinesBySecretsResponseSchema;
+  },
+  /**
+   * StreamPipelineLogs streams the log lines of a pipeline's pods. Only
+   * pipelines that run on Kubernetes support it.
+   *
+   * @generated from rpc redpanda.api.console.v1alpha1.PipelineService.StreamPipelineLogs
+   */
+  streamPipelineLogs: {
+    methodKind: "server_streaming";
+    input: typeof StreamPipelineLogsRequestSchema;
+    output: typeof StreamPipelineLogsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_redpanda_api_console_v1alpha1_pipeline, 0);

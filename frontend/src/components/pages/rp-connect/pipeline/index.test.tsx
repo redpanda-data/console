@@ -14,7 +14,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, createRouterTransport } from '@connectrpc/connect';
 import type { Monaco } from '@monaco-editor/react';
-import { afterEach, beforeEach, describe, expect, it } from '@rstest/core';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from '@rstest/core';
 import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import type { editor } from 'monaco-editor';
@@ -65,6 +65,7 @@ import { rpcnEditorAutosave, useRpcnEditorAutosaveStore } from 'state/rpcn-edito
 import { useSupportedFeaturesStore } from 'state/supported-features';
 import { useUIStateStore } from 'state/ui-state';
 import { act, fireEvent, render, screen, waitFor } from 'test-utils';
+import { AppFeatures } from 'utils/env';
 
 import {
   DRAFT_UNSUPPORTED_MESSAGE,
@@ -72,6 +73,7 @@ import {
   DRAFT_UPDATE_UNSUPPORTED_MESSAGE,
 } from './draft-copy';
 import {
+  MISSING_SERVICE_ACCOUNT_KUBERNETES_MESSAGE,
   MISSING_SERVICE_ACCOUNT_MESSAGE,
   MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE,
   NO_LONGER_DRAFT_MESSAGE,
@@ -773,6 +775,14 @@ function pendingNameLookups() {
   );
   return { listPipelinesMock, releaseLookup: () => release?.() };
 }
+
+/** Turns the Kubernetes pipelines feature on or off until the current test ends. */
+const setKubernetesPipelinesForTest = (on: boolean) => {
+  AppFeatures.REDPANDA_CONNECT_KUBERNETES = on;
+  onTestFinished(() => {
+    AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+  });
+};
 
 /** The recovery buffer stored for `targetKey`, if there is one. */
 const autosaveEntry = (targetKey: string) =>
@@ -1583,14 +1593,17 @@ describe('the PipelinePage', () => {
         );
       });
 
-      // Only Cloud UI can create the account, so standalone Console doesn't send users to Add user.
+      // Only Cloud UI can create the account, so standalone Console doesn't send users to Add user, and a
+      // pipeline on Kubernetes can't have one at all.
       it.each([
-        [true, MISSING_SERVICE_ACCOUNT_MESSAGE],
-        [false, MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE],
+        [true, false, MISSING_SERVICE_ACCOUNT_MESSAGE],
+        [false, false, MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE],
+        [false, true, MISSING_SERVICE_ACCOUNT_KUBERNETES_MESSAGE],
       ])(
-        "embedded %s, won't deploy a config that logs in with a service account the pipeline doesn't have",
-        async (embedded, message) => {
+        "embedded %s, Kubernetes %s, won't deploy a config that logs in with a service account the pipeline doesn't have",
+        async (embedded, kubernetes, message) => {
           mockIsEmbedded.mockReturnValue(embedded);
+          setKubernetesPipelinesForTest(kubernetes);
           const user = userEvent.setup();
           mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
           const updatePipelineMock = rs.fn().mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));
@@ -1853,6 +1866,23 @@ describe('pipelinePage saving and recovering work', () => {
         // Save stays disabled, and reads "Save", while the sample (retried once) is in flight.
         await waitFor(() => expect(screen.getByTestId('save-pipeline')).toBeEnabled(), { timeout: 5000 });
         expect(screen.getByTestId('save-pipeline')).toHaveTextContent(DEPLOYING_SAVE);
+      });
+
+      it('offers a draft for the first self-hosted pipeline, since the operator always stores them', async () => {
+        mockIsEmbedded.mockReturnValue(false);
+        AppFeatures.REDPANDA_CONNECT_KUBERNETES = true;
+        try {
+          const user = userEvent.setup();
+          const listPipelinesMock = rs.fn().mockReturnValue(listPipelinesResponse([]));
+
+          render(<PipelinePage />, { transport: createTransport({ listPipelinesMock }) });
+
+          await setPipelineNameViaDialog(user, 'my-pipeline');
+          await waitFor(() => expect(screen.getByTestId('save-pipeline')).toBeEnabled());
+          expect(screen.getByTestId('save-pipeline')).toHaveTextContent('Save draft');
+        } finally {
+          AppFeatures.REDPANDA_CONNECT_KUBERNETES = false;
+        }
       });
 
       it('offers a draft standalone once a pipeline proves the backend stores them', async () => {

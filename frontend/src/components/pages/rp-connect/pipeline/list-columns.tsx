@@ -30,7 +30,7 @@ import {
 import { Box } from 'lucide-react';
 import { type ComponentType, type SVGProps, useMemo } from 'react';
 
-import { DRAFT_BADGE_TOOLTIP, relativeAgeLabel } from './draft-copy';
+import { draftBadgeTooltip, relativeAgeLabel } from './draft-copy';
 import { ActionsCell, type DeleteMutate, type StartMutate, type StopMutate } from './list-actions';
 import { type PipelineRow, tagFilterValue } from './list-row';
 import { aggregateConnectors, matchesNameOrId } from './list-utils';
@@ -215,7 +215,7 @@ export const createColumns = ({
     // Label from the state, not the variant: COMPLETED and RUNNING share `success`, whose default
     // copy is "Running".
     cell: ({ row }) => (
-      <ElementTooltip content={row.original.isDraft ? DRAFT_BADGE_TOOLTIP : undefined}>
+      <ElementTooltip content={row.original.isDraft ? draftBadgeTooltip() : undefined}>
         <StatusBadge size="sm" variant={PIPELINE_STATE_STATUS_VARIANT[row.original.state] ?? 'disabled'}>
           {PIPELINE_STATE_LABELS[row.original.state] ?? 'Unknown'}
         </StatusBadge>

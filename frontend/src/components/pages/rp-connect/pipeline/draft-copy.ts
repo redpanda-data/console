@@ -13,7 +13,7 @@ import { type Pipeline, Pipeline_State } from 'protogen/redpanda/api/dataplane/v
 import { pluralize } from 'utils/string';
 import { prettyMilliseconds } from 'utils/utils';
 
-import { isPipelineFeatureEnabled } from '../utils/pipeline-experience';
+import { isPipelineFeatureEnabled, isSelfHostedPipelines } from '../utils/pipeline-experience';
 
 export const areDraftsEnabled = (): boolean => isPipelineFeatureEnabled('enableRpcnPipelineDrafts');
 
@@ -27,8 +27,11 @@ export const isDraft = (pipeline: { state?: Pipeline_State } | undefined): boole
 export const provesDraftSupport = (pipeline: Pick<Pipeline, 'state' | 'createTime'> | undefined): boolean =>
   isDraft(pipeline) || pipeline?.createTime !== undefined;
 
-export const DRAFT_BADGE_TOOLTIP =
-  "Saved but never deployed — it uses no compute and processes no data. It still counts against the cluster's pipeline limit. Starting it makes it a regular pipeline.";
+/** The cluster's pipeline limit is a Redpanda Cloud quota; self-hosted drafts only cost a paused resource. */
+export const draftBadgeTooltip = (): string =>
+  isSelfHostedPipelines()
+    ? 'Saved but never deployed — it runs no pods and processes no data. Starting it makes it a regular pipeline.'
+    : "Saved but never deployed — it uses no compute and processes no data. It still counts against the cluster's pipeline limit. Starting it makes it a regular pipeline.";
 
 /** The editor stopped what it could not park. The stop does not undo what already ran. */
 export const DRAFT_UNSUPPORTED_STOPPED_MESSAGE =
