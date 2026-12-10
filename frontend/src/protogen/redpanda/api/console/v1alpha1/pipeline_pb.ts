@@ -369,7 +369,7 @@ export type StreamPipelineLogsRequest = Message<"redpanda.api.console.v1alpha1.S
 
   /**
    * Number of recent lines to send for each container before following.
-   * Defaults to 1000.
+   * 0, like unset, sends 1000.
    *
    * @generated from field: int32 tail_lines = 2;
    */
@@ -417,6 +417,8 @@ export const StreamPipelineLogsResponseSchema: GenMessage<StreamPipelineLogsResp
  */
 export type PipelineLogEntry = Message<"redpanda.api.console.v1alpha1.PipelineLogEntry"> & {
   /**
+   * When Kubernetes recorded the line. Always set.
+   *
    * @generated from field: google.protobuf.Timestamp time = 1;
    */
   time?: Timestamp;

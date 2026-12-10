@@ -910,7 +910,7 @@ type StreamPipelineLogsRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	PipelineId string                 `protobuf:"bytes,1,opt,name=pipeline_id,json=pipelineId,proto3" json:"pipeline_id,omitempty"`
 	// Number of recent lines to send for each container before following.
-	// Defaults to 1000.
+	// 0, like unset, sends 1000.
 	TailLines int32 `protobuf:"varint,2,opt,name=tail_lines,json=tailLines,proto3" json:"tail_lines,omitempty"`
 	// Keeps the stream open and sends lines as they are written, including the
 	// lines of pods that start later. The server may end a followed stream with
@@ -1018,7 +1018,8 @@ func (x *StreamPipelineLogsResponse) GetEntries() []*PipelineLogEntry {
 
 // PipelineLogEntry is a log line written by a pipeline's workload.
 type PipelineLogEntry struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When Kubernetes recorded the line. Always set.
 	Time    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=time,proto3" json:"time,omitempty"`
 	Level   string                 `protobuf:"bytes,2,opt,name=level,proto3" json:"level,omitempty"`
 	Message string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
