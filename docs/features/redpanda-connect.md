@@ -523,9 +523,10 @@ enforce this:
   the SQL components' `init_files`, the Ollama processors' `download_url`, and the `file()` and
   `file_rel()` functions. The editor does not offer them, and saving or starting a pipeline rejects
   them, also when a secret or variable value would add them; so does changing or creating a secret that a
-  running pipeline uses. YAML anchors and aliases are refused too, because the checks cannot see through
-  them, and so is Connect's `http.debug_endpoints`, which serves the configuration, secret values
-  included, without authentication. The pipeline API's `components.allowAll` turns all of this off.
+  running pipeline uses. YAML anchors, aliases and merge keys (`<<`) are refused too, because the checks
+  cannot see through them, and so is Connect's `http.debug_endpoints`, which serves the configuration,
+  secret values included, without authentication. The pipeline API's `components.allowAll` turns all of
+  this off.
   Fields that load certificates and keys, such as `tls.root_cas_file`, still read the pod's files to
   connect.
 - **No superuser by default.** On a cluster that may use SASL, creating or starting a pipeline without a
