@@ -22,6 +22,7 @@ import { StopKindIcon } from './stop-condition';
 import { useResilientParse } from './use-resilient-parse';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import { getNodeDocsUrl } from '../utils/connector-docs';
+import { offersStopConditions } from '../utils/pipeline-experience';
 import { buildChildrenMap, hasStopSlot, type PipelineFlowNode } from '../utils/pipeline-flow-parser';
 import { stopSummary } from '../utils/read-until';
 
@@ -107,10 +108,11 @@ const RowStatusDot = ({ hasError, unsaved }: { hasError?: boolean; unsaved?: boo
   return null;
 };
 
-// The id a row's StopMark describes it with (undefined for rows without one).
+// The id a row's StopMark describes it with (undefined for rows without one, and on Kubernetes, where
+// inputs never stop a pipeline).
 function useStopDescriptionId(node: PipelineFlowNode): string | undefined {
   const id = useId();
-  return hasStopSlot(node) ? id : undefined;
+  return hasStopSlot(node) && offersStopConditions() ? id : undefined;
 }
 
 // How an input ends — its stop condition, or on its own — as a small glyph with the full sentence

@@ -219,7 +219,11 @@ const usePipelinesTable = (pipelines: PipelineRow[], isLoading: boolean) => {
   const { search, update } = listSearch;
   const columns = usePipelineListColumns();
   const sorting = useMemo(() => sortingFromSearch(search), [search]);
-  const columnFilters = useMemo(() => columnFiltersFromSearch(search), [search]);
+  // Kubernetes has no end column, so a stale ?runs= link filters nothing.
+  const columnFilters = useMemo(
+    () => columnFiltersFromSearch(search).filter((filter) => offersStopConditions() || filter.id !== 'end'),
+    [search]
+  );
   const pagination = useMemo(
     () => ({ pageIndex: (search.page ?? 1) - 1, pageSize: search.size ?? DEFAULT_PAGE_SIZE }),
     [search.page, search.size]

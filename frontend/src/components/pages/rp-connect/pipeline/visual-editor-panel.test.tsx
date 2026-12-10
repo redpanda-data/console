@@ -857,9 +857,9 @@ describe('the VisualEditorPanel stop conditions', () => {
     await user.click(screen.getByText('set-input-stop'));
     expect(canvasYaml()).toBe(sampleYaml);
     expect(screen.queryByTestId('pipeline-end-chip')).not.toBeInTheDocument();
-    // The inspector still describes the input's end, but has nothing to set.
+    // Nor does the inspector say the input ends the pipeline.
     await user.click(screen.getByText('select-input'));
-    expect(screen.getByTestId('stop-condition-section')).toBeInTheDocument();
+    expect(screen.queryByTestId('stop-condition-section')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: STOP_CONDITION_BUTTON })).not.toBeInTheDocument();
   });
 
