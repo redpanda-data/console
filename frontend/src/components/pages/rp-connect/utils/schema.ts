@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { rpcnWizardStore } from 'state/rpcn-wizard-store';
 import { formatToastErrorMessageGRPC } from 'utils/toast.utils';
 
-import { isSelfHostedPipelines, operatorTlsConfig } from './pipeline-experience';
+import { isSelfHostedPipelines } from './pipeline-experience';
 import { isConsumerGroupField, isPasswordField, isSchemaRegistryUrlField, isTopicField, isUserField } from './wizard';
 import {
   getContextualVariableSyntax,
@@ -309,12 +309,10 @@ function populateConnectionDefaults(
     return;
   }
 
-  // A literal object bypasses child generation, so no client_certs/password leak.
+  // A literal object bypasses child generation, so no client_certs/password leak. The others connect to
+  // brokers the user names, often another cluster's, so they trust the system CAs rather than this cluster's.
   if (spec.name === 'tls' && spec.type === 'object') {
-    if (!isSelfHostedPipelines()) {
-      return { enabled: true };
-    }
-    return OPERATOR_MERGED_COMPONENTS.has(componentName) ? undefined : operatorTlsConfig();
+    return isSelfHostedPipelines() && OPERATOR_MERGED_COMPONENTS.has(componentName) ? undefined : { enabled: true };
   }
 
   const isMechanismField = spec.name.toLowerCase() === 'mechanism' && parentName?.toLowerCase() === 'sasl';

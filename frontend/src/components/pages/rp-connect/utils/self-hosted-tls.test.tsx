@@ -34,9 +34,10 @@ describe('the TLS defaults', () => {
     selfHosted.value = true;
   });
 
-  test('components the operator does not configure read its TLS variables', () => {
+  // Their brokers are the user's to name, and are often another cluster's.
+  test('components the operator does not configure trust the system CAs', () => {
     for (const componentName of ['kafka', 'kafka_franz', 'redpanda_migrator']) {
-      expect(generateDefaultValue(tlsSpec, { componentName })).toEqual(operatorTlsConfig());
+      expect(generateDefaultValue(tlsSpec, { componentName })).toEqual({ enabled: true });
     }
   });
 
@@ -60,7 +61,7 @@ describe('the TLS defaults', () => {
 
     selfHosted.value = false;
     const cloud = buildInsertableComponent('redpanda', 'output', Object.values(mockComponents));
-    expect((cloud?.redpanda as { tls?: unknown } | undefined)?.tls).not.toEqual(operatorTlsConfig());
+    expect((cloud?.redpanda as { tls?: unknown } | undefined)?.tls).toBeUndefined();
   });
 
   test('a redpanda input wrapped in read_until reads the TLS variables', () => {

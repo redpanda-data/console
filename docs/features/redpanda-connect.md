@@ -426,13 +426,14 @@ The operator merges the cluster's TLS settings only into a top-level `input.redp
 and the shared `redpanda:` block, and only where the block sets no `tls` of its own. A configuration from
 Cloud often has `tls: {enabled: true}` there, which keeps the cluster's CA out, so Connect fails with
 `x509: certificate signed by unknown authority` on a cluster with a private CA; remove that `tls` to use
-the cluster's settings. For other components, such as `kafka_franz` or a `redpanda` output
-inside a `broker` or `switch`, Console generates
-`tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
-variables the operator sets. On a cluster that requires client certificates, add
-`client_certs: [{cert_file: ${RPK_TLS_CERT_FILE}, key_file: ${RPK_TLS_KEY_FILE}}]` to those components
-yourself: Console cannot tell whether the cluster needs them, and empty paths would break clusters that
-do not.
+the cluster's settings. For a `redpanda` component inside a `broker`, `switch` or `read_until`, Console
+generates `tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
+variables the operator sets. Components whose brokers you name, such as `kafka_franz` or
+`redpanda_migrator`, get `tls: {enabled: true}`, which trusts the system CAs: they usually connect to
+another cluster. To point one at the bound cluster, set `seed_brokers: [${REDPANDA_BROKERS}]` and that
+same `tls`. On a cluster that requires client certificates, add
+`client_certs: [{cert_file: ${RPK_TLS_CERT_FILE}, key_file: ${RPK_TLS_KEY_FILE}}]` yourself: Console
+cannot tell whether the cluster needs them, and empty paths would break clusters that do not.
 
 ### Components and templates
 
