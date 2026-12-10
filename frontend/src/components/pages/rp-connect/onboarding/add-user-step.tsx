@@ -519,7 +519,7 @@ function useAddUserSubmit({
     async (userData) => {
       // Stops before the user is created: the pipeline could not read its password.
       if (!secretsAvailable) {
-        toast.error(ADD_USER_NEEDS_STORE);
+        showToast({ status: 'error', title: ADD_USER_NEEDS_STORE });
         return { success: false };
       }
       if (authMethod === AuthenticationMethod.SERVICE_ACCOUNT) {

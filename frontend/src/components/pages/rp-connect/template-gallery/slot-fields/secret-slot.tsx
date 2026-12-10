@@ -11,7 +11,14 @@
 
 import { Alert, AlertDescription } from 'components/redpanda-ui/components/alert';
 import { Button } from 'components/redpanda-ui/components/button';
-import { SimpleFormField } from 'components/redpanda-ui/components/form';
+import { FieldTitle } from 'components/redpanda-ui/components/field';
+import {
+  FormDescription,
+  FormField,
+  FormItem,
+  FormMessage,
+  SimpleFormField,
+} from 'components/redpanda-ui/components/form';
 import {
   Select,
   SelectContent,
@@ -53,22 +60,31 @@ export const SecretSlotField = ({ slot, control, onSecretCreated, onRequestCreat
   );
 
   if (!secretsAvailable) {
+    // No control to label, so a title instead of a <label>, and the notice outside FormControl.
     return (
-      <SimpleFormField
+      <FormField
         control={control}
-        description={slot.description}
-        label={slot.label}
         name={slot.id}
-        required={slot.required}
-      >
-        {() => (
-          <Alert data-testid={`slot-${slot.id}-needs-secret-store`} variant="warning">
-            <AlertDescription>
-              Pipelines read this value from a secret. Enable Console's secret store to use this template.
-            </AlertDescription>
-          </Alert>
+        render={() => (
+          <FormItem>
+            <FieldTitle>
+              {slot.label}
+              {slot.required ? (
+                <span aria-hidden="true" className="-ml-1 text-destructive">
+                  *
+                </span>
+              ) : null}
+            </FieldTitle>
+            <Alert data-testid={`slot-${slot.id}-needs-secret-store`} variant="warning">
+              <AlertDescription>
+                Pipelines read this value from a secret. Enable Console's secret store to use this template.
+              </AlertDescription>
+            </Alert>
+            {slot.description ? <FormDescription>{slot.description}</FormDescription> : null}
+            <FormMessage />
+          </FormItem>
         )}
-      </SimpleFormField>
+      />
     );
   }
 
