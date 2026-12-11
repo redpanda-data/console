@@ -21,16 +21,16 @@ const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 
 describe('subjectsInContext', () => {
   test('keeps every subject for "All" or without context support', () => {
-    expect(subjectsInContext(SUBJECTS, true, ALL_CONTEXT_ID)).toEqual(SUBJECTS);
-    expect(subjectsInContext(SUBJECTS, false, '.staging')).toEqual(SUBJECTS);
+    expect(subjectsInContext(SUBJECTS, true, ALL_CONTEXT_ID)).toStrictEqual(SUBJECTS);
+    expect(subjectsInContext(SUBJECTS, false, '.staging')).toStrictEqual(SUBJECTS);
   });
 
   test('keeps unprefixed subjects for the default context', () => {
-    expect(names(subjectsInContext(SUBJECTS, true, DEFAULT_CONTEXT_ID))).toEqual(['orders-value']);
+    expect(names(subjectsInContext(SUBJECTS, true, DEFAULT_CONTEXT_ID))).toStrictEqual(['orders-value']);
   });
 
   test('keeps subjects prefixed with a named context', () => {
-    expect(names(subjectsInContext(SUBJECTS, true, '.staging'))).toEqual([
+    expect(names(subjectsInContext(SUBJECTS, true, '.staging'))).toStrictEqual([
       ':.staging:orders-value',
       ':.staging:cars-value',
     ]);
@@ -52,7 +52,7 @@ describe('listContextForSearch', () => {
   test('finds a GUID match in another context than the selected one', () => {
     const listContext = listContextForSearch(GUID, DEFAULT_CONTEXT_ID);
     const listed = subjectsInContext(SUBJECTS, true, listContext);
-    expect(names(subjectsMatchingSearch(listed, GUID, [{ subject: ':.prod:cars-value' }]))).toEqual([
+    expect(names(subjectsMatchingSearch(listed, GUID, [{ subject: ':.prod:cars-value' }]))).toStrictEqual([
       ':.prod:cars-value',
     ]);
   });
@@ -60,39 +60,41 @@ describe('listContextForSearch', () => {
 
 describe('subjectsMatchingSearch', () => {
   test('keeps every subject without a query', () => {
-    expect(subjectsMatchingSearch(SUBJECTS, '', undefined)).toEqual(SUBJECTS);
+    expect(subjectsMatchingSearch(SUBJECTS, '', undefined)).toStrictEqual(SUBJECTS);
   });
 
   test('matches names by case-insensitive regex', () => {
-    expect(names(subjectsMatchingSearch(SUBJECTS, '^:\\.PROD', undefined))).toEqual([':.prod:cars-value']);
+    expect(names(subjectsMatchingSearch(SUBJECTS, '^:\\.PROD', undefined))).toStrictEqual([':.prod:cars-value']);
   });
 
   test('falls back to a substring match when the query is not a valid regex', () => {
-    expect(names(subjectsMatchingSearch([{ name: 'a(b', isSoftDeleted: false }], 'a(', undefined))).toEqual(['a(b']);
+    expect(names(subjectsMatchingSearch([{ name: 'a(b', isSoftDeleted: false }], 'a(', undefined))).toStrictEqual([
+      'a(b',
+    ]);
   });
 
   test('matches a numeric query against the subjects using that schema ID', () => {
     const usages = [{ subject: ':.prod:cars-value' }];
 
-    expect(names(subjectsMatchingSearch(SUBJECTS, ' 42 ', usages))).toEqual([':.prod:cars-value']);
-    expect(subjectsMatchingSearch(SUBJECTS, '42', undefined)).toEqual([]);
+    expect(names(subjectsMatchingSearch(SUBJECTS, ' 42 ', usages))).toStrictEqual([':.prod:cars-value']);
+    expect(subjectsMatchingSearch(SUBJECTS, '42', undefined)).toStrictEqual([]);
   });
 
   test('matches a GUID query against the subjects using that schema', () => {
     const usages = [{ subject: 'orders-value' }, { subject: ':.staging:orders-value' }];
 
-    expect(names(subjectsMatchingSearch(SUBJECTS, ` ${GUID.toUpperCase()} `, usages))).toEqual([
+    expect(names(subjectsMatchingSearch(SUBJECTS, ` ${GUID.toUpperCase()} `, usages))).toStrictEqual([
       'orders-value',
       ':.staging:orders-value',
     ]);
-    expect(subjectsMatchingSearch(SUBJECTS, GUID, undefined)).toEqual([]);
+    expect(subjectsMatchingSearch(SUBJECTS, GUID, undefined)).toStrictEqual([]);
   });
 
   test('matches a GUID query against subject names too', () => {
     const listed = [...SUBJECTS, { name: `events-${GUID}-value`, isSoftDeleted: false }];
 
-    expect(names(subjectsMatchingSearch(listed, ` ${GUID} `, undefined))).toEqual([`events-${GUID}-value`]);
-    expect(names(subjectsMatchingSearch(listed, GUID, [{ subject: 'orders-value' }]))).toEqual([
+    expect(names(subjectsMatchingSearch(listed, ` ${GUID} `, undefined))).toStrictEqual([`events-${GUID}-value`]);
+    expect(names(subjectsMatchingSearch(listed, GUID, [{ subject: 'orders-value' }]))).toStrictEqual([
       'orders-value',
       `events-${GUID}-value`,
     ]);

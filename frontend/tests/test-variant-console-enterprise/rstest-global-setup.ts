@@ -20,7 +20,9 @@ async function teardownAfterAuthenticationFailure(error: unknown, teardown: Tear
   try {
     await teardown();
   } catch (cleanupError) {
-    throw new AggregateError([error, cleanupError], 'Enterprise authentication and environment cleanup failed');
+    throw new AggregateError([error, cleanupError], 'Enterprise authentication and environment cleanup failed', {
+      cause: cleanupError,
+    });
   }
 }
 

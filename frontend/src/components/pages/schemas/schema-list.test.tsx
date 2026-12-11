@@ -14,6 +14,8 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { SchemaRegistrySubject, SchemaVersion } from 'state/rest-interfaces';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
+import { SchemaList } from './schema-list';
+
 const { guidUsages } = rs.hoisted(() => ({
   guidUsages: { data: undefined as SchemaVersion[] | undefined, isError: false },
 }));
@@ -45,8 +47,6 @@ rs.mock('state/backend-api', () => {
   return { ...actual, api: { ...actual.api, refreshSchemaTypes: rs.fn() } };
 });
 
-import SchemaList from './schema-list';
-
 function renderList(search: string) {
   const query = `?q=${encodeURIComponent(search)}`;
   return renderWithFileRoutes(
@@ -70,7 +70,7 @@ describe('the SchemaList GUID search', () => {
 
     renderList(GUID);
 
-    await waitFor(() => expect(subjectLinks()).toEqual(['orders-value', `events-${GUID}-value`]));
+    await waitFor(() => expect(subjectLinks()).toStrictEqual(['orders-value', `events-${GUID}-value`]));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -82,6 +82,6 @@ describe('the SchemaList GUID search', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(`Failed to look up the subjects that use schema GUID ${GUID}`)
     );
-    expect(subjectLinks()).toEqual([`events-${GUID}-value`]);
+    expect(subjectLinks()).toStrictEqual([`events-${GUID}-value`]);
   });
 });
