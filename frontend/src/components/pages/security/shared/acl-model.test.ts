@@ -34,13 +34,11 @@ import {
   ResourcePatternTypeLiteral,
   ResourcePatternTypePrefix,
   ResourceTypeTopic,
-  type Rule,
 } from './acl-model';
 import { describe, expect, test } from 'bun:test';
 
 const findHost = (result: AclDetail[], host: string) => result.find((r) => r.sharedConfig.host === host);
 
-/** Asserts the host's principal and the permission of each operation of its first rule (`undefined`: not set). */
 const expectHostOperations = (
   result: AclDetail[],
   host: string,
@@ -63,7 +61,7 @@ const expectHostRuleIds = (result: AclDetail[], host: string, ids: number[]) => 
   }
 };
 
-const buildRule = (id: number): Rule => ({
+const buildRule = (id: number) => ({
   id,
   resourceType: ResourceTypeTopic,
   mode: ModeCustom,
@@ -373,13 +371,6 @@ describe('getAclFromAclListResponse', () => {
         ],
       });
 
-      // for context groups, possible operations are DELETE, DESCRIBE, READ.
-      // consumerGroup: {
-      //   DELETE: OperationTypeNotSet,
-      //   DESCRIBE: OperationTypeNotSet,
-      //   READ: OperationTypeNotSet,
-      // },
-
       const result = getAclFromAclListResponse(response);
 
       expect(result[0].rules[0].mode).toBe(ModeAllowAll);
@@ -547,7 +538,6 @@ describe('getAclFromAclListResponse', () => {
 
       expect(result).toHaveLength(2);
 
-      // Each host should have 2 rules with IDs 0 and 1
       expectHostRuleIds(result, 'host-a', [0, 1]);
       expectHostRuleIds(result, 'host-b', [0, 1]);
     });
