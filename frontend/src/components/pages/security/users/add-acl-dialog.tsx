@@ -200,7 +200,8 @@ const PrincipalField = ({ control, picker }: PrincipalFieldProps) => {
                   className="flex-1"
                   clearable={false}
                   creatable
-                  createLabel="user"
+                  createActionLabel="Use"
+                  createHint="Type any user name..."
                   onChange={(v) => {
                     setPrincipalValue(v);
                     field.onChange(v ? `${principalType}:${v}` : '');

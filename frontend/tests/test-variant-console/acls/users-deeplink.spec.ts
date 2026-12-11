@@ -24,7 +24,7 @@ const seedTopicReadAcl = async (page: Page, principal: string, topicName: string
   await openAddAclDialog(page);
 
   await page.getByPlaceholder('Select or type a user...').fill(principal);
-  await page.getByRole('option', { name: `Create "${principal}"` }).click();
+  await page.getByRole('option', { name: `Use "${principal}"` }).click();
   await page.getByPlaceholder('e.g. my-topic').fill(topicName);
 
   await page.getByLabel('Operation').click();

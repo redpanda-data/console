@@ -62,16 +62,17 @@ async function typeReplacementThenUndo(user: User) {
 }
 
 describe('connector property controls', () => {
-  test.each(['DOUBLE', 'FLOAT'] as const)('%s steppers preserve fractional configuration values', async (type) => {
+  // Stepper arithmetic is native stepUp/stepDown, which Happy DOM bases on 0 instead of the value attribute.
+  test.each(['DOUBLE', 'FLOAT'] as const)('%s inputs preserve fractional configuration values', async (type) => {
     const user = userEvent.setup();
     const property = makeProperty(type);
     render(<Form property={property} />);
-    await user.click(screen.getByRole('button', { name: 'Increment value' }));
-    expect(screen.getByRole('spinbutton', { name: 'Example' })).toHaveValue(2.5);
-    expect(property.value).toBe('2.5');
-    await user.click(screen.getByRole('button', { name: 'Decrement value' }));
-    expect(screen.getByRole('spinbutton', { name: 'Example' })).toHaveValue(1.5);
-    expect(property.value).toBe('1.5');
+    const input = screen.getByRole('spinbutton', { name: 'Example' });
+    expect(input).toHaveValue(1.5);
+    await user.clear(input);
+    await user.type(input, '2.75');
+    expect(input).toHaveValue(2.75);
+    expect(property.value).toBe('2.75');
   });
 
   test('password label stays associated after edit and undo', async () => {
