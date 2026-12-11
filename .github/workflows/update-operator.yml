@@ -1,0 +1,108 @@
+name: Update operator-enterprise
+
+# On a stable Console 3.x release, opens a PR in redpanda-data/operator-enterprise
+# that moves the bundled Console to it: the Go backend module, the console chart's
+# appVersion and image, regenerated charts and goldens, and unreleased changelog
+# entries. Chart versions are cut later by the operator's release staging PR.
+# Console 2.x and pre-releases are not bundled.
+
+on:
+  push:
+    tags:
+      - "v3.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Console version to bump to (e.g. v3.16.0)"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  bump:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-')
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+      OPERATOR_REPO: redpanda-data/operator-enterprise
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          path: console
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ vars.RP_AWS_CRED_REGION }}
+          role-to-assume: arn:aws:iam::${{ secrets.RP_AWS_CRED_ACCOUNT_ID }}:role/${{ vars.RP_AWS_CRED_BASE_ROLE_NAME }}${{ github.event.repository.name }}
+      - uses: aws-actions/aws-secretsmanager-get-secrets@v3
+        with:
+          secret-ids: |
+            ,sdlc/prod/github/actions_bot_token
+          parse-json-secrets: true
+
+      - name: Clone operator-enterprise
+        run: git clone --depth 1 "https://x-access-token:${ACTIONS_BOT_TOKEN}@github.com/${OPERATOR_REPO}.git" operator
+
+      - name: Is operator main already there?
+        id: check
+        working-directory: operator
+        run: |
+          cur=$(sed -nE 's/.*AppVersion += "(v[0-9.]+)".*/\1/p' charts/console/render.go)
+          if [ "$cur" = "$VERSION" ] || [ "$(printf '%s\n%s\n' "$cur" "$VERSION" | sort -V | tail -1)" = "$cur" ]; then
+            echo "operator-enterprise is at $cur; nothing to do for $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Free runner disk
+        if: steps.check.outputs.skip != 'true'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY/CodeQL"
+
+      - uses: nixbuild/nix-quick-install-action@v30
+        if: steps.check.outputs.skip != 'true'
+        with:
+          github_access_token: ${{ secrets.github_token }}
+
+      - uses: nix-community/cache-nix-action@v6
+        if: steps.check.outputs.skip != 'true'
+        with:
+          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashfiles('operator/**/*.nix', 'operator/**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Bump and regenerate
+        if: steps.check.outputs.skip != 'true'
+        working-directory: operator
+        run: |
+          mkdir -p .build
+          nix develop -c bash "$GITHUB_WORKSPACE/console/.github/scripts/bump-operator-console.sh" "$VERSION"
+          # Twice: the first pass updates inputs the second propagates.
+          nix develop -c task generate
+          nix develop -c task generate
+          nix develop -c go test ./charts/console/chart/... -run TestTemplate -update-golden
+          nix develop -c go test -run '^TestTemplate$' ./charts/redpanda -update-golden
+          nix develop -c go test ./operator/internal/controller/console/... -update-golden
+
+      - name: Open PR
+        if: steps.check.outputs.skip != 'true'
+        working-directory: operator
+        env:
+          GH_TOKEN: ${{ env.ACTIONS_BOT_TOKEN }}
+        run: |
+          BRANCH=auto/bump-console
+          git config user.name vbotbuildovich
+          git config user.email 62446873+vbotbuildovich@users.noreply.github.com
+          git checkout -B "$BRANCH"
+          git add -A
+          git reset -q .build 2>/dev/null || true
+          git commit -m "charts/console: bump Redpanda Console to ${VERSION}"
+          git push -f origin "$BRANCH"
+          TITLE="charts/console: bump Redpanda Console to ${VERSION}"
+          BODY=$(printf 'Automated bump of the bundled Redpanda Console to [%s](https://github.com/redpanda-data/console/releases/tag/%s), opened by the Console release workflow.\n\nUpdates the `console/backend` Go module, the console chart `appVersion` and image, regenerated charts and goldens, and unreleased changelog entries. Chart versions are cut by the next staging PR.\n' "$VERSION" "$VERSION")
+          PR=$(gh pr list --repo "$OPERATOR_REPO" --head "$BRANCH" --json number -q '.[0].number')
+          if [ -n "$PR" ]; then
+            gh pr edit "$PR" --repo "$OPERATOR_REPO" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --repo "$OPERATOR_REPO" --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

@@ -77,18 +77,6 @@ jobs:
         run: |
           gh api repos/redpanda-data/docs/actions/workflows/doc-detective-daily.yml/dispatches \
             -f ref=main -f "inputs[console_version]=${CONSOLE_VERSION}"
-      - name: Trigger the operator's Console bump on release
-        # operator-enterprise bundles Console 3.x. Its bump-console workflow
-        # opens a PR that moves the bundled version to this release. Stable
-        # 3.x tags only: 2.x and pre-releases are not bundled.
-        if: ${{ startsWith(github.ref, 'refs/tags/v3.') && !contains(github.ref_name, '-') }}
-        env:
-          GH_TOKEN: ${{ env.ACTIONS_BOT_TOKEN }}
-          CONSOLE_VERSION: ${{ github.ref_name }}
-        run: |
-          gh api repos/redpanda-data/operator-enterprise/dispatches \
-            -f event_type=console-release \
-            -f "client_payload[version]=${CONSOLE_VERSION}"
       - name: Set pending enterprise CI status
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/github-script@v9
