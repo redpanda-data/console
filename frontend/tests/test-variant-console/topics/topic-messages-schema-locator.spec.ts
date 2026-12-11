@@ -75,7 +75,18 @@ async function registerSchema(subject: string, schema: string, context: string):
     `registry schema create ${subject} --schema /dev/stdin --type avro --format json --schema-context ${context}`,
     schema
   );
-  return JSON.parse(output);
+  const result: unknown = JSON.parse(output);
+  if (
+    result === null ||
+    typeof result !== 'object' ||
+    !('id' in result) ||
+    typeof result.id !== 'number' ||
+    !('guid' in result) ||
+    typeof result.guid !== 'string'
+  ) {
+    throw new Error('rpk did not return a schema ID and GUID');
+  }
+  return { id: result.id, guid: result.guid };
 }
 
 function registeredSchema(name: 'order' | 'shipment'): RegisteredSchema {
@@ -101,8 +112,10 @@ function recordFor(name: CaseName): HexRecord {
       return { key, value: ORDER_HEX, headers: { [SCHEMA_ID_HEADER]: idLocator(order.id) } };
     case 'header-guid':
       return { key, value: ORDER_HEX, headers: { [SCHEMA_ID_HEADER]: guidLocator(order.guid) } };
-    default:
+    case 'payload-guid':
       return { key, value: `${guidLocator(shipment.guid)}${SHIPMENT_HEX}` };
+    default:
+      throw new Error('Unknown schema locator case');
   }
 }
 
@@ -120,7 +133,7 @@ function expectationFor(name: CaseName): Expectation {
         carries: 'GUID in header',
         location: 'from the GUID in the record header',
       };
-    default:
+    case 'payload-guid':
       return {
         subject: SHIPMENT_SUBJECT_TEXT,
         schema: registeredSchema('shipment'),
@@ -129,6 +142,8 @@ function expectationFor(name: CaseName): Expectation {
         location: 'from the GUID in the payload',
         decoded: 'Lima',
       };
+    default:
+      throw new Error('Unknown schema locator case');
   }
 }
 

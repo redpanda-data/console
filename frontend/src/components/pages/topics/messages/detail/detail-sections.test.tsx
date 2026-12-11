@@ -14,6 +14,8 @@ import { render, screen } from '@testing-library/react';
 import { Accordion } from 'components/redpanda-ui/components/accordion';
 import type { Payload, TopicMessage } from 'state/rest-interfaces';
 
+import { KeySection, ValueSection } from './detail-sections';
+
 rs.mock('@tanstack/react-router', () => ({
   Link: MockLink,
 }));
@@ -26,8 +28,6 @@ rs.mock('../../../../../react-query/api/schema-registry', () => ({
     ],
   }),
 }));
-
-import { KeySection, ValueSection } from './detail-sections';
 
 const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 

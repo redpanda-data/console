@@ -18,11 +18,13 @@ import { prettyBytes, titleCase } from '../../../../../utils/utils';
 
 export const MessageMetaData = (props: { msg: TopicMessage }) => {
   const msg = props.msg;
-  const data: { [k: string]: React.ReactNode } = {
+  const data: Record<string, React.ReactNode> = {
     Partition: msg.partitionID,
     Offset: numberToThousandsString(msg.offset),
-    Key: msg.key.isPayloadNull ? 'Null' : `${titleCase(msg.key.encoding)} (${prettyBytes(msg.key.size)})`,
-    Value: msg.value.isPayloadNull ? 'Null' : `${titleCase(msg.value.encoding)} (${prettyBytes(msg.value.size)})`,
+    Key: msg.key.isPayloadNull ? 'Null' : `${titleCase(msg.key.encoding ?? 'unknown')} (${prettyBytes(msg.key.size)})`,
+    Value: msg.value.isPayloadNull
+      ? 'Null'
+      : `${titleCase(msg.value.encoding ?? 'unknown')} (${prettyBytes(msg.value.size)})`,
     Headers: msg.headers.length > 0 ? `${msg.headers.length}` : 'No headers set',
     Compression: msg.compression,
     Transactional: msg.isTransactional ? 'true' : 'false',
@@ -32,7 +34,7 @@ export const MessageMetaData = (props: { msg: TopicMessage }) => {
     <div className="my-6 flex flex-col gap-6">
       <div className="flex gap-10">
         {Object.entries(data).map(([k, v]) => (
-          <div className="flex flex-col gap-[0.4em]" key={k}>
+          <div className="flex flex-col gap-1.5" key={k}>
             <div className="text-body-lg font-semibold">{k}</div>
             <div className="text-body">{v}</div>
           </div>
