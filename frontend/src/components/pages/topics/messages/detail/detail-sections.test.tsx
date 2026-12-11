@@ -9,32 +9,27 @@
  * by the Apache License, Version 2.0
  */
 
-import { expect, rs, test } from '@rstest/core';
-import { render, screen } from '@testing-library/react';
+import { expect, test } from '@rstest/core';
 import { Accordion } from 'components/redpanda-ui/components/accordion';
-import type { Payload, TopicMessage } from 'state/rest-interfaces';
-
-rs.mock('@tanstack/react-router', () => ({
-  Link: MockLink,
-}));
-
-rs.mock('../../../../../react-query/api/schema-registry', () => ({
-  useSchemaUsagesByIdQuery: () => ({
-    data: [
-      { subject: 'orders-key', version: 2 },
-      { subject: ':.prod:orders-value', version: 5 },
-    ],
-  }),
-}));
+import { HttpResponse, http } from 'msw';
+import type { Payload, SchemaVersion, TopicMessage } from 'state/rest-interfaces';
+import { renderWithFileRoutes, screen } from 'test-utils';
 
 import { KeySection, ValueSection } from './detail-sections';
+import { schemaTestUrl, setupSchemaTestServer } from '../../../schemas/schema-registry.test-utils';
+
+const usages: SchemaVersion[] = [
+  { subject: 'orders-key', version: 2 },
+  { subject: ':.prod:orders-value', version: 5 },
+];
+setupSchemaTestServer(http.get(`${schemaTestUrl}/schemas/ids/7/versions`, () => HttpResponse.json(usages)));
 
 const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 
 const nullPayload: Payload = { payload: null, isPayloadNull: true, encoding: 'null', schemaId: 0, size: 0 };
 
-function buildMessage(overrides: Partial<TopicMessage>): TopicMessage {
-  return {
+function buildMessage(overrides: Partial<TopicMessage>) {
+  const msg: TopicMessage = {
     partitionID: 0,
     offset: 42,
     timestamp: 0,
@@ -49,18 +44,23 @@ function buildMessage(overrides: Partial<TopicMessage>): TopicMessage {
     valueBinHexPreview: '',
     ...overrides,
   };
+  return msg;
+}
+
+function rejectUnexpectedLargeMessageLoad() {
+  return Promise.reject(new Error('The fixture does not contain a large message'));
 }
 
 function renderSections(msg: TopicMessage) {
-  return render(
+  return renderWithFileRoutes(
     <Accordion multiple value={['key', 'value']}>
       <KeySection msg={msg} />
-      <ValueSection loadLargeMessage={rs.fn().mockResolvedValue(undefined)} msg={msg} />
+      <ValueSection loadLargeMessage={rejectUnexpectedLargeMessageLoad} msg={msg} />
     </Accordion>
   );
 }
 
-test('shows the schema of the key and of the value', () => {
+test('shows the schema of the key and of the value', async () => {
   renderSections(
     buildMessage({
       key: {
@@ -87,6 +87,10 @@ test('shows the schema of the key and of the value', () => {
     })
   );
 
+  await Promise.all([
+    screen.findByRole('link', { name: 'orders-key (version 2)' }),
+    screen.findByRole('link', { name: ':.prod:orders-value (version 5)' }),
+  ]);
   const keySchema = screen.getByTestId('detail-key-schema');
   expect(keySchema).toHaveTextContent('orders-key (version 2)');
   expect(keySchema).toHaveTextContent('ID 7, in the payload');
@@ -104,11 +108,3 @@ test('shows no schema for payloads without one', () => {
   expect(screen.queryByTestId('detail-key-schema')).not.toBeInTheDocument();
   expect(screen.queryByTestId('detail-value-schema')).not.toBeInTheDocument();
 });
-
-function MockLink({ children, to, ...props }: { children: React.ReactNode; to: string }) {
-  return (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  );
-}

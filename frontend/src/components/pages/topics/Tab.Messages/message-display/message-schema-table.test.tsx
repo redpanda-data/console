@@ -9,37 +9,26 @@
  * by the Apache License, Version 2.0
  */
 
-import { expect, rs, test } from '@rstest/core';
-import { render, screen, within } from '@testing-library/react';
-
-import type { Payload, TopicMessage } from '../../../../../state/rest-interfaces';
-
-rs.mock('@tanstack/react-router', () => ({
-  Link: MockLink,
-}));
-
-rs.mock('../../../../../react-query/api/schema-registry', () => ({
-  useSchemaUsagesByIdQuery: (schemaId: number | null) => {
-    if (schemaId === FAILING_SCHEMA_ID) {
-      return { data: undefined, isError: true };
-    }
-    return {
-      data:
-        schemaId === 7
-          ? [{ subject: 'orders-key', version: 2 }]
-          : [
-              { subject: 'orders-value', version: 3 },
-              { subject: ':.prod:orders-value', version: 5 },
-            ],
-      isError: false,
-    };
-  },
-}));
+import { expect, test } from '@rstest/core';
+import { HttpResponse, http } from 'msw';
+import { renderWithFileRoutes, screen, waitFor, within } from 'test-utils';
 
 import { MessageSchemaTable } from './message-schema-table';
+import type { Payload, SchemaVersion, TopicMessage } from '../../../../../state/rest-interfaces';
+import { schemaTestUrl, setupSchemaTestServer } from '../../../schemas/schema-registry.test-utils';
 
 const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 const FAILING_SCHEMA_ID = 13;
+const keyUsages: SchemaVersion[] = [{ subject: 'orders-key', version: 2 }];
+const valueUsages: SchemaVersion[] = [
+  { subject: 'orders-value', version: 3 },
+  { subject: ':.prod:orders-value', version: 5 },
+];
+setupSchemaTestServer(
+  http.get(`${schemaTestUrl}/schemas/ids/7/versions`, () => HttpResponse.json(keyUsages)),
+  http.get(`${schemaTestUrl}/schemas/ids/9/versions`, () => HttpResponse.json(valueUsages)),
+  http.get(`${schemaTestUrl}/schemas/ids/${FAILING_SCHEMA_ID}/versions`, () => new HttpResponse(null, { status: 503 }))
+);
 
 const plainPayload: Payload = { payload: 'text', isPayloadNull: false, encoding: 'text', schemaId: 0, size: 4 };
 
@@ -64,8 +53,8 @@ const valuePayload: Payload = {
   size: 6,
 };
 
-function buildMessage(overrides: Partial<TopicMessage>): TopicMessage {
-  return {
+function buildMessage(overrides: Partial<TopicMessage>) {
+  const msg: TopicMessage = {
     partitionID: 0,
     offset: 42,
     timestamp: 0,
@@ -80,6 +69,7 @@ function buildMessage(overrides: Partial<TopicMessage>): TopicMessage {
     valueBinHexPreview: '',
     ...overrides,
   };
+  return msg;
 }
 
 const cellTexts = (testId: string) =>
@@ -87,39 +77,53 @@ const cellTexts = (testId: string) =>
     .getAllByRole('cell')
     .map((cell) => cell.textContent);
 
-test('shows one row for the key schema and one for the value schema', () => {
-  render(<MessageSchemaTable msg={buildMessage({ key: keyPayload, value: valuePayload })} />);
+test('shows one row for the key schema and one for the value schema', async () => {
+  renderWithFileRoutes(<MessageSchemaTable msg={buildMessage({ key: keyPayload, value: valuePayload })} />);
 
+  await screen.findByRole('link', { name: 'orders-key' });
+  await screen.findByRole('link', { name: ':.prod:orders-value' });
   expect(cellTexts('message-key-schema')).toEqual(['Key', 'orders-key', '2', '7', 'ID in payload', '']);
   expect(cellTexts('message-value-schema')).toEqual(['Value', ':.prod:orders-value', '5', '9', 'GUID in header', GUID]);
   expect(screen.getAllByRole('link')).toHaveLength(2);
   expect(screen.getByRole('button', { name: 'Copy schema GUID' })).toBeInTheDocument();
 });
 
-test('hides the GUID column when no record part carries a GUID', () => {
-  render(<MessageSchemaTable msg={buildMessage({ key: keyPayload })} />);
+test('hides the GUID column when no record part carries a GUID', async () => {
+  renderWithFileRoutes(<MessageSchemaTable msg={buildMessage({ key: keyPayload })} />);
 
+  await screen.findByRole('link', { name: 'orders-key' });
   expect(screen.queryByRole('columnheader', { name: 'GUID' })).not.toBeInTheDocument();
   expect(cellTexts('message-key-schema')).toEqual(['Key', 'orders-key', '2', '7', 'ID in payload']);
 });
 
 test('shows a row only for the part that has a schema', () => {
-  render(<MessageSchemaTable msg={buildMessage({ value: valuePayload })} />);
+  renderWithFileRoutes(<MessageSchemaTable msg={buildMessage({ value: valuePayload })} />);
 
   expect(screen.queryByTestId('message-key-schema')).not.toBeInTheDocument();
   expect(screen.getByTestId('message-value-schema')).toBeInTheDocument();
 });
 
-test('shows an unknown subject when only another context uses the schema ID', () => {
-  render(<MessageSchemaTable msg={buildMessage({ value: { ...valuePayload, schemaContext: '.staging' } })} />);
+test('shows an unknown subject when only another context uses the schema ID', async () => {
+  const { router } = renderWithFileRoutes(
+    <MessageSchemaTable msg={buildMessage({ value: { ...valuePayload, schemaContext: '.staging' } })} />
+  );
+
+  await waitFor(() =>
+    expect(
+      router.options.context.queryClient.getQueryData(['schemaRegistry', 'schemas', 'ids', 9, 'versions'])
+    ).toEqual(valueUsages)
+  );
 
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
   expect(cellTexts('message-value-schema')).toEqual(['Value', 'Unknown subject', '', '9', 'GUID in header', GUID]);
 });
 
-test('says that the subject lookup failed', () => {
-  render(<MessageSchemaTable msg={buildMessage({ value: { ...valuePayload, schemaId: FAILING_SCHEMA_ID } })} />);
+test('says that the subject lookup failed', async () => {
+  renderWithFileRoutes(
+    <MessageSchemaTable msg={buildMessage({ value: { ...valuePayload, schemaId: FAILING_SCHEMA_ID } })} />
+  );
 
+  await screen.findByText('Subject lookup failed');
   expect(cellTexts('message-value-schema')).toEqual([
     'Value',
     'Subject lookup failed',
@@ -131,15 +135,7 @@ test('says that the subject lookup failed', () => {
 });
 
 test('shows nothing for a record without a schema', () => {
-  const { container } = render(<MessageSchemaTable msg={buildMessage({})} />);
+  const { container } = renderWithFileRoutes(<MessageSchemaTable msg={buildMessage({})} />);
 
   expect(container).toBeEmptyDOMElement();
 });
-
-function MockLink({ children, to, ...props }: { children: React.ReactNode; to: string }) {
-  return (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  );
-}

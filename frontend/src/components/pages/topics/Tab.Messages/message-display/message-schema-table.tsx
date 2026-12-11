@@ -74,7 +74,6 @@ export const MessageSchemaTable = ({ msg }: { msg: TopicMessage }) => {
   if (rows.length === 0) {
     return null;
   }
-  // The GUID column shows only when a record carries a GUID.
   const showGuid = rows.some((row) => Boolean(row.payload.schemaGuid));
 
   return (

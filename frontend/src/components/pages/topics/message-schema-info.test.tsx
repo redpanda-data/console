@@ -9,33 +9,18 @@
  * by the Apache License, Version 2.0
  */
 
-import { describe, expect, rs, test } from '@rstest/core';
-import { render, screen } from '@testing-library/react';
-
-import type { Payload, SchemaVersion } from '../../../state/rest-interfaces';
-
-const { usagesById, lookup } = rs.hoisted(() => ({
-  usagesById: new Map<number, SchemaVersion[]>(),
-  lookup: { failed: false },
-}));
-
-rs.mock('@tanstack/react-router', () => ({
-  Link: MockLink,
-}));
-
-rs.mock('../../../react-query/api/schema-registry', () => ({
-  useSchemaUsagesByIdQuery: (schemaId: number | null) => ({
-    data: schemaId === null || lookup.failed ? undefined : usagesById.get(schemaId),
-    isError: lookup.failed,
-  }),
-}));
+import { describe, expect, test } from '@rstest/core';
+import { HttpResponse, http } from 'msw';
+import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 import { describeSchemaLocator, MessageSchemaInfo } from './message-schema-info';
+import type { Payload, SchemaVersion } from '../../../state/rest-interfaces';
+import { schemaTestUrl, setupSchemaTestServer } from '../schemas/schema-registry.test-utils';
 
 const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 
-function buildPayload(overrides: Partial<Payload> = {}): Payload {
-  return {
+function buildPayload(overrides: Partial<Payload> = {}) {
+  const payload: Payload = {
     payload: {},
     isPayloadNull: false,
     encoding: 'avro',
@@ -43,6 +28,7 @@ function buildPayload(overrides: Partial<Payload> = {}): Payload {
     size: 10,
     ...overrides,
   };
+  return payload;
 }
 
 describe('describeSchemaLocator', () => {
@@ -66,91 +52,86 @@ describe('describeSchemaLocator', () => {
 });
 
 describe('the MessageSchemaInfo', () => {
-  // Schema ID 2 names one schema in the default context and another in .prod.
   const usages: SchemaVersion[] = [
     { subject: 'orders-value', version: 3 },
     { subject: ':.prod:payments-value', version: 1 },
   ];
+  const usagesUrl = `${schemaTestUrl}/schemas/ids/2/versions`;
+  const usagesKey = ['schemaRegistry', 'schemas', 'ids', 2, 'versions'];
+  const server = setupSchemaTestServer(http.get(usagesUrl, () => HttpResponse.json(usages)));
 
-  test('links the subject of the context that the schema ID was resolved in', () => {
-    usagesById.set(2, usages);
-
-    render(
+  test('links the subject of the context that the schema ID was resolved in', async () => {
+    renderWithFileRoutes(
       <MessageSchemaInfo
         payload={buildPayload({ schemaContext: '.prod', schemaIdLocation: 'payload' })}
         testId="schema-info"
       />
     );
 
-    expect(screen.getByRole('link')).toHaveTextContent(':.prod:payments-value (version 1)');
+    expect(await screen.findByRole('link', { name: ':.prod:payments-value (version 1)' })).toBeInTheDocument();
     expect(screen.getByTestId('schema-info')).toHaveTextContent('ID 2, in the payload');
     expect(screen.getByTestId('schema-info')).not.toHaveTextContent('GUID');
   });
 
-  test('links the default context subject for the default context', () => {
-    usagesById.set(2, usages);
+  test('links the default context subject for the default context', async () => {
+    renderWithFileRoutes(
+      <MessageSchemaInfo payload={buildPayload({ schemaContext: '.', schemaIdLocation: 'header' })} />
+    );
 
-    render(<MessageSchemaInfo payload={buildPayload({ schemaContext: '.', schemaIdLocation: 'header' })} />);
-
-    expect(screen.getByRole('link')).toHaveTextContent('orders-value (version 3)');
+    expect(await screen.findByRole('link', { name: 'orders-value (version 3)' })).toBeInTheDocument();
   });
 
-  test('shows the GUID that the record carries', () => {
-    usagesById.set(2, usages);
-
-    render(
+  test('shows the GUID that the record carries', async () => {
+    renderWithFileRoutes(
       <MessageSchemaInfo
         payload={buildPayload({ schemaGuid: GUID, schemaContext: '.prod', schemaIdLocation: 'header' })}
         testId="schema-info"
       />
     );
 
+    await screen.findByRole('link', { name: ':.prod:payments-value (version 1)' });
     expect(screen.getByTestId('schema-info')).toHaveTextContent('ID 2, from the GUID in the record header');
     expect(screen.getByTestId('schema-info')).toHaveTextContent(`GUID${GUID}`);
     expect(screen.getByRole('button', { name: 'Copy schema GUID' })).toBeInTheDocument();
   });
 
-  test('shows an unknown subject when only another context uses the schema ID', () => {
-    usagesById.set(2, usages);
-
-    render(
+  test('shows an unknown subject when only another context uses the schema ID', async () => {
+    const { router } = renderWithFileRoutes(
       <MessageSchemaInfo
         payload={buildPayload({ schemaContext: '.staging', schemaIdLocation: 'payload' })}
         testId="schema-info"
       />
     );
 
+    await waitFor(() => expect(router.options.context.queryClient.getQueryData(usagesKey)).toEqual(usages));
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByTestId('schema-info')).toHaveTextContent('Unknown subject');
   });
 
-  test('shows an unknown subject while no subject is known', () => {
-    usagesById.clear();
+  test('shows an unknown subject while no subject is known', async () => {
+    server.use(http.get(usagesUrl, () => new HttpResponse(null, { status: 404 })));
 
-    render(<MessageSchemaInfo payload={buildPayload({ schemaIdLocation: 'payload' })} testId="schema-info" />);
+    const { router } = renderWithFileRoutes(
+      <MessageSchemaInfo payload={buildPayload({ schemaIdLocation: 'payload' })} testId="schema-info" />
+    );
+
+    await waitFor(() => expect(router.options.context.queryClient.getQueryData(usagesKey)).toEqual([]));
 
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByTestId('schema-info')).toHaveTextContent('Unknown subject');
     expect(screen.getByTestId('schema-info')).toHaveTextContent('ID 2, in the payload');
   });
 
-  test('says that the subject lookup failed', () => {
-    usagesById.set(2, usages);
-    lookup.failed = true;
+  test('says that the subject lookup failed', async () => {
+    server.use(http.get(usagesUrl, () => new HttpResponse(null, { status: 503 })));
 
-    render(<MessageSchemaInfo payload={buildPayload({ schemaIdLocation: 'payload' })} testId="schema-info" />);
-    lookup.failed = false;
+    renderWithFileRoutes(
+      <MessageSchemaInfo payload={buildPayload({ schemaIdLocation: 'payload' })} testId="schema-info" />
+    );
+    await screen.findByText('Subject lookup failed');
 
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByTestId('schema-info')).toHaveTextContent('Subject lookup failed');
     expect(screen.getByTestId('schema-info')).not.toHaveTextContent('Unknown subject');
   });
 });
-
-function MockLink({ children, to, ...props }: { children: React.ReactNode; to: string }) {
-  return (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  );
-}

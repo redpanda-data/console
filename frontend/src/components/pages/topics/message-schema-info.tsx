@@ -22,7 +22,7 @@ export const UNKNOWN_SUBJECT = 'Unknown subject';
 export const SUBJECT_LOOKUP_FAILED = 'Subject lookup failed';
 
 /** Where the schema ID comes from, for example "from the GUID in the record header". */
-export function describeSchemaLocator(payload: Pick<Payload, 'schemaGuid' | 'schemaIdLocation'>): string | undefined {
+export function describeSchemaLocator(payload: Pick<Payload, 'schemaGuid' | 'schemaIdLocation'>) {
   if (!payload.schemaIdLocation) {
     return;
   }
@@ -31,7 +31,7 @@ export function describeSchemaLocator(payload: Pick<Payload, 'schemaGuid' | 'sch
 }
 
 /** What the record carries and where, for example "GUID in header". */
-export function describeRecordLocator(payload: Pick<Payload, 'schemaGuid' | 'schemaIdLocation'>): string | undefined {
+export function describeRecordLocator(payload: Pick<Payload, 'schemaGuid' | 'schemaIdLocation'>) {
   if (!payload.schemaIdLocation) {
     return;
   }
@@ -95,9 +95,8 @@ export const SchemaInfo = ({ payload, subject, lookupFailed, testId }: SchemaInf
 };
 
 /** The subject that uses the schema ID in the context the backend resolved it in. */
-export function useSchemaSubject(payload: Payload): { subject?: SchemaVersion; lookupFailed: boolean } {
+export function useSchemaSubject(payload: Payload) {
   const { data: subjects, isError } = useSchemaUsagesByIdQuery(payload.schemaId > 0 ? payload.schemaId : null);
-  // The same schema ID can name different schemas in different contexts.
   const subject = subjects?.length ? pickSubjectForContext(subjects, payload.schemaContext ?? '.') : undefined;
   return { subject, lookupFailed: isError };
 }

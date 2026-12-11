@@ -65,7 +65,10 @@ const ROLE_PRINCIPAL_PREFIX = 'RedpandaRole:';
 
 type RoleMembers = Map<string, RolePrincipal[]>;
 
-const toFlatAclEntry = (resource: ListACLsResponse_Resource, acl: ListACLsResponse_Policy): FlatAclEntry => ({
+const toFlatAclEntry: (resource: ListACLsResponse_Resource, acl: ListACLsResponse_Policy) => FlatAclEntry = (
+  resource,
+  acl
+) => ({
   resourceType: RESOURCE_TYPE_LABELS[resource.resourceType] ?? String(resource.resourceType),
   resourceName: resource.resourceName || '*',
   patternType: getResourcePatternTypeLabel(resource.resourcePatternType),
@@ -74,7 +77,6 @@ const toFlatAclEntry = (resource: ListACLsResponse_Resource, acl: ListACLsRespon
   host: acl.host || '*',
 });
 
-/** Every ACL of the response, flattened and keyed by principal (such as `User:alice`). */
 const groupAclsByPrincipal = (response: ListACLsResponse) => {
   const aclsByPrincipal = new Map<string, FlatAclEntry[]>();
   for (const resource of response.resources) {
@@ -87,7 +89,6 @@ const groupAclsByPrincipal = (response: ListACLsResponse) => {
   return aclsByPrincipal;
 };
 
-/** The ACLs granted to roles, keyed by role name. */
 const getRoleAcls = (aclsByPrincipal: Map<string, FlatAclEntry[]>) =>
   new Map(
     [...aclsByPrincipal]
@@ -95,12 +96,11 @@ const getRoleAcls = (aclsByPrincipal: Map<string, FlatAclEntry[]>) =>
       .map(([principal, acls]) => [principal.slice(ROLE_PRINCIPAL_PREFIX.length), acls])
   );
 
-/** The ACLs a principal inherits, one group per role it belongs to that grants any. */
-const getRoleAclGroups = (
+const getRoleAclGroups: (
   roleMembers: RoleMembers,
   roleAcls: Map<string, FlatAclEntry[]>,
   principal: RolePrincipal
-): RoleAclGroup[] =>
+) => RoleAclGroup[] = (roleMembers, roleAcls, principal) =>
   [...roleMembers]
     .filter(([, members]) =>
       members.some((m: RolePrincipal) => m.name === principal.name && m.principalType === principal.principalType)
@@ -108,11 +108,11 @@ const getRoleAclGroups = (
     .map(([roleName]) => ({ roleName, acls: roleAcls.get(roleName) ?? [] }))
     .filter((g) => g.acls.length > 0);
 
-const toPrincipalPermissionGroup = (
+const toPrincipalPermissionGroup: (
   p: PrincipalEntry,
   aclsByPrincipal: Map<string, FlatAclEntry[]>,
   roleAclGroups: RoleAclGroup[]
-): PrincipalPermissionGroup => {
+) => PrincipalPermissionGroup = (p, aclsByPrincipal, roleAclGroups) => {
   const principalKey = `${p.principalType}:${p.name}`;
   const directAcls = aclsByPrincipal.get(principalKey) ?? [];
   const allAcls = [...directAcls, ...roleAclGroups.flatMap((g) => g.acls)];
@@ -130,6 +130,9 @@ const toPrincipalPermissionGroup = (
   };
 };
 
+/**
+ * Groups inherited ACLs by the roles that grant them.
+ */
 export function useUserPermissions(userName: string) {
   const { data: allAclsData, isLoading } = useQuery(listACLs, {});
   const roleMembers = useStore(useRolesStore, (s) => s.roleMembers);
