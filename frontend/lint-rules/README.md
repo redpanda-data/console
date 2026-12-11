@@ -22,10 +22,19 @@ React Doctor does not adopt this config (`adoptExistingLintConfig: false` in
 - `typescript/no-for-in-array` and `typescript/no-array-delete`: reject iterating arrays by
   enumerable key or deleting an array element and leaving a hole.
 
+The recommended `oxc/*` rules are enabled explicitly. `src` TypeScript also gets
+`no-implied-eval`, `no-misused-spread`, `no-unsafe-unary-minus`, and `await-thenable`.
+Only `await-thenable` is disabled in `src/**/*.test.{ts,tsx}` because runner types
+can describe awaitable assertions and React `act` as returning `void`.
+
 The root `tsconfig.json` gives these rules type information for the app, tests, policy
 plugin and tooling. Files outside its scope can only use inferred types. Full compiler
 diagnostics still use the separate app and test type-check commands.
 The lint script selects Bun's platform-specific `tsrs-lint` shim and fails if it is missing.
+`TSRS_FAST=1` opts lint and compiler scripts into the [fast preset](https://github.com/oxc-project/tsrs/blob/v7.1.0-beta.tsrs8/docs/USAGE.md#performance-options).
+App checks retain incremental caches; test checks store checker-cost estimates under
+`node_modules/.cache/tsrs/`. Fast scheduling can affect order-sensitive diagnostics;
+experimental switches stay off. Keep the `tsrs` compiler target aligned with `typescript`.
 
 ## Rules
 
