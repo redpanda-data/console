@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { type FieldErrors, useForm } from 'react-hook-form';
 import { useSupportedFeaturesStore } from 'state/supported-features';
 import { uiState } from 'state/ui-state';
+import { logError } from 'utils/log-error';
 import { closeToast, showToast } from 'utils/toast.utils';
 
 import { ShadowingTab } from './shadowing-tab';
@@ -28,12 +29,8 @@ import { useEditShadowLink } from '../../../../react-query/api/shadowlink';
 import { FormSchema, FormSchemaWithoutSchemaRegistryRules, type FormValues } from '../create/model';
 import { ShadowLinkLoadErrorState } from '../list/shadowlink-empty-state';
 
-/**
- * Map form field to its corresponding tab
- */
-const getTabForField = (fieldName: string): string => {
+const getTabForField = (fieldName: string) => {
   const fieldToTabMap: Record<string, string> = {
-    // Source tab fields
     name: 'source',
     bootstrapServers: 'source',
     authMethod: 'source',
@@ -43,7 +40,6 @@ const getTabForField = (fieldName: string): string => {
     useTls: 'source',
     mtls: 'source',
     mtlsMode: 'source',
-    // Shadowing tab fields
     topicsMode: 'shadowing',
     topics: 'shadowing',
     rolesMode: 'shadowing',
@@ -54,7 +50,6 @@ const getTabForField = (fieldName: string): string => {
     aclFilters: 'shadowing',
     enableSchemaRegistrySync: 'shadowing',
     schemaRegistry: 'shadowing',
-    // Topic config tab fields
     topicProperties: 'topic-config',
     excludeDefault: 'topic-config',
   };
@@ -62,9 +57,6 @@ const getTabForField = (fieldName: string): string => {
   return fieldToTabMap[fieldName] || 'source';
 };
 
-/**
- * Display names for tabs used in error messages
- */
 const tabDisplayNames: Record<string, string> = {
   source: 'Source',
   shadowing: 'Shadowing',
@@ -85,7 +77,6 @@ const useEditShadowLinkPageTitle = (name: string) => {
   }, [name]);
 };
 
-/** Toasts the update outcome, and returns to the details page once it succeeds. */
 const useShadowLinkUpdateFeedback = (
   name: string,
   dataplaneUpdate: EditShadowLink['dataplaneUpdate'],
@@ -94,7 +85,6 @@ const useShadowLinkUpdateFeedback = (
   const navigate = useNavigate();
   const updateFailedToastId = `shadowlink-update-failed-${name}`;
 
-  // Set up mutation callbacks
   useEffect(() => {
     const unsubscribeDataplane = dataplaneUpdate.reset;
     const unsubscribeControlplane = controlplaneUpdate.reset;
@@ -105,7 +95,6 @@ const useShadowLinkUpdateFeedback = (
     };
   }, [dataplaneUpdate.reset, controlplaneUpdate.reset]);
 
-  // Handle success/error for mutations
   useEffect(() => {
     if (dataplaneUpdate.isSuccess || controlplaneUpdate.isSuccess) {
       closeToast(updateFailedToastId);
@@ -131,28 +120,18 @@ const useShadowLinkUpdateFeedback = (
 
 const VALIDATION_ERRORS_TOAST_ID = 'shadowlink-validation-errors';
 
-/**
- * Handle validation errors on form submit
- * Navigate to the tab containing the first error
- */
 const reportValidationErrors = (errors: FieldErrors<FormValues>, showTab: (tab: string) => void) => {
-  // Find the first field with an error
   const firstErrorField = Object.keys(errors)[0];
 
   if (firstErrorField) {
-    // Get the tab that contains this field
     const errorTab = getTabForField(firstErrorField);
 
-    // Navigate to that tab
     showTab(errorTab);
 
-    // Get error count
     const errorCount = Object.keys(errors).length;
 
-    // Format tab name for display
     const tabName = tabDisplayNames[errorTab] || errorTab;
 
-    // Show toast notification with tab information; the id updates it on each submit instead of stacking
     showToast({
       id: VALIDATION_ERRORS_TOAST_ID,
       status: 'error',
@@ -162,8 +141,6 @@ const reportValidationErrors = (errors: FieldErrors<FormValues>, showTab: (tab: 
   }
 };
 
-// Load errors (e.g. a timeout while Redpanda aggregates shadow link status
-// on a large cluster) are not the same as a missing shadow link.
 const ShadowLinkEditUnavailable = ({ error }: { error: EditShadowLink['error'] }) => {
   const navigate = useNavigate();
 
@@ -191,16 +168,11 @@ type ShadowLinkEditFormProps = {
 const ShadowLinkEditForm = ({ name, formValues, isUpdating, updateShadowLink }: ShadowLinkEditFormProps) => {
   const navigate = useNavigate();
 
-  // Track current active tab
   const [currentTab, setCurrentTab] = useState<string>('source');
 
-  // While the SR feature gate is closed, the redesigned Schema Registry
-  // section isn't rendered, so its rules must not run: an api-mode link
-  // hydrates a basic-auth password that is never returned and has no input
-  // to re-enter it, which would otherwise block saving every other field.
+  // WARNING: Do not validate hidden Schema Registry fields; a redacted password would block unrelated saves with no way to re-enter it.
   const srGateOpen = useSupportedFeaturesStore((s) => s.shadowLinkSchemaRegistrySync);
 
-  // Initialize form with values that automatically update when shadowLink data changes
   const form = useForm<FormValues>({
     resolver: zodResolver(srGateOpen ? FormSchema : FormSchemaWithoutSchemaRegistryRules),
     values: formValues,
@@ -209,7 +181,7 @@ const ShadowLinkEditForm = ({ name, formValues, isUpdating, updateShadowLink }: 
 
   const onSubmit = async (values: FormValues) => {
     closeToast(VALIDATION_ERRORS_TOAST_ID);
-    await updateShadowLink(values);
+    await updateShadowLink(values).catch(logError);
   };
 
   return (
@@ -278,7 +250,6 @@ export const ShadowLinkEditPage = () => {
     throw new Error('Shadow link name is required');
   }
 
-  // Use the unified edit hook that handles embedded/dataplane logic
   const { formValues, isLoading, error, isUpdating, hasData, updateShadowLink, dataplaneUpdate, controlplaneUpdate } =
     useEditShadowLink(name);
 

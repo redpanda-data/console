@@ -50,11 +50,8 @@ describe('the PIPELINE_STATE_TABS', () => {
   it('covers every state except UNSPECIFIED across the non-all tabs', () => {
     const covered = new Set(PIPELINE_STATE_TABS.flatMap((t) => t.states ?? []));
     const allStates = Object.values(Pipeline_State).filter((v): v is Pipeline_State => typeof v === 'number');
-    for (const state of allStates) {
-      if (state !== Pipeline_State.UNSPECIFIED) {
-        expect(covered).toContain(state);
-      }
-    }
+    const uncovered = allStates.filter((state) => state !== Pipeline_State.UNSPECIFIED && !covered.has(state));
+    expect(uncovered).toEqual([]);
   });
 });
 

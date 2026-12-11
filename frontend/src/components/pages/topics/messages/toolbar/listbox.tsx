@@ -29,8 +29,7 @@ function ListboxGroupLabel({ className, ...props }: React.ComponentProps<'div'>)
         className
       )}
       data-slot="listbox-group-label"
-      // Not a selectable option — role="presentation" keeps assistive tech from treating this
-      // heading text as a row inside the listbox it's interleaved with.
+      // WARNING: Keep role="presentation"; assistive tech would otherwise treat this heading as an option in the listbox.
       role="presentation"
       {...props}
     />

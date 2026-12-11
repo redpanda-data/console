@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { createClient, createRouterTransport } from '@connectrpc/connect';
 import { createAsyncIterable } from '@connectrpc/connect/protocol';
-import { afterEach, beforeEach, describe, expect, test } from '@rstest/core';
+import { beforeEach, describe, expect, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { config } from 'config';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
@@ -13,6 +13,7 @@ import {
   ListMessagesResponse_StreamCompletedMessageSchema,
   ListMessagesResponseSchema,
 } from 'protogen/redpanda/api/console/v1alpha1/list_messages_pb';
+import { overrideForTest } from 'scoped-override.test-utils';
 import type { Topic } from 'state/rest-interfaces';
 import { renderWithFileRoutes, screen, waitFor, within } from 'test-utils';
 
@@ -59,9 +60,6 @@ const doneFrame = () =>
     },
   });
 
-const originalConsoleClient = config.consoleClient;
-
-/** Points the page's stream at an in-memory ConsoleService that answers every search with the same rows. */
 function serveMessages() {
   const transport = createRouterTransport(({ service }) => {
     service(ConsoleService, {
@@ -69,7 +67,7 @@ function serveMessages() {
         createAsyncIterable([dataFrame(1, 'order-1', 'created'), dataFrame(2, 'order-2', 'shipped'), doneFrame()]),
     });
   });
-  config.consoleClient = createClient(ConsoleService, transport);
+  overrideForTest(config, { consoleClient: createClient(ConsoleService, transport) });
 }
 
 function renderPage() {
@@ -84,10 +82,6 @@ function renderPage() {
 describe('topicMessagesView', () => {
   beforeEach(() => {
     serveMessages();
-  });
-
-  afterEach(() => {
-    config.consoleClient = originalConsoleClient;
   });
 
   test('searches the topic on mount and lists the streamed rows', async () => {

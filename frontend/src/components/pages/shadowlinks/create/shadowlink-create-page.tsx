@@ -48,7 +48,6 @@ import { useCreateShadowLinkMutation } from '../../../../react-query/api/shadowl
 import { getBasePath } from '../../../../utils/env';
 import { allNameFilter, buildClientOptions } from '../edit/shadowlink-edit-utils';
 
-// Stepper definition
 const { Stepper } = defineStepper(
   {
     id: 'shadow-connection',
@@ -60,7 +59,6 @@ const { Stepper } = defineStepper(
   }
 );
 
-// Update page title using uiState pattern
 export const updatePageTitle = () => {
   uiState.pageTitle = 'Create shadow link';
   uiState.pageBreadcrumbs = [
@@ -107,13 +105,9 @@ const buildSecuritySyncOptions = (values: FormValues) =>
           ),
   });
 
-/**
- * Transform form values to CreateShadowLinkRequest protobuf message
- */
 const buildCreateShadowLinkRequest = (values: FormValues, { roleSyncSupported }: { roleSyncSupported: boolean }) => {
   const clientOptions = buildClientOptions(values);
 
-  // Build topic metadata sync options
   const topicMetadataSyncOptions = create(TopicMetadataSyncOptionsSchema, {
     autoCreateShadowTopicFilters:
       values.topicsMode === 'all'
@@ -128,7 +122,6 @@ const buildCreateShadowLinkRequest = (values: FormValues, { roleSyncSupported }:
     syncedShadowTopicProperties: values.topicProperties || [],
   });
 
-  // Build consumer offset sync options (ignore enabled field)
   const consumerOffsetSyncOptions = create(ConsumerOffsetSyncOptionsSchema, {
     groupFilters:
       values.consumersMode === 'all'
@@ -142,9 +135,7 @@ const buildCreateShadowLinkRequest = (values: FormValues, { roleSyncSupported }:
           ),
   });
 
-  // Build role sync options (no interval/paused exposed). Left unset on
-  // clusters without role sync (Redpanda < 26.2.0). The default 'all' mode
-  // would otherwise send an include-all filter the cluster can't handle.
+  // WARNING: Do not send role-sync options to older clusters; an include-all role filter would be unsupported.
   const roleSyncOptions = roleSyncSupported
     ? create(RoleSyncOptionsSchema, {
         roleNameFilters:
@@ -162,11 +153,8 @@ const buildCreateShadowLinkRequest = (values: FormValues, { roleSyncSupported }:
 
   const securitySyncOptions = buildSecuritySyncOptions(values);
 
-  // Build schema registry sync options (api mode via the redesigned section,
-  // topic mode via the legacy switch, otherwise unset)
   const schemaRegistrySyncOptions = buildSchemaRegistrySyncOptions(values);
 
-  // Build configurations
   const configurations = create(ShadowLinkConfigurationsSchema, {
     clientOptions,
     topicMetadataSyncOptions,
@@ -176,25 +164,21 @@ const buildCreateShadowLinkRequest = (values: FormValues, { roleSyncSupported }:
     schemaRegistrySyncOptions,
   });
 
-  // Build shadow link
   const shadowLink = create(ShadowLinkSchema, {
     name: values.name,
     configurations,
   });
 
-  // Build final request
   return create(CreateShadowLinkRequestSchema, {
     shadowLink,
   });
 };
 
-// One toast across attempts, closed by a successful create.
 const CREATE_FAILED_TOAST_ID = 'shadowlink-create-failed';
 
 export const ShadowLinkCreatePage = () => {
   const navigate = useNavigate();
 
-  // Redirect to correct path in embedded mode
   useEffect(() => {
     if (isEmbedded()) {
       window.location.href = `${getBasePath()}/shadowlinks/create`;
@@ -207,7 +191,7 @@ export const ShadowLinkCreatePage = () => {
     onSuccess: () => {
       closeToast(CREATE_FAILED_TOAST_ID);
       showToast({ status: 'success', title: 'Shadow link created' });
-      // Handled here so a navigation failure is not reported as a failed create.
+      // WARNING: Handle navigation failures here so they are not reported as a failed create.
       navigate({ to: '/shadowlinks' }).catch((error: unknown) => {
         showToast({ status: 'error', title: 'Failed to navigate', description: String(error) });
       });
@@ -224,14 +208,13 @@ export const ShadowLinkCreatePage = () => {
 
   const onSubmit = async (values: FormValues) => {
     const request = buildCreateShadowLinkRequest(values, { roleSyncSupported });
-    // onError reports a failed create; settling here keeps the rejection inside the submit handler.
+    // WARNING: Settle here so the rejection stays inside the submit handler; onError reports it.
     await createShadowLink(request).then(
       () => true,
       () => false
     );
   };
 
-  // Form setup
   const form = useForm<FormValues>({
     resolver: zodResolver(FormSchema),
     defaultValues: initialValues,
@@ -270,14 +253,12 @@ export const ShadowLinkCreatePage = () => {
             <div className="xl:w-2/3">
               <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)}>
-                  {/* CONNECTION STEP */}
                   {methods.current.id === 'shadow-connection' && (
                     <Stepper.Panel>
                       <ConnectionStep />
                     </Stepper.Panel>
                   )}
 
-                  {/* SHADOW CONFIGURATION STEP */}
                   {methods.current.id === 'shadow-configuration' && (
                     <Stepper.Panel>
                       <ConfigurationStep />

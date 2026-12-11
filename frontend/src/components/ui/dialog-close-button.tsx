@@ -1,8 +1,3 @@
-/**
- * Custom dialog close button with a minimum 24x24px icon for accessibility.
- * Use with `showCloseButton={false}` on DialogContent.
- */
-
 import { cva, type VariantProps } from 'class-variance-authority';
 import { DialogClose } from 'components/redpanda-ui/components/dialog';
 import { cn } from 'components/redpanda-ui/lib/utils';
@@ -23,6 +18,7 @@ const dialogCloseButtonVariants = cva(
   },
 );
 
+/** Close button with a 24px hit area. Pair it with `showCloseButton={false}` on `DialogContent`. */
 function DialogCloseButton({
   className,
   size,

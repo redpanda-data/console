@@ -66,7 +66,6 @@ export const TagsFieldList = <TFieldValues extends FieldValues>({
       <Button onClick={() => appendTag({ key: '', value: '' })} type="button" variant="dashed">
         <Plus className="h-4 w-4" /> Add Tag
       </Button>
-      {/* Array-level message for duplicate keys */}
       <Controller
         control={form.control}
         name={fieldName as Path<TFieldValues>}

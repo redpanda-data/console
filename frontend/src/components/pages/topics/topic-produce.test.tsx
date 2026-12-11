@@ -9,37 +9,30 @@
  * by the Apache License, Version 2.0
  */
 
-import { createClient, createRouterTransport } from '@connectrpc/connect';
-import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
+import { beforeEach, expect, test } from '@rstest/core';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { config } from 'config';
-import { ConsoleService } from 'protogen/redpanda/api/console/v1alpha1/console_service_pb';
+import { restUrl, serveConsole, setupRestServer } from 'backend.test-utils';
+import { HttpResponse, http } from 'msw';
 import type { PublishMessageRequest } from 'protogen/redpanda/api/console/v1alpha1/publish_messages_pb';
-import { useApiStore } from 'state/backend-api';
+import type { GetTopicsResponse } from 'state/rest-interfaces';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 import { TopicProducePage } from './topic-produce';
 
-const originalClient = config.consoleClient;
-const { refreshTopics, refreshSchemaSubjects } = useApiStore.getState();
-const publishMessage = rs.fn((request: PublishMessageRequest) => ({
-  topic: request.topic,
-  partitionId: 0,
-  offset: 1n,
-}));
+setupRestServer(
+  http.get(restUrl('/topics'), () => HttpResponse.json({ topics: [] } satisfies GetTopicsResponse)),
+  http.get(restUrl('/schema-registry/subjects'), () => HttpResponse.json([]))
+);
+const published: PublishMessageRequest[] = [];
 
 beforeEach(() => {
-  const transport = createRouterTransport(({ service }) => {
-    service(ConsoleService, { publishMessage });
+  published.length = 0;
+  serveConsole({
+    publishMessage: (request) => {
+      published.push(request);
+      return { topic: request.topic, partitionId: 0, offset: 1n };
+    },
   });
-  config.consoleClient = createClient(ConsoleService, transport);
-  useApiStore.setState({ refreshTopics: rs.fn().mockResolvedValue(undefined), refreshSchemaSubjects: rs.fn() });
-});
-
-afterEach(() => {
-  config.consoleClient = originalClient;
-  useApiStore.setState({ refreshTopics, refreshSchemaSubjects });
-  publishMessage.mockClear();
 });
 
 function renderProducer() {
@@ -58,8 +51,8 @@ test('accepts empty header values and skips only fully blank rows', async () => 
   await addRow();
   await user.click(screen.getByTestId('produce-button'));
 
-  await waitFor(() => expect(publishMessage).toHaveBeenCalledTimes(1));
-  expect(publishMessage.mock.calls[0]?.[0]).toMatchObject({
+  await waitFor(() => expect(published).toHaveLength(1));
+  expect(published[0]).toMatchObject({
     topic: 'orders',
     headers: [
       { key: 'marker', value: new Uint8Array(0) },

@@ -7,10 +7,9 @@ import { pluginYaml } from '@rsbuild/plugin-yaml';
 import { defineConfig } from '@rstest/core';
 
 import coverageConfig from './coverage.config.json' with { type: 'json' };
-import { fromHere, sharedAliases, sharedCoverage } from './test.shared';
+import { bundleRawSources, fromHere, sharedAliases, sharedCoverage } from './test.shared';
 
 const { publicVars } = loadEnv({ prefixes: ['REACT_APP_'] });
-const RAW_QUERY = /raw/;
 
 export default defineConfig({
   name: 'integration',
@@ -25,9 +24,10 @@ export default defineConfig({
     maxWorkers: '50%',
   },
   include: ['src/**/*.test.tsx', 'src/**/*.integration.test.ts', 'tests/**/*.integration.test.ts'],
-  exclude: ['src/**/*.federation.test.tsx'],
+  exclude: ['src/**/*.federation.test.tsx', 'src/**/*.browser.test.tsx'],
   setupFiles: './rstest.setup.ts',
   testTimeout: 30_000,
+  hookTimeout: 60_000,
   reporters: [['md', { preset: 'compact' }], ...(process.env.CI ? ['github-actions' as const] : [])],
   plugins: [pluginReact(), pluginSass(), pluginYaml()],
   performance: {
@@ -54,12 +54,7 @@ export default defineConfig({
     },
   },
   tools: {
-    bundlerChain: (chain) => {
-      if (chain.module.rules.has('yaml')) {
-        chain.module.rule('yaml').resourceQuery({ not: [RAW_QUERY] });
-      }
-      chain.module.rule('raw-source').resourceQuery(RAW_QUERY).type('asset/source');
-    },
+    bundlerChain: bundleRawSources,
   },
   coverage: {
     ...sharedCoverage,

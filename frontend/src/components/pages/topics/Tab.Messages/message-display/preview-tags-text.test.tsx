@@ -9,19 +9,17 @@
  * by the Apache License, Version 2.0
  */
 
+import { beforeEach, describe, expect, test } from '@rstest/core';
 import { render, screen } from '@testing-library/react';
+import { overrideForTest } from 'scoped-override.test-utils';
+import { uiState } from 'state/ui-state';
 
 import { renderPreviewTags } from './preview-tags-text';
 import type { PreviewTagV2 } from '../../../../../state/ui';
 
-rs.mock('../../../../../state/ui-state', () => ({
-  uiState: {
-    topicSettings: {
-      previewDisplayMode: 'wrap',
-      previewTagsCaseSensitive: 'caseInsensitive',
-    },
-  },
-}));
+beforeEach(() => {
+  overrideForTest(uiState, { currentTopicName: 'orders' });
+});
 
 const valueTag: PreviewTagV2 = {
   id: '1',

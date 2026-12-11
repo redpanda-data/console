@@ -14,6 +14,7 @@ import { EditIcon, SkipIcon, TrashIcon } from 'components/icons';
 import { Search, Users, X } from 'lucide-react';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { columnMeta, readColumnMeta } from 'utils/data-table-column-meta';
+import { compileSearchPattern } from 'utils/search-pattern';
 
 import {
   formatAssignment,
@@ -64,17 +65,17 @@ type GroupSearchParams = {
   tab?: GroupTab;
 };
 
-const DEFAULT_MATCH_ALL_REGEX = /.*/s;
+const DEFAULT_MATCH_ALL_REGEX = /.*/su;
 const QUICK_SEARCH_REGEX_CACHE = new Map<string, RegExp>();
 
-function getQuickSearchRegex(pattern: string): RegExp {
+function getQuickSearchRegex(pattern: string) {
   if (QUICK_SEARCH_REGEX_CACHE.has(pattern)) {
     // biome-ignore lint/style/noNonNullAssertion: cache hit guarantees value exists
     return QUICK_SEARCH_REGEX_CACHE.get(pattern)!;
   }
-  let regExp = DEFAULT_MATCH_ALL_REGEX; // match everything by default
+  let regExp = DEFAULT_MATCH_ALL_REGEX;
   try {
-    regExp = new RegExp(pattern, 'i');
+    regExp = compileSearchPattern(pattern);
   } catch (_e) {
     // biome-ignore lint/suspicious/noConsole: intentional console usage
     console.warn('Invalid expression');
@@ -90,7 +91,7 @@ type GroupDetailsProps = {
 };
 
 class GroupDetails extends PageComponent<GroupDetailsProps> {
-  initPage(p: PageInitHelper): void {
+  initPage(p: PageInitHelper) {
     const group = decodeURIComponent(this.props.groupId);
 
     p.title = this.props.groupId;
@@ -129,7 +130,6 @@ type EditOffsetsState = {
   partition: number | null;
 };
 
-/** Which offsets the edit modal is open for, and the topic/partition it starts on. */
 const useEditOffsetsState = () => {
   const [editState, setEditState] = useState<EditOffsetsState>({ offsets: null, topic: null, partition: null });
   const setEditingOffsets = (v: GroupOffset[] | null) => setEditState((prev) => ({ ...prev, offsets: v }));
@@ -146,7 +146,6 @@ const useEditOffsetsState = () => {
   };
 };
 
-/** Which offsets the delete modal is open for, and whether it deletes a group, topic or partition. */
 const useDeleteOffsetsState = () => {
   const [deletingState, setDeletingState] = useState<{ mode: GroupDeletingMode; offsets: GroupOffset[] | null }>({
     mode: 'group',
@@ -163,8 +162,7 @@ const useDeleteOffsetsState = () => {
   };
 };
 
-/** Every committed partition offset of the group, as the modals expect them. */
-const toGroupOffsets = (group: GroupDescription): GroupOffset[] =>
+const toGroupOffsets = (group: GroupDescription) =>
   group.topicOffsets.flatMap((x) =>
     x.partitionOffsets.map(
       (p) =>
@@ -181,10 +179,8 @@ const GroupStatisticsCard = ({ group }: { group: GroupDescription }) => {
   const isConsumerGroup = group.groupType === 'consumer';
 
   return (
-    // The small card carries px-6 py-4; max-w-none lifts its width cap. Its single child makes the gap moot.
     <Card className="max-w-none" size="sm">
       <CardContent>
-        {/* The stats sit in a row, so they need a flex child rather than CardContent's vertical stack. */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <Stat label="State" value={<ConsumerGroupStateCell groupType={group.groupType} state={group.state} />} />
           <Stat label="Type" value={formatGroupType(group.groupType)} />
@@ -477,7 +473,6 @@ const GroupDetailsContent = ({
         </DisabledReasonButton>
       </div>
 
-      {/* Statistics Card */}
       <GroupStatisticsCard group={group} />
 
       {isConsumerGroupWithoutDetails(group) && (
@@ -491,7 +486,6 @@ const GroupDetailsContent = ({
         </Alert>
       )}
 
-      {/* Main Card */}
       <GroupDetailsTabs
         group={group}
         onDeleteOffsets={(offsets, mode) => {
@@ -511,7 +505,6 @@ const GroupDetailsContent = ({
         search={search}
       />
 
-      {/* Modals */}
       <EditOffsetsModal
         group={group}
         initialPartition={editedPartition}
@@ -723,8 +716,7 @@ const PartitionTable = ({
   );
 };
 
-/** One row per committed partition offset, joined with the member the partition is assigned to. */
-const toPartitionRows = (group: GroupDescription): PartitionRow[] => {
+const toPartitionRows: (group: GroupDescription) => PartitionRow[] = (group) => {
   const allAssignments = group.members.flatMap((m) =>
     m.assignments.map((as) => ({ member: m, topicName: as.topicName, partitions: as.partitionIds ?? [] }))
   );
@@ -751,7 +743,6 @@ const toPartitionRows = (group: GroupDescription): PartitionRow[] => {
   );
 };
 
-/** Rows whose member matches the quick search (unassigned rows always pass), grouped by topic in name order. */
 const groupPartitionRowsByTopic = (rows: PartitionRow[], quickSearchRegExp: RegExp) =>
   rows
     .filter((x) => !x.assignedMember || x.assignedMember?.id.match(quickSearchRegExp))
@@ -759,7 +750,6 @@ const groupPartitionRowsByTopic = (rows: PartitionRow[], quickSearchRegExp: RegE
     .sort((a, b) => a.key.localeCompare(b.key))
     .map((x) => ({ topicName: x.key, partitions: x.items }));
 
-/** Per-topic totals; with `onlyShowPartitionsWithLag`, topics left without partitions are dropped. */
 const toTopicEntries = (
   lagGroupsByTopic: ReturnType<typeof groupPartitionRowsByTopic>,
   onlyShowPartitionsWithLag: boolean
@@ -818,7 +808,6 @@ const GroupByTopics = (groupProps: {
     );
   }
 
-  // Only one topic -> expand it by default; otherwise leave all collapsed.
   const defaultOpen = topicEntries.length === 1 ? [topicEntries[0].topicName] : [];
 
   return (
@@ -835,7 +824,6 @@ const GroupByTopics = (groupProps: {
             </div>
           </AccordionTrigger>
           <AccordionContent>
-            {/* Topic-level actions live in the content (not nested inside the trigger button). */}
             <div className="mb-3 flex items-center justify-end gap-1">
               <DisabledReasonButton
                 focusableWhenDisabled={Boolean(offsetsFencedReason)}
@@ -888,7 +876,6 @@ const GroupByTopics = (groupProps: {
 
 const renderMergedID = (id?: string, clientId?: string) => {
   if (clientId && id?.startsWith(clientId)) {
-    // should always be true...
     const suffix = id.substring(clientId.length);
 
     return (
@@ -898,7 +885,6 @@ const renderMergedID = (id?: string, clientId?: string) => {
       </span>
     );
   }
-  // A client might be connected but it hasn't any assignments yet because it just joined the group
   if (clientId) {
     return <span className="consumerGroupCompleteID">{clientId ?? id ?? ''}</span>;
   }
@@ -911,7 +897,7 @@ function cannotEditGroupReason(
   featurePatchGroup: boolean,
   fencedReason: string | undefined,
   consumedPartitions?: readonly unknown[]
-): string | undefined {
+) {
   if (consumedPartitions !== undefined && consumedPartitions.length === 0) {
     return 'No committed offsets';
   }
@@ -931,7 +917,7 @@ function cannotDeleteGroupReason(
   group: GroupDescription,
   featureDeleteGroup: boolean,
   fencedReason: string | undefined
-): string | undefined {
+) {
   if (group.noDeletePerms) {
     return "You don't have 'deleteConsumerGroup' permissions for this group";
   }
@@ -949,7 +935,7 @@ function cannotDeleteGroupOffsetsReason(
   featureDeleteGroupOffsets: boolean,
   fencedReason: string | undefined,
   consumedPartitions?: readonly unknown[]
-): string | undefined {
+) {
   if (consumedPartitions !== undefined && consumedPartitions.length === 0) {
     return 'No committed offsets';
   }
@@ -965,4 +951,7 @@ function cannotDeleteGroupOffsetsReason(
   return fencedReason;
 }
 
+/**
+ * Topic actions belong in the accordion content, not inside its trigger. A newly joined member can be connected without an assignment, and unassigned partitions remain visible in the member quick search.
+ */
 export default GroupDetails;

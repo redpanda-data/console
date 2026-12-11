@@ -50,8 +50,8 @@ type DateParts = {
   seconds: number;
 };
 
-// UTC mode pre-shifts by the local offset so `Date#getX` returns UTC values.
-const partsFor = (utcMs: number, mode: DateTimeInputMode): DateParts => {
+// WARNING: UTC mode shifts by the local offset so that `Date#getX` returns UTC values.
+const partsFor = (utcMs: number, mode: DateTimeInputMode) => {
   const d = mode === 'utc' ? new Date(utcMs + new Date(utcMs).getTimezoneOffset() * MS_PER_MINUTE) : new Date(utcMs);
   return {
     year: d.getFullYear(),
@@ -60,17 +60,17 @@ const partsFor = (utcMs: number, mode: DateTimeInputMode): DateParts => {
     hours: d.getHours(),
     minutes: d.getMinutes(),
     seconds: d.getSeconds(),
-  };
+  } satisfies DateParts;
 };
 
-const composeUtcMs = (parts: DateParts, mode: DateTimeInputMode): number => {
+const composeUtcMs = (parts: DateParts, mode: DateTimeInputMode) => {
   if (mode === 'utc') {
     return Date.UTC(parts.year, parts.month, parts.day, parts.hours, parts.minutes, parts.seconds);
   }
   return new Date(parts.year, parts.month, parts.day, parts.hours, parts.minutes, parts.seconds).getTime();
 };
 
-const formatTimeInputValue = (utcMs: number, mode: DateTimeInputMode): string => {
+const formatTimeInputValue = (utcMs: number, mode: DateTimeInputMode) => {
   const p = partsFor(utcMs, mode);
   return `${pad(p.hours)}:${pad(p.minutes)}:${pad(p.seconds)}`;
 };
@@ -156,16 +156,11 @@ const DateTimePickerPanel = ({
   return (
     <div
       className="flex flex-col gap-3"
-      // Prevent base-ui from misclassifying in-popover clicks (Calendar days,
-      // <input type="time">) as outside-presses that would close the popup.
+      // WARNING: Without this, Base UI reads clicks inside the popover as outside presses and closes it.
       onFocus={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {/* Scoped override: `--color-selected` and `--color-primary` are different shades, and this
-      panel's other affordances (the "Now" button) paint `primary` — repaint the selected day to
-      match without touching the shared Calendar. `p-0` strips Calendar's built-in padding, which
-      otherwise stacks on this panel's own spacing. */}
       <div className="[--color-selected-foreground:var(--color-primary-foreground)] [--color-selected:var(--color-primary)]">
         <Calendar className="p-0" mode="single" onSelect={setFromCalendar} selected={calendarSelected} />
       </div>
@@ -179,8 +174,6 @@ const DateTimePickerPanel = ({
             type="time"
             value={timeInputValue}
           />
-          {/* variant="primary" paints `--color-primary`, the same token the selected-day
-          override above repaints `--color-selected` with, so the two affordances match. */}
           <Button disabled={disabled} onClick={() => onChange(Date.now())} size="sm" type="button" variant="primary">
             Now
           </Button>
@@ -193,8 +186,7 @@ const DateTimePickerPanel = ({
 
 const DEFAULT_PLACEHOLDER = 'Enter unix timestamp';
 
-// The text input takes raw unix milliseconds (commits on Enter/blur); the calendar icon opens a
-// popover with a calendar, time input, "Now" and a Local/UTC toggle. `value`/`onChange` are UTC ms.
+/** Takes and reports UTC milliseconds; Local and UTC only change how they are shown. The text commits on Enter or blur. */
 export const DateTimeInput = ({
   value,
   onChange,
@@ -218,7 +210,7 @@ export const DateTimeInput = ({
     }
     const parsed = Number(draft);
     if (Number.isFinite(parsed)) {
-      // Values < 10^11 are seconds (10^11 ms is 1973; 10^11 s is year 5138).
+      // WARNING: Values < 10^11 are seconds (10^11 ms is 1973; 10^11 s is year 5138).
       const utcMs = parsed < 1e11 ? parsed * 1000 : parsed;
       onChange(utcMs);
     }

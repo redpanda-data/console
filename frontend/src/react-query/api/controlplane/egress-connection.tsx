@@ -23,13 +23,8 @@ import { useControlplaneTransport } from 'hooks/use-controlplane-transport';
 import { useMemo } from 'react';
 import { useInfiniteQueryWithAllPages } from 'react-query/use-infinite-query-with-all-pages';
 
-/** The API's largest page. */
 const PAGE_SIZE = 100;
 
-/**
- * The cluster, which is undefined until it loads, and its network ID, which is empty until then and on a
- * cluster without egress connections.
- */
 const useCluster = (enabled: boolean) => {
   const transport = useControlplaneTransport();
   const query = useQuery(getCluster, { id: config.clusterId ?? '' }, { transport, enabled });
@@ -68,7 +63,7 @@ export const useControlplaneListEgressConnectionsQuery = (opts?: { enabled?: boo
   });
 
   const isLoading = clusterQuery.isLoading || (networkId !== '' && result.isLoading);
-  // Memoized: a new array each render would re-run every effect that depends on it.
+  // WARNING: Memoize; a new array each render would re-run every effect that depends on it.
   const connections: EgressConnection[] | undefined = useMemo(
     () => (isLoading ? undefined : result.data?.pages.flatMap((page) => page.egressConnections)),
     [isLoading, result.data]

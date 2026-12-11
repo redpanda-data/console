@@ -9,18 +9,21 @@ Node must satisfy `package.json`. CI selects Node from `.nvmrc`.
 
 | Coverage | Runner/environment | Command |
 | --- | --- | --- |
-| Pure logic, transforms, mocked module contracts | Bun; Happy DOM supplies import-time browser globals | `bun run test:unit` |
+| Pure logic and transforms | Bun; Happy DOM supplies import-time browser globals | `bun run test:unit` |
 | React components, hooks, DOM, store/transport integration | Rstest + Happy DOM | `bun run test:integration` |
 | Bundler/configuration and subprocess integration | Rstest + Happy DOM | `bun run test:integration` |
 | Built Module Federation remote | Rstest federation plugin + Happy DOM | `bun run test:federation` |
+| Native browser behavior of one component (`src/**/*.browser.test.tsx`) | Rstest browser mode, Chromium | `bun run test:browser:components` |
 | Native CSS animation and browser hit testing | Rstest + Playwright Chromium | `bun run test:browser` |
 | Native input, viewport and fixture compatibility | Rstest + Playwright Chromium | `bun run test:e2e:canary` |
-| Production app, mocked REST/Connect boundary, bundle/worker budgets | Rstest + Playwright Chromium | `bun run build && bun run test:bundle` |
+| Production app, served REST/Connect fixtures, bundle/worker budgets | Rstest + Playwright Chromium | `bun run build && bun run test:bundle` |
 | Running Console + backend + brokers/services | Rstest + Playwright + Testcontainers | `bun run e2e-test:variant console` |
 
 Classify before naming: `.test.ts` is the Bun convention, `.test.tsx` covers DOM/React
-integration, `.integration.test.ts` covers non-JSX integration, and `.spec.ts` drives a
-real browser. A test does not become an integration just because its module uses JSX.
+integration, `.integration.test.ts` covers non-JSX integration, `.browser.test.tsx`
+mounts one component in a real browser, `.browser.test.ts` under `tests/` drives a page, and `.e2e.test.ts` covers a
+running-app journey. A test does not become an integration just because its module uses JSX.
+`../test-discovery.test.ts` fails when a test file matches no runner, or more than one.
 Focused tests and direct legacy runner imports (including subpaths) are lint errors;
 selector helpers such as Ivya and Rstest's transitive internals are not prohibited.
 The focused Console policy check also rejects arbitrary sleeps, hand-written polling,
@@ -28,8 +31,8 @@ uncontrolled wall-clock fixtures, per-test timeout/retry inflation, and static s
 without a tracking issue and reason. Prefer observable assertions, completion signals,
 and controlled clocks. Real native-animation and service behavior stays in the browser
 and full-stack suites; their shared configuration owns the required time budgets.
-Bun files share a module cache: use scoped spies and restore them instead of `mock.module()`
-replacements of shared modules. The React 18/19 legacy-host lifecycle suite runs in Rstest's
+Replaced dependencies (`rs.mock`, Bun `mock.module`, stubbed implementations) are lint errors: serve the API with a
+Connect router transport or MSW and use the real store. See [test seams](../.claude/skills/testing/rules/test-mock-patterns.md). The React 18/19 legacy-host lifecycle suite runs in Rstest's
 isolated integration environment. Bun's DOM preload preserves its native networking globals.
 
 Conversely, testing a route loader against a QueryClient/transport is integration even
@@ -39,15 +42,27 @@ without JSX. The shared registry test remains upstream-owned and runs unchanged.
 workload. Browser, native-input canary, bundle and coverage checks remain explicit commands:
 
 ```sh
+bun run test:browser:components
 bun run test:browser
 bun run test:e2e:canary
 bun run build && bun run test:bundle
 bun run test:coverage
 ```
 
+Run `bun run install:chromium` before the browser component suite. This suite covers
+native-browser behavior in editors, the pipeline canvas, shadow-link details and autosave;
+it does not run under `bun run test`.
+
 Bundle and full-stack E2E require a built frontend.
 Use `bun run test:unit:watch` or `bun run test:watch` for integration watch mode.
 Pass file paths to `bun run test:file:unit` or `bun run test:file:integration`.
+
+The [pipeline YAML fixtures](../src/components/pages/rp-connect/utils/yaml.test.ts) retain
+examples from the Connect docs: [broker input](https://docs.redpanda.com/redpanda-connect/components/inputs/broker/),
+[sequence input](https://docs.redpanda.com/redpanda-connect/components/inputs/sequence/),
+and [broker](https://docs.redpanda.com/redpanda-connect/components/outputs/broker/),
+[switch](https://docs.redpanda.com/redpanda-connect/components/outputs/switch/), and
+[fallback](https://docs.redpanda.com/redpanda-connect/components/outputs/fallback/) outputs.
 
 ## Real end-to-end variants
 
@@ -67,7 +82,7 @@ Setup uses `tests/shared/global-setup.mjs`, variant JSON/YAML, pinned `test-imag
 and the existing Testcontainers resource/cleanup helpers. Teardown also runs after
 failure. Local single-variant runs allocate free host ports; the all-variant command
 runs variants in parallel with separate port mappings. Console uses eight workers.
-The quota cases are collected by `quotas/quotas.spec.ts` and run sequentially within
+The quota cases are collected by `quotas/quotas.e2e.test.ts` and run sequentially within
 that file so pagination cannot race other quota mutations.
 Other variants retain their worker/retry limits.
 
@@ -78,7 +93,7 @@ the OSS workflow does not repeat those variants in a second matrix.
 
 ```sh
 bun run e2e-test:variant console list --summary
-bun run e2e-test:variant console topics/topic-list.spec.ts
+bun run e2e-test:variant console topics/topic-list.e2e.test.ts
 bun run e2e-test:dev
 ```
 
@@ -91,6 +106,9 @@ Testcontainers environment; there is no separate Playwright Test UI or dev-serve
 Enterprise authentication remains a real login in global setup, plus an explicit
 `authenticate` test. Login-error tests use an unauthenticated context. Pre-existing
 pending/skipped tests retain their conditions; the migration adds none.
+
+The transforms smoke tests cover the setup page. List and detail coverage needs a
+real backend fixture that deploys a transform before the browser opens the page.
 
 ## Helpers and native behavior
 

@@ -35,12 +35,9 @@ import { base64ToUInt8Array, encodeBase64 } from 'utils/utils';
 
 type ServiceAccountSelectorProps = {
   serviceAccountName: string;
-  // Callback from parent to create secret using dataplane transport
   // biome-ignore lint/suspicious/noExplicitAny: Using any to accept the mutation function from parent
   createSecret: (request: any) => Promise<any>;
-  // Callback to notify parent of pending state changes
   onPendingChange?: (isPending: boolean) => void;
-  // Optional customization
   resourceType?: string;
   secretScopes?: Scope[];
 };
@@ -65,16 +62,14 @@ const ServiceAccountSelectorComponent = forwardRef<ServiceAccountSelectorRef, Se
       skipInvalidation: true,
     });
 
-    // Notify parent when pending state changes
     useEffect(() => {
       onPendingChange?.(isPending);
     }, [isPending, onPendingChange]);
 
     const createServiceAccount = async (
       resourceName: string
-    ): Promise<{ secretName: string; serviceAccountId: string } | null> => {
+    ) => {
       try {
-        // Create service account with role bindings
         const request = create(CreateServiceAccountRequestSchema, {
           serviceAccount: create(ServiceAccountCreateSchema, {
             name: serviceAccountName,
@@ -102,18 +97,14 @@ const ServiceAccountSelectorComponent = forwardRef<ServiceAccountSelectorRef, Se
         const serviceAccountId = response.serviceAccount.id;
         const credentials = response.serviceAccount.auth0ClientCredentials;
 
-        // Create a single JSON secret for client credentials using the callback
         if (credentials?.clientId && credentials?.clientSecret) {
-          // Generate secret ID in format: SERVICE_ACCOUNT_{service_account_xid}
           const secretName = generateServiceAccountSecretId(serviceAccountId);
 
-          // Create JSON object with client_id and client_secret
           const credentialsJson = JSON.stringify({
             client_id: credentials.clientId,
             client_secret: credentials.clientSecret,
           });
 
-          // Use the callback to create secret (uses dataplane transport from parent)
           await createSecret(
             create(CreateSecretRequestSchemaConsole, {
               request: create(CreateSecretRequestSchema, {
@@ -141,7 +132,6 @@ const ServiceAccountSelectorComponent = forwardRef<ServiceAccountSelectorRef, Se
       }
     };
 
-    // Expose methods to parent via ref
     useImperativeHandle(ref, () => ({
       createServiceAccount,
       isPending,
@@ -153,7 +143,6 @@ const ServiceAccountSelectorComponent = forwardRef<ServiceAccountSelectorRef, Se
 
 ServiceAccountSelectorComponent.displayName = 'ServiceAccountSelectorComponent';
 
-// Wrapper component that provides controlplane transport
 export const ServiceAccountSelector = forwardRef<ServiceAccountSelectorRef, ServiceAccountSelectorProps>(
   (props, ref) => {
     const controlplaneTransport = useControlplaneTransport();

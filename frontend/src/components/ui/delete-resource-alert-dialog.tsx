@@ -42,9 +42,7 @@ export type DeleteResourceAlertDialogProps = {
   buttonVariant?: ButtonVariants['variant'];
   buttonIcon?: React.ReactNode;
   buttonText?: string;
-  // Controlled-only mode: parent owns open state and renders the trigger.
-  // Use with `DeleteResourceMenuItem` when the dialog must outlive a closing
-  // dropdown menu.
+  /** Hands open state and the trigger to the parent, for a dialog that must outlive a closing menu. */
   open?: boolean;
   confirmButtonTestId?: string;
 };
@@ -198,10 +196,7 @@ export const DeleteResourceAlertDialog: React.FC<DeleteResourceAlertDialogProps>
   );
 };
 
-// `DropdownMenuItem` styled as the "Delete" entry that opens a controlled
-// `DeleteResourceAlertDialog`. Use this inside `DropdownMenuContent` while
-// rendering the dialog itself as a sibling of the dropdown — otherwise the
-// menu's unmount on close tears down the dialog mid-flow.
+/** Menu entry that opens a controlled `DeleteResourceAlertDialog`. Render the dialog beside the menu: a closing menu unmounts its content. */
 export const DeleteResourceMenuItem: React.FC<{
   isDeleting?: boolean;
   onSelect: () => void;
@@ -212,9 +207,6 @@ export const DeleteResourceMenuItem: React.FC<{
   <DropdownMenuItem
     className="text-destructive focus:text-destructive"
     data-testid={testId}
-    // Base UI's Menu.Item exposes `onClick`, not Radix's `onSelect`. The
-    // dialog is a controlled sibling that outlives this menu, so letting the
-    // menu close on click is fine.
     onClick={() => onSelect()}
   >
     {isDeleting ? (

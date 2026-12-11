@@ -10,21 +10,19 @@
  */
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { Form } from 'components/redpanda-ui/components/form';
+import { config } from 'config';
 import { useForm } from 'react-hook-form';
+import { overrideForTest } from 'scoped-override.test-utils';
 import { render, screen, waitFor } from 'test-utils';
 
 import { AuthenticationSection } from './authentication-section';
 import { AUTH_METHOD, FormSchema, type FormValues, initialValues } from '../model';
 
-const VIEW_REQUIRED_ACLS_RE = /view required acls/i;
+const VIEW_REQUIRED_ACLS_RE = /view required acls/iu;
 
-rs.mock('config', () => ({
-  isEmbedded: rs.fn(() => false),
-  isFeatureFlagEnabled: rs.fn(() => false),
-}));
+beforeEach(() => overrideForTest(config, { jwt: undefined }));
 
 const TestWrapper = ({ defaultValues = initialValues }: { defaultValues?: FormValues }) => {
   const form = useForm<FormValues>({
@@ -33,9 +31,7 @@ const TestWrapper = ({ defaultValues = initialValues }: { defaultValues?: FormVa
     mode: 'onBlur',
   });
 
-  const onSubmit = () => {
-    // Test form submission
-  };
+  const onSubmit = () => {};
 
   return (
     <Form {...form}>

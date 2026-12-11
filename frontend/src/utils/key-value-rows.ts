@@ -8,7 +8,7 @@ import { describeKeyValueRowChange } from 'components/redpanda-ui/components/key
 export function keyValueRowsFromFieldArray(
   fields: readonly { id: string }[],
   pairs: readonly KeyValuePair[] | undefined
-): KeyValueRow[] {
+) {
   return fields.map((row, index) => {
     const pair = pairs?.[index];
     return { id: row.id, pair: { key: pair?.key ?? '', value: pair?.value ?? '' } };
@@ -27,7 +27,7 @@ export function applyKeyValueRowChange(
   previous: readonly KeyValueRow[],
   next: readonly KeyValueRow[],
   actions: KeyValueFieldArrayActions
-): void {
+) {
   const change = describeKeyValueRowChange(previous, next);
   switch (change.type) {
     case 'append':

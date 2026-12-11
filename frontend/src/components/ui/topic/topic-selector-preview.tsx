@@ -35,7 +35,6 @@ export const TopicSelectorPreview = ({ selectedTopics, getMatchingTopics }: Topi
     <div className="space-y-2">
       <div className="text-body font-medium">Preview of selected topics:</div>
 
-      {/* Show exact topics first */}
       {exactTopics.length > 0 && (
         <div>
           <Card size="sm">
@@ -57,7 +56,6 @@ export const TopicSelectorPreview = ({ selectedTopics, getMatchingTopics }: Topi
         </div>
       )}
 
-      {/* Show regex patterns with their matches */}
       {regexTopics.map((topic, index) => {
         const matchingTopics = getMatchingTopics(topic);
 

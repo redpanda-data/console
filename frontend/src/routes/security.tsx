@@ -12,12 +12,12 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
 import { ShieldCheckIcon } from 'components/icons';
 import { useEffect } from 'react';
+import { logError } from 'utils/log-error';
 
 import { Alert, AlertDescription } from '../components/redpanda-ui/components/alert';
 import { appGlobal } from '../state/app-global';
 import { api, rolesApi, useApiStoreHook } from '../state/backend-api';
 
-// allow: error-boundary [pure redirect in beforeLoad, no data fetching]
 export const Route = createFileRoute('/security')({
   staticData: {
     title: 'Security',
@@ -46,7 +46,7 @@ function SecurityLayout() {
       await refreshData();
     };
 
-    refreshData().catch(() => {});
+    refreshData().catch(logError);
   }, []);
 
   const warning =

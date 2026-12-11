@@ -7,73 +7,28 @@ tags: rstest, zustand, state, testing
 
 # Zustand Store Testing (HIGH)
 
-## Explanation
+Use the real store. A store created at module scope is shared by tests in the file.
+Reset it to its initial state after each test, after unmounting subscribers.
+Set the replacement flag to `true` so keys added by a test do not survive a merge.
 
-Zustand stores persist state across tests by default. Without proper mocking, tests can affect each other causing flaky failures. Always mock zustand and clear sessionStorage between tests.
-
-## Incorrect
+For a persisted store, also clear its key in the configured test storage and
+control rehydration. Resetting in-memory state does not remove a stored snapshot.
 
 ```typescript
-// No zustand mock - state leaks between tests
+import { afterEach, expect, test } from '@rstest/core';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { useMyStore } from './store';
 
-test('test 1', () => {
-  const { result } = renderHook(() => useMyStore());
-  act(() => result.current.setValue('test1'));
+afterEach(() => {
+  cleanup();
+  useMyStore.setState(useMyStore.getInitialState(), true);
 });
 
-test('test 2', () => {
-  const { result } = renderHook(() => useMyStore());
-  // result.current.value might still be 'test1'!
+test('updates the value through the real store action', () => {
+  const { result } = renderHook(() => useMyStore((state) => state.value));
+
+  act(() => useMyStore.getState().setValue('new value'));
+
+  expect(result.current).toBe('new value');
 });
 ```
-
-## Correct
-
-```typescript
-import { rs } from '@rstest/core';
-import { renderHook, act } from '@testing-library/react';
-import { useMyStore } from './store';
-
-// Enable automatic store resets
-rs.mock('zustand');
-
-describe('MyStore', () => {
-  beforeEach(() => {
-    // Clear persisted state
-    sessionStorage.clear();
-  });
-
-  test('sets value', () => {
-    const { result } = renderHook(() => useMyStore());
-
-    act(() => {
-      result.current.setValue('new value');
-    });
-
-    expect(result.current.value).toBe('new value');
-  });
-
-  test('starts fresh', () => {
-    const { result } = renderHook(() => useMyStore());
-
-    // Guaranteed to start with initial state
-    expect(result.current.value).toBe(initialValue);
-  });
-});
-```
-
-## Store Design for Testability
-
-```typescript
-// Include reset function in store definition
-const useStore = create<State>((set) => ({
-  data: null,
-  setData: (data) => set({ data }),
-  reset: () => set({ data: null }), // Enables manual resets
-}));
-```
-
-## Reference
-
-- [Zustand Testing Guide](https://docs.pmnd.rs/zustand/guides/testing)

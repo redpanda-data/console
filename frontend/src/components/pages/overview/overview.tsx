@@ -10,6 +10,7 @@
  */
 
 import { docsLinks } from 'utils/docs-links';
+import { logError } from 'utils/log-error';
 
 import { appGlobal } from '../../../state/app-global';
 import { api } from '../../../state/backend-api';
@@ -29,7 +30,8 @@ import { SkeletonText } from 'components/redpanda-ui/components/skeleton';
 import { Stat } from 'components/redpanda-ui/components/stat';
 import { StatusDot } from 'components/redpanda-ui/components/status-dot';
 import { Tooltip, TooltipContent, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
-import React, { type FC, type ReactNode } from 'react';
+import type { FC, ReactNode } from 'react';
+import React from 'react';
 
 import ClusterHealthOverview from './cluster-health-overview';
 import { ShadowLinkSection } from './shadow-link-overview-card';
@@ -45,8 +47,6 @@ import { NullFallbackBoundary } from '../../misc/null-fallback-boundary';
 import { CompactSection } from '../shared/compact-section';
 import { TonedIcon } from '../shared/toned-icon';
 
-// Shared placeholder for any metric that isn't available (cluster unreachable,
-// brokers not loaded, or backend simply didn't report a value).
 const NOT_AVAILABLE = 'N/A';
 
 const clusterStatusOf = (status?: StatusType) => {
@@ -85,7 +85,7 @@ const BrokerIdCell: FC<{ broker: BrokerWithConfigAndStorage }> = ({ broker }) =>
 };
 
 class Overview extends PageComponent {
-  initPage(p: PageInitHelper): void {
+  initPage(p: PageInitHelper) {
     p.title = 'Overview';
     p.addBreadcrumb('Overview', '/overview');
 
@@ -94,35 +94,28 @@ class Overview extends PageComponent {
   }
 
   refreshData(force: boolean) {
-    api.refreshCluster(force);
-    api.refreshClusterOverview().catch(() => {
-      // Error handling managed by API layer
-    });
+    this.api.refreshCluster(force);
+    // WARNING: The API layer records overview errors; do not handle them a second time here.
+    this.api.refreshClusterOverview().catch(logError);
 
-    api.refreshBrokers(force);
-    api.refreshClusterHealth().catch(() => {
-      // Error handling managed by API layer
-    });
-    api.refreshDebugBundleStatuses().catch(() => {
-      // Error handling managed by API layer
-    });
-    api.listLicenses().catch(() => {
-      // Error handling managed by API layer
-    });
+    this.api.refreshBrokers(force);
+    // WARNING: A failed health refresh must not prevent the other overview data from rendering.
+    this.api.refreshClusterHealth().catch(logError);
+    // WARNING: Debug bundle status errors must not take down the overview.
+    this.api.refreshDebugBundleStatuses().catch(logError);
+    // WARNING: The API layer owns license errors; keep rendering the rest of the overview.
+    this.api.listLicenses().catch(logError);
   }
 
   render() {
-    if (!api.clusterOverview) {
+    if (!this.api.clusterOverview) {
       return DefaultSkeleton;
     }
 
-    const overview = api.clusterOverview;
+    const overview = this.api.clusterOverview;
     const brokers = api.brokers ?? [];
     const clusterStatus = clusterStatusOf(overview.kafka?.status?.status);
 
-    // On an unreachable cluster the brokers request fails and `api.brokers` stays
-    // null forever, so there is no storage to report — fall back to the same N/A
-    // placeholder as every other stat rather than a "..." that never resolves.
     const brokerSize =
       api.brokers && brokers.length > 0 ? prettyBytes(brokers.sum((x) => x.totalLogDirSizeBytes ?? 0)) : NOT_AVAILABLE;
 
@@ -137,7 +130,6 @@ class Overview extends PageComponent {
 
         <PageContent className="overviewGrid">
           <div className="my-4">
-            {/* Card padding (py-4) plus this row's py-1 keeps the stats band's 20px inset. */}
             <CompactSection>
               <div className="flex gap-8 py-1">
                 <Stat
@@ -159,7 +151,6 @@ class Overview extends PageComponent {
             </CompactSection>
           </div>
 
-          {/* Shadow Link Overview Section */}
           <ShadowLinkSection />
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[fit-content(60%)_1fr]">
@@ -233,7 +224,6 @@ class Overview extends PageComponent {
                       : []),
                   ]}
                   data={brokers}
-                  // Legacy parity: ten a page, pager only past that.
                   pagination={brokers.length > 10}
                   sorting={false}
                 />
@@ -265,6 +255,9 @@ class Overview extends PageComponent {
   }
 }
 
+/**
+ * Brokers may never load for an unreachable cluster. Show available metrics and mark missing storage N/A rather than leaving a spinner or reporting zero.
+ */
 export default Overview;
 
 type DetailsBlockProps = { title: string; children?: React.ReactNode };
@@ -275,7 +268,6 @@ const DetailsBlock: FC<DetailsBlockProps> = ({ title, children }) => (
       <h4 className="pb-1 text-body-sm font-semibold text-subtle uppercase">{title}</h4>
     </div>
     {children}
-    {/* Hairline between blocks. */}
     <div className="col-span-1 my-4 h-px bg-border lg:col-span-3" />
   </>
 );
@@ -303,7 +295,7 @@ const Details: FC<DetailsProps> = ({ title, content }) => {
   );
 };
 
-const formatStatus = (overviewStatus?: ComponentStatus): React.ReactNode => {
+const formatStatus: (overviewStatus?: ComponentStatus) => React.ReactNode = (overviewStatus) => {
   if (!overviewStatus) {
     return null;
   }
@@ -319,7 +311,9 @@ const formatStatus = (overviewStatus?: ComponentStatus): React.ReactNode => {
   return status;
 };
 
-const kafkaConnectLines = (kafkaConnect: ClusterOverview['kafkaConnect']): DetailsProps['content'] => {
+const kafkaConnectLines: (kafkaConnect: ClusterOverview['kafkaConnect']) => DetailsProps['content'] = (
+  kafkaConnect
+) => {
   const clusters = kafkaConnect?.clusters ?? [];
   if (kafkaConnect === null || clusters.length === 0) {
     return [['Not configured']];
@@ -327,7 +321,6 @@ const kafkaConnectLines = (kafkaConnect: ClusterOverview['kafkaConnect']): Detai
   return clusters.map((c) => [c.name, formatStatus(c.status)]);
 };
 
-// Without broker data, a "0 B" total would be wrong — report N/A instead.
 const storageSummaryOf = (brokers: BrokerWithConfigAndStorage[] | null) => {
   const storageOrNA = (bytes: number) => (brokers == null ? NOT_AVAILABLE : prettyBytesOrNA(bytes));
   const brokerList = brokers ?? [];
@@ -345,9 +338,7 @@ function ClusterDetails() {
   const brokers = api.brokers;
   const licenses = api.licenses;
 
-  // Only the cluster overview gates the skeleton. `brokers` can stay null on an
-  // unreachable cluster (the request fails and never resolves), so waiting for it
-  // would spin this panel forever — render what we have and mark the rest N/A.
+  // WARNING: Do not gate the skeleton on brokers; an unreachable cluster can leave the broker list unset indefinitely.
   if (!overview) {
     return <SkeletonText className="mt-5" lines={13} width="full" />;
   }

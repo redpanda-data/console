@@ -1,5 +1,13 @@
-import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
+import { createClient, createRouterTransport } from '@connectrpc/connect';
+import { beforeEach, expect, onTestFinished, test } from '@rstest/core';
 import { renderHook, waitFor } from '@testing-library/react';
+import { restUrl, setupRestServer } from 'backend.test-utils';
+import { config } from 'config';
+import { HttpResponse, http } from 'msw';
+import { SecurityService } from 'protogen/redpanda/api/console/v1alpha1/security_pb';
+import { overrideForTest } from 'scoped-override.test-utils';
+import { useSupportedFeaturesStore } from 'state/supported-features';
+import { compareCodeUnits } from 'utils/string';
 
 import { useRefreshUserAccessData } from './use-user-details';
 import { AuthenticationMethod } from '../../../../protogen/redpanda/api/console/v1alpha1/authentication_pb';
@@ -7,39 +15,57 @@ import { appGlobal } from '../../../../state/app-global';
 import { useApiStore, useRolesStore } from '../../../../state/backend-api';
 import type { UserData } from '../../../../state/rest-interfaces';
 
-const initialApiState = useApiStore.getState();
-const initialRolesState = useRolesStore.getState();
-const initialRefresh = appGlobal.onRefresh;
+const server = setupRestServer();
 
-const refreshAcls = rs.fn(() => Promise.resolve());
-const refreshRoles = rs.fn(() => Promise.resolve());
-const refreshRoleMembers = rs.fn(() => Promise.resolve());
+function serveAccessData() {
+  const reads: string[] = [];
+  server.use(
+    http.get(restUrl('/acls'), () => {
+      reads.push('acls');
+      return HttpResponse.json({ aclResources: [], isAuthorizerEnabled: true });
+    })
+  );
+  const transport = createRouterTransport(({ service }) => {
+    service(SecurityService, {
+      listRoles: () => {
+        reads.push('roles');
+        return { response: { roles: [{ name: 'viewer' }] } };
+      },
+      getRole: ({ request }) => {
+        reads.push(`members of ${request?.roleName}`);
+        return { response: { role: { name: 'viewer' }, members: [{ principal: 'User:alice' }] } };
+      },
+    });
+  });
+  overrideForTest(config, { securityClient: createClient(SecurityService, transport) });
+  return reads;
+}
 
 beforeEach(() => {
-  useApiStore.setState({ refreshAcls, userData: undefined });
-  useRolesStore.setState({ refreshRoles, refreshRoleMembers });
-});
-
-afterEach(() => {
-  useApiStore.setState(initialApiState, true);
-  useRolesStore.setState(initialRolesState, true);
-  appGlobal.onRefresh = initialRefresh;
-  rs.clearAllMocks();
+  const apiState = useApiStore.getState();
+  const rolesState = useRolesStore.getState();
+  onTestFinished(() => {
+    useApiStore.setState(apiState, true);
+    useRolesStore.setState(rolesState, true);
+  });
+  useSupportedFeaturesStore.setState({ rolesApi: true });
 });
 
 test('loads ACLs and roles, then role members, on mount and on every app refresh', async () => {
+  const reads = serveAccessData();
   renderHook(() => useRefreshUserAccessData());
-  await waitFor(() => expect(refreshRoleMembers).toHaveBeenCalledTimes(1));
-  expect(refreshAcls).toHaveBeenCalledTimes(1);
-  expect(refreshRoles).toHaveBeenCalledTimes(1);
+  await waitFor(() =>
+    expect(useRolesStore.getState().roleMembers.get('viewer')).toMatchObject([{ name: 'alice', principalType: 'User' }])
+  );
+  expect([...reads].toSorted(compareCodeUnits)).toEqual(['acls', 'members of viewer', 'roles']);
+  expect(reads.at(-1)).toBe('members of viewer');
 
   appGlobal.onRefresh();
 
-  await waitFor(() => expect(refreshRoleMembers).toHaveBeenCalledTimes(2));
-  expect(refreshAcls).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(reads).toHaveLength(6));
+  expect(reads.at(-1)).toBe('members of viewer');
 });
 
-/** A signed-in user with no permissions at all, so no ACL listing either. */
 const userWithoutAclAccess: UserData = {
   displayName: 'viewer',
   avatarUrl: '',
@@ -63,14 +89,15 @@ const userWithoutAclAccess: UserData = {
   canDeleteTransforms: false,
 };
 
-// The permission check runs before the first await, so any load would already have started.
-test('loads nothing for a user who cannot list ACLs', () => {
+test('loads nothing until the user may list ACLs', async () => {
+  const reads = serveAccessData();
   useApiStore.setState({ userData: userWithoutAclAccess });
-
   renderHook(() => useRefreshUserAccessData());
   appGlobal.onRefresh();
 
-  expect(refreshAcls).not.toHaveBeenCalled();
-  expect(refreshRoles).not.toHaveBeenCalled();
-  expect(refreshRoleMembers).not.toHaveBeenCalled();
+  useApiStore.setState({ userData: { ...userWithoutAclAccess, canListAcls: true } });
+  appGlobal.onRefresh();
+
+  await waitFor(() => expect(reads).toContain('members of viewer'));
+  expect(reads).toHaveLength(3);
 });

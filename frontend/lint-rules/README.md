@@ -13,7 +13,8 @@ bun run test:file:integration tests/lint-policy.integration.test.ts
 
 The test runs `bun run lint:oxlint` in an OS-temp project whose `oxlint.config.ts` re-exports
 the checked-in one, so the real script, config, plugin and type-aware rules run. Each enabled
-stock rule has a failing and a passing fixture. `type:check:tests` type-checks both TS configs.
+stock rule has a failing and a passing fixture. The Landmines fixtures cover rejected mocks
+(`rs.mock`, Bun `mock.module`) and the three exemptions below. `type:check:tests` type-checks both TS configs.
 
 React Doctor has its own config, `../doctor.config.ts`, which shares ADP UI's rules. It does not
 adopt this config (`adoptExistingLintConfig: false`), so `bun run lint` is the one gate for these
@@ -37,8 +38,22 @@ React Doctor rules apply to new code without failing on existing issues.
   `await-thenable`, `restrict-plus-operands`, `no-misused-spread`,
   `no-unsafe-class-instance-assignment`, `no-generated-empty-object-type`,
   `related-getter-setter-pairs` and `no-await-in-promise-methods`.
-- ADP's shadcn, landmines and quality plugins and its ADP-specific import and comment
-  restrictions are not adopted.
+- ADP's shadcn and quality plugins and its ADP-specific import and comment restrictions are not
+  adopted.
+
+## Landmines
+
+`ultracite/oxlint/landmines` supplies the `landmines/*` rules from
+[`@interfere/landmines`](https://www.npmjs.com/package/@interfere/landmines). Every rule the preset enables is an
+error here, with the same file exclusions as the other checks. `landmines.ts` keeps three exemptions:
+
+- `no-comments` accepts Biome directives and a copyright notice on line 1. Other comments must be TSDoc on an
+  exported API outside `*.test.*`, or a single-line `WARNING:` note for a recurring footgun.
+- `test-file-names` accepts the root `tests/` harness directory. Filenames there still follow the rule.
+- `colocated-tests` accepts `src/components/registry-contracts/`, which tests vendored registry source from outside it.
+
+`src/components/redpanda-ui/**` is vendored, so Oxlint and Biome skip it. Biome also skips `src/components/ui/**`, which
+Oxlint checks.
 
 ## Type-aware rules
 

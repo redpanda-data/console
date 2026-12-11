@@ -10,26 +10,16 @@
  */
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { Form } from 'components/redpanda-ui/components/form';
-import { isEmbedded } from 'config';
 import { useForm } from 'react-hook-form';
 import { render, screen, waitFor } from 'test-utils';
 
+import { serveSecretNames, setSchemaRegistryHost } from './schema-registry-host.test-utils';
 import { SourceConnectionSection } from './source-connection-section';
 import { FormSchema, type FormValues, initialValues, SCHEMA_REGISTRY_MODE, SR_AUTH_METHOD } from '../../model';
 
-rs.mock('config', () => ({
-  isEmbedded: rs.fn(() => false),
-  isFeatureFlagEnabled: rs.fn(() => false),
-}));
-
-let mockSecretsData: { secrets: { id: string }[] } | undefined;
-rs.mock('react-query/api/secret', () => ({
-  useCreateSecretMutation: () => ({ mutateAsync: rs.fn(), isPending: false }),
-  useListSecretsQuery: () => ({ data: mockSecretsData }),
-}));
+beforeEach(() => setSchemaRegistryHost(undefined));
 
 const apiModeValues: FormValues = {
   ...initialValues,
@@ -66,7 +56,6 @@ const TestWrapper = ({
   );
 };
 
-/** Renders the section and records the latest form values on every change. */
 const renderTrackingFormValues = () => {
   const user = userEvent.setup();
   const latest: { values?: FormValues } = {};
@@ -82,7 +71,6 @@ const renderTrackingFormValues = () => {
 };
 
 const uploadToDropzone = async (user: ReturnType<typeof userEvent.setup>, dropzoneTestId: string, file: File) => {
-  // The file input is the upload action's sibling inside the Dropzone wrapper.
   const input = screen.getByTestId(dropzoneTestId).parentElement?.querySelector('input[type="file"]');
   await user.upload(input as HTMLInputElement, file);
 };
@@ -132,16 +120,11 @@ describe('the SourceConnectionSection', () => {
 
   describe('the HTTP Basic password in embedded mode (Cloud)', () => {
     beforeEach(() => {
-      rs.mocked(isEmbedded).mockReturnValue(true);
-    });
-
-    afterEach(() => {
-      rs.mocked(isEmbedded).mockReturnValue(false);
-      mockSecretsData = undefined;
+      setSchemaRegistryHost('embedded-test-token');
     });
 
     test('should render a secret selector instead of a raw password input and store a secret reference', async () => {
-      mockSecretsData = { secrets: [{ id: 'SR_PASSWORD' }, { id: 'OTHER_SECRET' }] };
+      const transport = serveSecretNames('SR_PASSWORD', 'OTHER_SECRET');
       const user = userEvent.setup();
       let formValues: FormValues | undefined;
 
@@ -150,7 +133,8 @@ describe('the SourceConnectionSection', () => {
           onFormChange={(values) => {
             formValues = values;
           }}
-        />
+        />,
+        { transport }
       );
 
       await user.click(screen.getByTestId('sr-auth-basic-tab'));
@@ -160,8 +144,7 @@ describe('the SourceConnectionSection', () => {
       });
       expect(screen.queryByTestId('sr-basic-password-input')).not.toBeInTheDocument();
 
-      // Queried by accessible name: form wiring must reach the trigger.
-      await user.click(screen.getByRole('combobox', { name: /password/i }));
+      await user.click(screen.getByRole('combobox', { name: /password/iu }));
       await user.click(await screen.findByRole('option', { name: 'SR_PASSWORD' }));
 
       await waitFor(() => {
@@ -170,10 +153,9 @@ describe('the SourceConnectionSection', () => {
     });
 
     test('should show the create-secret empty state when no secrets exist', async () => {
-      mockSecretsData = { secrets: [] };
       const user = userEvent.setup();
 
-      render(<TestWrapper />);
+      render(<TestWrapper />, { transport: serveSecretNames() });
 
       await user.click(screen.getByTestId('sr-auth-basic-tab'));
 
@@ -190,7 +172,6 @@ describe('the SourceConnectionSection', () => {
 
     render(<TestWrapper />);
 
-    // useTls defaults to true
     expect(screen.getByTestId('sr-tls-intro')).toBeInTheDocument();
     expect(screen.getByTestId('sr-tls-ca-disclosure')).toBeInTheDocument();
     expect(screen.getByTestId('sr-tls-mtls-disclosure')).toBeInTheDocument();
@@ -235,7 +216,6 @@ describe('the SourceConnectionSection', () => {
       expect(latest.values?.schemaRegistry?.mtls?.clientCert?.pemContent).toBe('-----BEGIN CERTIFICATE-----\nCERT');
     });
 
-    // Removing the key clears it from form state again
     await user.click(screen.getByTestId('remove-sr-clientKey-button'));
     await waitFor(() => {
       expect(latest.values?.schemaRegistry?.mtls?.clientKey).toBeUndefined();

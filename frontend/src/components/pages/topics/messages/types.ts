@@ -22,8 +22,7 @@ export type FilterOp = 'contains' | 'eq' | 'neq' | 'gt' | 'lt' | 'lte' | 'gte';
  * JavaScript chips carry the predicate code and an optional display name.
  */
 export type FilterToken =
-  | { kind: 'field'; field: string; op: FilterOp; value: string }
-  | { kind: 'js'; code: string; name?: string };
+  { kind: 'field'; field: string; op: FilterOp; value: string } | { kind: 'js'; code: string; name?: string };
 
 /** The structured (non-JS) filter chips — the only kind persisted in the URL. */
 export type FieldFilterToken = Extract<FilterToken, { kind: 'field' }>;

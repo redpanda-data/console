@@ -1,11 +1,3 @@
-// biome-ignore-all assist/source/organizeImports: organized by hand, required for the test to mock modules in the right order
-import {
-  License_Source,
-  License_Type,
-  LicenseSchema,
-  type ListEnterpriseFeaturesResponse_Feature,
-  ListEnterpriseFeaturesResponse_FeatureSchema,
-} from '../../protogen/redpanda/api/console/v1alpha1/license_pb';
 import {
   coreHasActiveEnterpriseLicense,
   coreHasEnterpriseFeatures,
@@ -17,87 +9,22 @@ import {
   prettyLicenseType,
   resolveEnterpriseCTALink,
 } from './license-utils';
+import {
+  License_Source,
+  License_Type,
+  LicenseSchema,
+  type ListEnterpriseFeaturesResponse_Feature,
+  ListEnterpriseFeaturesResponse_FeatureSchema,
+} from '../../protogen/redpanda/api/console/v1alpha1/license_pb';
 import '../../utils/array-extensions';
 import { create } from '@bufbuild/protobuf';
 import { rs } from '@rstest/core';
-import { api } from '../../state/backend-api';
-import { renderWithRouter } from '../../test-utils';
-import { LicenseNotification } from './license-notification';
-import { OverviewLicenseNotification } from './overview-license-notification';
 
-const DATE_FORMAT_REGEX = /\d{2}\/\d{2}\/\d{4}/;
-const LICENSE_EXPIRE_MESSAGE_REGEX = /Your Redpanda Enterprise license will expire in 28 days/;
-const TRIAL_NOTICE_REGEX = /This cluster is on an Enterprise trial/;
-// Every expiry below is relative to this instant, which each test pins as the system time.
+const DATE_FORMAT_REGEX = /\d{2}\/\d{2}\/\d{4}/u;
 const NOW = new Date('2026-01-15T12:00:00Z');
 const NOW_SECONDS = Math.floor(NOW.getTime() / 1000);
-const { mockLocation } = rs.hoisted(() => ({ mockLocation: { pathname: '/overview' } }));
 
-/**
- * Returns a Unix timestamp (seconds since epoch) offset by a given number of days.
- * A negative `daysOffset` will give a past timestamp, and a positive one will give a future timestamp.
- *
- * @param daysOffset - The number of days to offset (default is 0).
- * @returns Unix timestamp in seconds.
- */
-const getUnixTimestampWithExpiration = (daysOffset = 0): number => NOW_SECONDS + daysOffset * 86_400;
-
-rs.mock('@tanstack/react-router', () => {
-  const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
-  return {
-    ...actual,
-    useLocation: () => mockLocation,
-  };
-});
-
-rs.mock('../../state/backend-api', () => {
-  const actual = rs.requireActual<typeof import('../../state/backend-api')>('../../state/backend-api');
-  const mockApi = {
-    ...actual.api,
-    get isAdminApiConfigured() {
-      return true;
-    },
-    listLicenses: () => Promise.resolve(),
-    refreshClusterOverview: () => Promise.resolve(),
-    isRedpanda: true,
-    clusterOverview: {},
-    enterpriseFeaturesUsed: [
-      { name: 'rbac', enabled: true },
-      { name: 'datalake_iceberg', enabled: false },
-      { name: 'audit_logging' },
-      { name: 'core_balancing_continuous' },
-      { name: 'schema_id_validation' },
-      { name: 'cloud_storage' },
-      { name: 'gssapi' },
-      { name: 'leadership_pinning' },
-      { name: 'partition_auto_balancing_continuous' },
-      { name: 'oidc' },
-      { name: 'fips' },
-    ],
-    licensesLoaded: true,
-    licenseViolation: false,
-    licenses: [
-      {
-        source: License_Source.REDPANDA_CORE,
-        type: License_Type.ENTERPRISE,
-        expiresAt: undefined,
-      },
-      {
-        source: License_Source.REDPANDA_CONSOLE,
-        type: License_Type.ENTERPRISE,
-        expiresAt: undefined,
-      },
-    ],
-  };
-
-  return {
-    ...actual,
-    api: mockApi,
-    useApiStoreHook<T>(selector: (state: typeof mockApi) => T): T {
-      return selector(mockApi);
-    },
-  };
-});
+const getUnixTimestampWithExpiration = (daysOffset = 0) => NOW_SECONDS + daysOffset * 86_400;
 
 const origDate = Date.prototype.toLocaleDateString;
 
@@ -109,13 +36,13 @@ const mockLicenseCommunity = create(LicenseSchema, {
 
 const mockLicenseEnterprise = create(LicenseSchema, {
   type: License_Type.ENTERPRISE,
-  expiresAt: BigInt(NOW_SECONDS + 60 * 60 * 24 * 30), // expires in 30 days
+  expiresAt: BigInt(NOW_SECONDS + 60 * 60 * 24 * 30),
   source: License_Source.REDPANDA_CORE,
 });
 
 const expiredLicense = create(LicenseSchema, {
   type: License_Type.ENTERPRISE,
-  expiresAt: BigInt(NOW_SECONDS - 60 * 60 * 24), // expired yesterday
+  expiresAt: BigInt(NOW_SECONDS - 60 * 60 * 24),
   source: License_Source.REDPANDA_CONSOLE,
 });
 
@@ -138,16 +65,10 @@ describe('licenseUtils', () => {
 
   beforeEach(() => {
     rs.setSystemTime(NOW);
-    mockLocation.pathname = '/overview';
-    api.licensesLoaded = undefined;
-    api.licenseViolation = false;
-    api.licenses = [];
   });
 
   afterEach(() => {
     rs.useRealTimers();
-    rs.resetAllMocks();
-    rs.restoreAllMocks();
   });
 
   describe('license eligibility', () => {
@@ -198,7 +119,7 @@ describe('licenseUtils', () => {
       test('should return false for a license not expiring soon', () => {
         const licenseNotExpiringSoon = create(LicenseSchema, {
           ...mockLicenseEnterprise,
-          expiresAt: BigInt(NOW_SECONDS + 60 * 60 * 24 * 60), // expires in 60 days
+          expiresAt: BigInt(NOW_SECONDS + 60 * 60 * 24 * 60),
         });
         expect(licenseSoonToExpire(licenseNotExpiringSoon)).toBe(false);
       });
@@ -261,7 +182,7 @@ describe('licenseUtils', () => {
 
     describe('prettyExpirationDate', () => {
       test('should return a formatted expiration date for an expiring license', () => {
-        expect(prettyExpirationDate(mockLicenseEnterprise)).toMatch(DATE_FORMAT_REGEX); // MM/DD/YYYY format
+        expect(prettyExpirationDate(mockLicenseEnterprise)).toMatch(DATE_FORMAT_REGEX);
       });
 
       test('should return an empty string for a community license', () => {
@@ -295,7 +216,7 @@ describe('licenseUtils', () => {
         ];
 
         const result = licensesToSimplifiedPreview(licenses);
-        expect(result).toEqual([{ name: 'Enterprise', expiresAt: '09/08/2034', isExpired: false }]); // Based on the earlier expiration timestamp
+        expect(result).toEqual([{ name: 'Enterprise', expiresAt: '09/08/2034', isExpired: false }]);
       });
 
       test('should handle licenses with different types separately', () => {
@@ -315,7 +236,7 @@ describe('licenseUtils', () => {
         const result = licensesToSimplifiedPreview(licenses);
         expect(result).toEqual([
           { name: 'Console Community', expiresAt: '', isExpired: false },
-          { name: 'Redpanda Enterprise', expiresAt: '07/15/2122', isExpired: false }, // Based on the expiration timestamp
+          { name: 'Redpanda Enterprise', expiresAt: '07/15/2122', isExpired: false },
         ]);
       });
     });
@@ -352,138 +273,4 @@ describe('licenseUtils', () => {
       expect(result).toContain('platform=2');
     });
   });
-
-  describe('the LicenseNotification Banner', () => {
-    test('render null on routes related to licensing', () => {
-      api.licensesLoaded = 'loaded';
-      api.licenseViolation = true;
-      api.licenses = [
-        create(LicenseSchema, {
-          source: License_Source.REDPANDA_CORE,
-          type: License_Type.ENTERPRISE,
-          expiresAt: BigInt(getUnixTimestampWithExpiration(-1)),
-        }),
-      ];
-
-      const overviewScreen = renderWithRouter(<LicenseNotification />, {
-        route: '/overview',
-      });
-      expect(overviewScreen.getByTestId('license-notification')).toBeVisible();
-      overviewScreen.unmount();
-
-      for (const route of ['/upload-license', '/trial-expired']) {
-        const view = renderNotificationOnRoute(route);
-        expect(view.queryByTestId('license-notification')).toBeNull();
-        view.unmount();
-      }
-    });
-
-    test('render null if license information is not loaded yet', () => {
-      api.licensesLoaded = undefined;
-      const screen = renderWithRouter(<LicenseNotification />, {
-        route: '/overview',
-      });
-      expect(screen.queryByTestId('license-notification')).not.toBeInTheDocument();
-    });
-
-    test('render information about license that expires in > 15 days but less than 30 days, blue notification banner is displayed', () => {
-      api.licenseViolation = false;
-      api.licensesLoaded = 'loaded';
-      api.enterpriseFeaturesUsed = [
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'rbac', enabled: true }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'datalake_iceberg', enabled: false }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'audit_logging', enabled: false }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, {
-          name: 'core_balancing_continuous',
-          enabled: false,
-        }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'schema_id_validation', enabled: false }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'cloud_storage', enabled: false }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'gssapi', enabled: false }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'leadership_pinning', enabled: false }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, {
-          name: 'partition_auto_balancing_continuous',
-          enabled: false,
-        }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'oidc', enabled: false }),
-        create(ListEnterpriseFeaturesResponse_FeatureSchema, { name: 'fips', enabled: false }),
-      ];
-      api.licenses = [
-        create(LicenseSchema, {
-          source: License_Source.REDPANDA_CORE,
-          type: License_Type.ENTERPRISE,
-          expiresAt: BigInt(getUnixTimestampWithExpiration(28)),
-        }),
-        create(LicenseSchema, {
-          source: License_Source.REDPANDA_CONSOLE,
-          type: License_Type.ENTERPRISE,
-          expiresAt: BigInt(getUnixTimestampWithExpiration(28)),
-        }),
-      ];
-      const screen = renderWithRouter(<LicenseNotification />, {
-        route: '/overview',
-      });
-
-      // Check that user is informed about a license that will expire.
-      expect(screen.getByText(LICENSE_EXPIRE_MESSAGE_REGEX)).toBeInTheDocument();
-      // The Registry Alert carries its tone in the variant classes, not a data-status attribute.
-      expect(screen.queryByTestId('license-alert')).toHaveClass('bg-informative-wash');
-      // Check for CTAs
-      expect(screen.getAllByRole('link').find((el) => el.textContent === 'Request a license')).toHaveAttribute(
-        'href',
-        'https://support.redpanda.com/'
-      );
-      expect(screen.getAllByRole('link').find((el) => el.textContent === 'Upload license')).toHaveAttribute(
-        'href',
-        '/upload-license'
-      );
-    });
-  });
-
-  describe('the OverviewLicenseNotification Banner', () => {
-    const bakedInTrial = (source: License_Source, daysOffset = 30) =>
-      create(LicenseSchema, {
-        source,
-        type: License_Type.TRIAL,
-        organization: 'Redpanda Built-In Evaluation Period',
-        expiresAt: BigInt(getUnixTimestampWithExpiration(daysOffset)),
-      });
-
-    const enterprise = (source: License_Source, daysOffset: number) =>
-      create(LicenseSchema, {
-        source,
-        type: License_Type.ENTERPRISE,
-        expiresAt: BigInt(getUnixTimestampWithExpiration(daysOffset)),
-      });
-
-    test('shows the trial notice while the cluster is on its built-in trial', () => {
-      api.licenses = [bakedInTrial(License_Source.REDPANDA_CONSOLE), bakedInTrial(License_Source.REDPANDA_CORE)];
-      const screen = renderWithRouter(<OverviewLicenseNotification />, { route: '/overview' });
-      expect(screen.getByRole('alert')).toHaveTextContent(TRIAL_NOTICE_REGEX);
-    });
-
-    test('hides the trial notice once the cluster holds an active enterprise license', () => {
-      // Console keeps the trial it copied from the cluster at boot; the cluster has since been licensed.
-      api.licenses = [bakedInTrial(License_Source.REDPANDA_CONSOLE), enterprise(License_Source.REDPANDA_CORE, 90)];
-      const screen = renderWithRouter(<OverviewLicenseNotification />, { route: '/overview' });
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
-
-    test('keeps the trial notice when the cluster enterprise license has expired', () => {
-      api.licenses = [bakedInTrial(License_Source.REDPANDA_CONSOLE), enterprise(License_Source.REDPANDA_CORE, -1)];
-      const screen = renderWithRouter(<OverviewLicenseNotification />, { route: '/overview' });
-      expect(screen.getByRole('alert')).toHaveTextContent(TRIAL_NOTICE_REGEX);
-    });
-
-    test('keeps the trial notice when only Console holds an enterprise license', () => {
-      api.licenses = [enterprise(License_Source.REDPANDA_CONSOLE, 90), bakedInTrial(License_Source.REDPANDA_CORE)];
-      const screen = renderWithRouter(<OverviewLicenseNotification />, { route: '/overview' });
-      expect(screen.getByRole('alert')).toHaveTextContent(TRIAL_NOTICE_REGEX);
-    });
-  });
 });
-
-function renderNotificationOnRoute(route: string) {
-  mockLocation.pathname = route;
-  return renderWithRouter(<LicenseNotification />, { route });
-}

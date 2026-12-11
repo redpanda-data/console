@@ -43,7 +43,6 @@ describe('the advanced topic settings', () => {
   test('shows a retention value error below its attached row, describing the input', async () => {
     render(<Harness />);
 
-    // Typed a character at a time, `-` alone is not a number, so set the value whole.
     const [retentionTime] = screen.getAllByPlaceholderText('7');
     fireEvent.change(retentionTime, { target: { value: '-5' } });
 

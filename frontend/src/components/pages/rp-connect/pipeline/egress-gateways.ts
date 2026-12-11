@@ -27,7 +27,7 @@ import {
 import { create } from '@bufbuild/protobuf';
 import { Code, type ConnectError } from '@connectrpc/connect';
 import { isEmbedded, isFeatureFlagEnabled, isServerless } from 'config';
-import { type Egress, EgressSchema, type Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
+import { EgressSchema, type Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 
 /**
  * Gateways come from the controlplane API, which the Console reaches only embedded in Cloud UI: Serverless egress
@@ -60,14 +60,14 @@ export type EgressTarget = {
   usable: boolean;
 };
 
-export const egressTargetFromGateway = ({ id, displayName, state, status }: ServerlessEgressGateway): EgressTarget => ({
+export const egressTargetFromGateway = ({ id, displayName, state, status }: ServerlessEgressGateway) => ({
   id,
   displayName,
   usable:
     state === ServerlessEgressGateway_State.READY && status?.phase === ServerlessEgressGatewayStatus_Phase.AVAILABLE,
 });
 
-export const egressTargetFromConnection = ({ id, displayName, state, status }: EgressConnection): EgressTarget => ({
+export const egressTargetFromConnection = ({ id, displayName, state, status }: EgressConnection) => ({
   id,
   displayName,
   usable: state === EgressConnection_State.READY && status?.phase === EgressConnectionStatus_Phase.AVAILABLE,
@@ -85,10 +85,7 @@ export type EgressGatewayOption = {
  * so saving other settings doesn't silently drop them. Until the gateways load (`undefined`), a
  * selected gateway is labelled by its ID alone.
  */
-export function egressGatewayOptions(
-  targets: EgressTarget[] | undefined,
-  selectedIds: string[]
-): EgressGatewayOption[] {
+export function egressGatewayOptions(targets: EgressTarget[] | undefined, selectedIds: string[]) {
   if (!targets) {
     return selectedIds.map((id) => ({ id, label: id, available: false }));
   }
@@ -119,7 +116,7 @@ const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((
  * The egress a save sends: unset when the selection matches what is stored, which leaves the stored
  * gateways alone; otherwise the whole selection, empty to remove them.
  */
-export const egressWrite = (selectedIds: string[], storedIds: string[]): Egress | undefined =>
+export const egressWrite = (selectedIds: string[], storedIds: string[]) =>
   sameIds(selectedIds, storedIds)
     ? undefined
     : create(EgressSchema, { gatewayRefs: selectedIds.map((id) => ({ id })) });

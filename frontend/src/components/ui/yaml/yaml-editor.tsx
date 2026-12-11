@@ -65,12 +65,11 @@ const defaultOptions: editor.IStandaloneEditorConstructionOptions = {
   stickyScroll: {
     enabled: false,
   },
-  // EditContext drops textupdate events here, breaking space + suggestions.
+  // WARNING: EditContext drops textupdate events here, breaking space and suggestions.
   editContext: false,
 } as const;
 
-// Title each `anyOf` variant (first property name) so monaco-yaml's hover
-// doesn't render `|| || ||` between empty alternatives.
+/** Titles each `anyOf` variant with its first property, so the editor's hover doesn't show `|| || ||` for untitled ones. */
 export function annotateAnyOfTitles(node: unknown): void {
   if (!node || typeof node !== 'object') {
     return;
@@ -104,7 +103,7 @@ export function annotateAnyOfTitles(node: unknown): void {
 
 function buildMonacoYamlOptions(
   schema?: YamlEditorProps['schema'],
-): MonacoYamlOptions {
+) {
   const schemaUri = 'https://raw.githubusercontent.com/redpanda-data/console/refs/heads/master/frontend/src/assets/rp-connect-schema.json';
   const inlineSchema =
     schema?.definitions || schema?.properties
@@ -128,14 +127,10 @@ function buildMonacoYamlOptions(
         uri: schemaUri,
       },
     ],
-  };
+  } satisfies MonacoYamlOptions;
 }
 
-/**
- * Monaco's `defineTheme` takes literal colours, so the registry resolves the tokens by painting a
- * probe (redpanda-ui/lib/editor-theme) and picks its `base` from the ground it reads. A snapshot,
- * not a binding — `applyTheme` runs again on every theme flip.
- */
+// WARNING: `defineTheme` takes literal colours, not tokens, so `applyTheme` must run again on every theme flip.
 const THEME_NAME = 'redpanda-yaml';
 
 const applyTheme = (monaco: Monaco, transparentBackground: boolean) => {
@@ -145,13 +140,12 @@ const applyTheme = (monaco: Monaco, transparentBackground: boolean) => {
 
 export const YamlEditor = (props: YamlEditorProps) => {
   const { options: givenOptions, schema, transparentBackground, onEditorMount, ...rest } = props;
-  const options = { ...defaultOptions, ...(givenOptions ?? {}) };
+  const options = { ...defaultOptions, ...givenOptions };
   const yamlRef = useRef<MonacoYaml | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const hasInitializedRef = useRef(false);
   const appearance = useThemeAppearance();
 
-  // `defineTheme` is global, so re-resolving on a flip re-themes every mounted editor at once.
   useEffect(() => {
     if (monacoRef.current) {
       applyTheme(monacoRef.current, transparentBackground ?? false);
@@ -163,7 +157,6 @@ export const YamlEditor = (props: YamlEditorProps) => {
     [schema],
   );
 
-  // Re-apply options when schema changes after mount.
   useEffect(() => {
     if (!hasInitializedRef.current) {
       hasInitializedRef.current = true;
@@ -192,7 +185,6 @@ export const YamlEditor = (props: YamlEditorProps) => {
         defaultLanguage="yaml"
         loading={<LoadingPlaceholder />}
         onMount={(editorInstance, monaco) => {
-          // Normalize invisible spaces in the pasted range (see whitespace.ts).
           editorInstance.onDidPaste((e) => {
             const model = editorInstance.getModel();
             if (!model) {

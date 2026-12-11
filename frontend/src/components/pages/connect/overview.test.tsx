@@ -11,25 +11,54 @@
 
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
-import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, rs } from '@rstest/core';
 import { toast } from 'components/redpanda-ui/components/toast/manager';
-import { config, isEmbedded } from 'config';
+import { config, createAuthInjectingFetch } from 'config';
+import { HttpResponse, http } from 'msw';
+import { HttpNetworkFrame } from 'msw/experimental';
+import { setupServer } from 'msw/node';
 import { ListPipelinesResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/pipeline_pb';
 import { listPipelines } from 'protogen/redpanda/api/console/v1alpha1/pipeline-PipelineService_connectquery';
 import { SecretService } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
+import { overrideForTest } from 'scoped-override.test-utils';
 import { anyToast, aToast, spyOnToasts } from 'test-toasts';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
-
-rs.mock('config', () => ({
-  ...rs.requireActual<typeof import('config')>('config'),
-  isEmbedded: rs.fn(),
-}));
 
 import KafkaConnectOverview from './overview';
 import { appGlobal } from '../../../state/app-global';
 import { useApiStore } from '../../../state/backend-api';
 import type { KafkaConnectors } from '../../../state/rest-interfaces';
 import { useSupportedFeaturesStore } from '../../../state/supported-features';
+
+const connectorsUrl = new URL(`${config.restBasePath}/kafka-connect/connectors`, window.location.href).href;
+const guardedFetch = globalThis.fetch;
+const server = setupServer(
+  http.get(connectorsUrl, () => HttpResponse.json({ isConfigured: false, clusters: null } satisfies KafkaConnectors))
+);
+
+beforeAll(() => {
+  server.listen({
+    async onUnhandledFrame({ frame }) {
+      if (frame instanceof HttpNetworkFrame) {
+        await guardedFetch(frame.data.request);
+      }
+      throw new Error('Unexpected network frame in the Connect overview tests');
+    },
+  });
+});
+
+beforeEach(() => {
+  overrideForTest(config, { fetch: createAuthInjectingFetch(globalThis.fetch) });
+  overrideForTest(appGlobal, { onRefresh: appGlobal.onRefresh });
+});
+
+afterEach(() => {
+  server.resetHandlers();
+});
+
+afterAll(() => {
+  server.close();
+});
 
 const NEW_LIST_CTA = 'Create a pipeline';
 
@@ -38,28 +67,16 @@ const transport = createRouterTransport(({ rpc }) => {
 });
 
 const renderPage = (embedded: boolean) => {
-  rs.mocked(isEmbedded).mockReturnValue(embedded);
+  overrideForTest(config, { jwt: embedded ? 'embedded-test-token' : undefined });
   renderWithFileRoutes(<KafkaConnectOverview matchedPath="/connect-clusters" />, { transport });
 };
 
 describe('connect overview mount', () => {
   const initialState = useApiStore.getState();
   const initialFeatures = useSupportedFeaturesStore.getState();
-  const initialSecretsClient = config.rpcnSecretsClient;
-  beforeEach(() => {
-    const originalFetch = config.fetch;
-    rs.spyOn(config, 'fetch').mockImplementation((input, init) => {
-      if (input === `${config.restBasePath}/kafka-connect/connectors` && init?.method === 'GET') {
-        return Promise.resolve(Response.json({ isConfigured: false, clusters: null } satisfies KafkaConnectors));
-      }
-      return originalFetch(input, init);
-    });
-  });
   afterEach(() => {
-    rs.restoreAllMocks();
     useApiStore.setState(initialState, true);
     useSupportedFeaturesStore.setState(initialFeatures, true);
-    config.rpcnSecretsClient = initialSecretsClient;
   });
 
   it('renders the new pipelines list in Cloud', async () => {
@@ -76,15 +93,19 @@ describe('connect overview mount', () => {
   });
 
   it('loads connectors without probing unused secret scope permissions', async () => {
+    const scopeReads: string[] = [];
     const toasts = spyOnToasts();
-    config.rpcnSecretsClient = createClient(
-      SecretService,
-      createRouterTransport(({ rpc }) => {
-        rpc(SecretService.method.listSecretScopes, () => {
-          throw new ConnectError('scope lookup denied', Code.PermissionDenied);
-        });
-      })
-    );
+    overrideForTest(config, {
+      rpcnSecretsClient: createClient(
+        SecretService,
+        createRouterTransport(({ rpc }) => {
+          rpc(SecretService.method.listSecretScopes, () => {
+            scopeReads.push('ListSecretScopes');
+            throw new ConnectError('scope lookup denied', Code.PermissionDenied);
+          });
+        })
+      ),
+    });
     useSupportedFeaturesStore.setState({ pipelinesApi: true });
 
     renderPage(true);
@@ -92,17 +113,15 @@ describe('connect overview mount', () => {
     await waitFor(() =>
       expect(useApiStore.getState().connectConnectors).toEqual({ isConfigured: false, clusters: null })
     );
+    expect(screen.getByRole('button', { name: NEW_LIST_CTA })).toBeVisible();
+    expect(scopeReads).toEqual([]);
     expect(toasts).not.toHaveBeenCalledWith(anyToast('error'));
   });
 
   it('closes the clusters load-error toast once a refresh gets through', async () => {
     const toasts = spyOnToasts();
     const closedToasts = rs.spyOn(toast, 'close');
-    const refreshConnectClusters = rs
-      .fn<() => Promise<void>>()
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockResolvedValue(undefined);
-    useApiStore.setState({ refreshConnectClusters });
+    server.use(http.get(connectorsUrl, () => HttpResponse.error(), { once: true }));
     useSupportedFeaturesStore.setState({ pipelinesApi: false });
     renderPage(false);
 
@@ -116,5 +135,6 @@ describe('connect overview mount', () => {
     appGlobal.onRefresh();
 
     await waitFor(() => expect(closedToasts).toHaveBeenCalledWith('connect-clusters-load-error'));
+    expect(useApiStore.getState().connectConnectors).toEqual({ isConfigured: false, clusters: null });
   });
 });

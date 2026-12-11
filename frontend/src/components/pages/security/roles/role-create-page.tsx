@@ -55,7 +55,6 @@ const RoleCreatePage = () => {
   };
 
   const createRoleAclMutation = async (principal: string, host: string, rules: Rule[]) => {
-    // Extract the role name from the principal (format: "RedpandaRole:roleName")
     const roleName = parsePrincipal(principal).name;
 
     if (!roleName || roleName.trim() === '') {
@@ -63,7 +62,7 @@ const RoleCreatePage = () => {
       return;
     }
 
-    // useCreateRoleMutation reports a failed create, so only a created role goes on to its ACLs.
+    // WARNING: useCreateRoleMutation reports a failed create; only a created role may go on to its ACLs.
     const created = await createRole(create(CreateRoleRequestSchema, { role: { name: roleName } })).then(
       () => true,
       () => false

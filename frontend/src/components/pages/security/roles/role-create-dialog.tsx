@@ -37,7 +37,6 @@ type RoleCreateDialogProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** The name checks, plus whether the fence rejects creating roles right now. */
 const useRoleNameChecks = (roleName: string) => ({
   ...useRoleNameAvailability(roleName),
   fenced: Boolean(useClusterFenceGuard().reasonFor('editRoles')),
@@ -73,7 +72,7 @@ export const RoleCreateDialog = ({ open, onOpenChange }: RoleCreateDialogProps) 
     if (!trimmed || alreadyExists || fenced) {
       return;
     }
-    // useCreateRoleMutation reports a failure, and the dialog stays open to retry.
+    // WARNING: useCreateRoleMutation reports the failure; keep the dialog open to retry.
     createRole(create(CreateRoleRequestSchema, { role: { name: trimmed } }), {
       onSuccess: () => openCreatedRole(trimmed),
     });

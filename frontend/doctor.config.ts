@@ -19,7 +19,7 @@ export default defineConfig({
       'src/globals.css',
       'src/components/pages/connect/dynamic-ui/components.tsx',
     ],
-    // Console exclusions; they win over the shared rules below.
+    // WARNING: Console exclusions win over the shared rules below.
     rules: [
       'react-doctor/use-lazy-motion',
       'react-doctor/no-giant-component',
@@ -29,7 +29,7 @@ export default defineConfig({
       'react-doctor/prefer-dynamic-import',
     ],
   },
-  // Shared with ADP UI (cloudv2 apps/adp-ui/doctor.config.ts).
+  // WARNING: Keep in step with ADP UI (cloudv2 apps/adp-ui/doctor.config.ts).
   surfaces: {
     ciFailure: { includeTags: ['design'] },
     prComment: { includeTags: ['design'] },

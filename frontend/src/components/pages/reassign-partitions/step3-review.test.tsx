@@ -1,7 +1,7 @@
-import { afterEach, expect, rs, test } from '@rstest/core';
+import { afterEach, expect, test } from '@rstest/core';
 import { act, render, screen } from '@testing-library/react';
+import { overrideForTest } from 'scoped-override.test-utils';
 
-import ReassignPartitions from './reassign-partitions';
 import { StepReview } from './step3-review';
 import { useApiStore } from '../../../state/backend-api';
 import type { Partition, Topic } from '../../../state/rest-interfaces';
@@ -11,8 +11,7 @@ const initialApiState = useApiStore.getState();
 const initialThrottle = uiSettings.reassignment.maxReplicationTraffic;
 afterEach(() => {
   useApiStore.setState(initialApiState, true);
-  uiSettings.reassignment = { ...uiSettings.reassignment, maxReplicationTraffic: initialThrottle };
-  rs.restoreAllMocks();
+  overrideForTest(uiSettings, { reassignment: { ...uiSettings.reassignment, maxReplicationTraffic: initialThrottle } });
 });
 
 const topic: Topic = {
@@ -42,13 +41,11 @@ const partition: Partition = {
 };
 
 const renderStepReview = () => {
+  overrideForTest(uiSettings, { reassignment: { ...uiSettings.reassignment, maxReplicationTraffic: null } });
   useApiStore.setState({ topics: [topic], topicPartitions: new Map([[topic.topicName, [partition]]]) });
-  rs.spyOn(ReassignPartitions.prototype, 'refreshData').mockImplementation(() => undefined);
   render(
     <StepReview
       assignments={{ topics: [{ topicName: topic.topicName, partitions: [{ partitionId: 0, replicas: [2] }] }] }}
-      partitionSelection={{ alpha: [0] }}
-      reassignPartitions={new ReassignPartitions({ matchedPath: '/reassign-partitions' })}
       topicsWithMoves={[
         {
           topicName: topic.topicName,
@@ -75,9 +72,8 @@ test('follows the throttle setting without waiting for a re-render', () => {
   renderStepReview();
   const throttleValue = () => screen.getByText('Traffic Throttle').nextElementSibling;
   expect(throttleValue()).toHaveTextContent('disabled');
-  // The write the slider handler makes: a nested assignment would not notify the settings store.
   act(() => {
-    uiSettings.reassignment = { ...uiSettings.reassignment, maxReplicationTraffic: 1024 };
+    overrideForTest(uiSettings, { reassignment: { ...uiSettings.reassignment, maxReplicationTraffic: 1024 } });
   });
   expect(throttleValue()).toHaveTextContent('1 KiB/s');
 });

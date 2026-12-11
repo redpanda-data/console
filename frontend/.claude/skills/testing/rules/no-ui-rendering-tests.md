@@ -31,36 +31,24 @@ test('applies correct styling for admin role', () => {
 **Correct:**
 ```tsx
 // UserCard.test.tsx - CORRECT: testing business logic only
-import { render, waitFor, fireEvent } from 'test-utils';
+import { fireEvent, render, screen, waitFor } from 'test-utils';
 import { createRouterTransport } from '@connectrpc/connect';
 import { UserCard } from './UserCard';
 
-describe('UserCard', () => {
-  it('calls delete API when delete button clicked', async () => {
-    const mockDelete = vi.fn(() => Promise.resolve({}));
-    const transport = createRouterTransport(({ rpc }) => {
-      rpc(deleteUser, mockDelete);
-    });
-
-    const { getByRole } = render(
-      <UserCard user={mockUser} />,
-      { transport }
-    );
-
-    fireEvent.click(getByRole('button', { name: /delete/i }));
-
-    await waitFor(() => {
-      expect(mockDelete).toHaveBeenCalledWith({ id: mockUser.id });
+test('deletes the user after confirmation', async () => {
+  const deleted: string[] = [];
+  const transport = createRouterTransport(({ rpc }) => {
+    rpc(deleteUser, ({ name }) => {
+      deleted.push(name);
+      return {};
     });
   });
+  render(<UserCard user={{ name: 'bob' }} />, { transport });
 
-  it('shows confirmation dialog before deletion', async () => {
-    const { getByRole, findByText } = render(<UserCard user={mockUser} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 
-    fireEvent.click(getByRole('button', { name: /delete/i }));
-
-    expect(await findByText(/are you sure/i)).toBeInTheDocument();
-  });
+  await waitFor(() => expect(deleted).toEqual(['bob']));
 });
 ```
 

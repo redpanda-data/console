@@ -11,7 +11,7 @@
 
 import { createFileRoute } from '@tanstack/react-router';
 
-import { SchemaCreatePage } from '../../components/pages/schemas/schema-create';
+import { SchemaCreatePage } from '../../components/pages/schemas/schema-create-page';
 
 export const Route = createFileRoute('/schema-registry/create')({
   staticData: {

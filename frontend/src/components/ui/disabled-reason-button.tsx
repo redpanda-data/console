@@ -49,8 +49,7 @@ export const DisabledReasonButton = ({
     );
   }
 
-  // Use a hoverable element (span / aria-disabled button) rather than a real `disabled`
-  // button — disabled elements don't emit pointer events, so the tooltip would never show.
+  // WARNING: A real `disabled` button emits no pointer events, so its tooltip would never show.
   const trigger = iconOnly ? (
     <span
       className={cn(

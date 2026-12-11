@@ -1,13 +1,20 @@
 import { afterAll, beforeAll, expect, test } from '@rstest/core';
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { compareCodeUnits } from '../src/utils/string';
 
-// Each fixture is linted through `bun run lint:oxlint` in an OS-temp project whose
-// config re-exports the checked-in one, so the real script, config and plugin run.
 type Fixture = { file: string; source: string; reports: string[] };
 type Diagnostic = { code?: string; message: string; severity: string; filename: string };
 type PolicyRun = { exitCode: number | null; stderr: string; files: number; diagnostics: Diagnostic[] };
@@ -20,8 +27,9 @@ const C = 'no-wall-clock-in-tests';
 const T = 'no-test-timeout-or-unreasoned-skip';
 const S = 'require-suppression-reason';
 const N = 'no-native-title-tooltip';
-const RULE_CODE = /^(?:console|typescript)\((.+)\)$/;
-const CRASH_OUTPUT = /panic|failed to (load|parse)|error running/i;
+const RULE_CODE = /^(?:console|typescript)\((?<ruleName>.+)\)$/u;
+const LANDMINES_CODE = /^landmines\((?<ruleName>.+)\)$/u;
+const CRASH_OUTPUT = /panic|failed to (?:load|parse)|error running/iu;
 const times = (rule: string, count: number) => Array.from({ length: count }, () => rule);
 
 const suppressions: Fixture[] = [
@@ -246,7 +254,6 @@ test('waits a frame after faking only timeouts', async () => {
 `,
   },
   {
-    // One test's fake timers, or an after hook's, do not cover module code or other tests.
     file: 'wait-mixed.test.tsx',
     reports: times(W, 3),
     source: `
@@ -407,7 +414,6 @@ test('reads before pinning', () => {
 `,
   },
   {
-    // A pinned clock covers the rest of its own test only, through aliased or namespaced Bun APIs.
     file: 'clock-mixed.test.ts',
     reports: times(C, 2),
     source: `
@@ -560,7 +566,6 @@ test.fixme(({ browserName }) => browserName === 'webkit', 'webkit drops focus af
   },
 ];
 
-// Test helpers share the test-code scope, so moving a wait out of a spec does not hide it.
 const helpers: Fixture[] = [
   {
     file: 'tests/shared/connector.utils.ts',
@@ -617,7 +622,6 @@ export const quotaDisplayCases = () => {
   },
 ];
 
-// The same patterns outside tests and test helpers are product code.
 const scopeControl: Fixture = {
   file: 'scope-control.ts',
   reports: [],
@@ -803,7 +807,6 @@ export async function complete() { await Promise.resolve(); }
 `,
   },
 ];
-// Rules shared with ADP UI's Oxlint config.
 const adpRules: Fixture[] = [
   {
     file: 'src/adp-shared.ts',
@@ -854,6 +857,110 @@ export const sorted = [3, 1].sort();
 `,
   },
 ];
+
+const DOUBLES = 'no-test-doubles';
+const landmines: Fixture[] = [
+  {
+    file: 'src/doubles-rstest.test.tsx',
+    reports: times(DOUBLES, 4),
+    source: `
+import { expect, rs, test } from '@rstest/core';
+
+rs.mock('./client', () => ({ fetchTopics: () => ['orders'] }));
+
+test('reads topics', () => {
+  const load = rs.fn(() => ['orders']);
+  const save = rs.fn().mockReturnValue(true);
+  rs.stubGlobal('fetch', load);
+  expect(save(load())).toBe(true);
+});
+`,
+  },
+  {
+    file: 'src/doubles-bun.test.ts',
+    reports: times(DOUBLES, 1),
+    source: `
+import { expect, mock, test } from 'bun:test';
+
+mock.module('./client', () => ({ fetchTopics: () => ['orders'] }));
+
+test('reads topics', () => {
+  expect(['orders']).toHaveLength(1);
+});
+`,
+  },
+  {
+    file: 'src/observation.test.ts',
+    reports: [],
+    source: `// Copyright 2026 Redpanda Data, Inc.
+
+import { expect, spyOn, test } from 'bun:test';
+
+test('records the call without replacing it', () => {
+  const push = spyOn(history, 'pushState');
+  history.pushState({}, '', '/topics');
+  // biome-ignore lint/suspicious/noMisplacedAssertion: the directive carries its own reason
+  expect(push).toHaveBeenCalledTimes(1);
+});
+`,
+  },
+  {
+    file: 'src/comments.test.ts',
+    reports: times('no-comments', 2),
+    source: `import { expect, test } from 'bun:test';
+
+// Copyright 2026 Redpanda Data, Inc.
+test('adds', () => {
+  // Adds two numbers.
+  expect(1 + 1).toBe(2);
+});
+`,
+  },
+  {
+    file: 'src/components/registry-contracts/toggle.test.tsx',
+    reports: [],
+    source: `
+import { expect, test } from '@rstest/core';
+
+import { Toggle } from '../redpanda-ui/components/toggle';
+
+test('exports the registry toggle', () => { expect(Toggle()).toBeNull(); });
+`,
+  },
+  {
+    file: 'src/components/pages/toggle.test.tsx',
+    reports: ['colocated-tests'],
+    source: `
+import { expect, test } from '@rstest/core';
+
+import { Toggle } from '../redpanda-ui/components/toggle';
+
+test('exports the registry toggle', () => { expect(Toggle()).toBeNull(); });
+`,
+  },
+  {
+    file: 'tests/harness.test.ts',
+    reports: [],
+    source: `
+import { expect, test } from 'bun:test';
+
+test('runs from the harness directory', () => { expect(process.cwd()).not.toBe(''); });
+`,
+  },
+  {
+    file: 'src/__tests__/harness.test.ts',
+    reports: ['test-file-names'],
+    source: `
+import { expect, test } from 'bun:test';
+
+test('runs from a test directory', () => { expect(process.cwd()).not.toBe(''); });
+`,
+  },
+];
+const imported = {
+  file: 'src/components/redpanda-ui/components/toggle.tsx',
+  source: 'export const Toggle = () => null;',
+};
 const clusters = {
   suppressions,
   tooltips,
@@ -867,15 +974,18 @@ const clusters = {
   stockRules,
   adpRules,
 };
-const fixtures = [...Object.values(clusters).flat(), scopeControl];
+const fixtures = [...Object.values(clusters).flat(), ...landmines, scopeControl];
+const accepted = landmines.filter((fixture) => fixture.reports.length === 0).map((fixture) => fixture.file);
 let project = '';
 let mixed: PolicyRun;
+let clean: PolicyRun;
 
 function copyConfigs(directory: string) {
   for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
     copyFileSync(join(frontendRoot, name), join(directory, name));
   }
-  symlinkSync(join(frontendRoot, 'lint-rules'), join(directory, 'lint-rules'), 'dir');
+  // WARNING: Copy the plugin; its path exemptions are relative to its real location, which a symlink would leave in this checkout.
+  cpSync(join(frontendRoot, 'lint-rules'), join(directory, 'lint-rules'), { recursive: true });
   writeFileSync(
     join(directory, 'oxlint.config.ts'),
     `export { default } from ${JSON.stringify(join(frontendRoot, 'oxlint.config.ts'))};\n`
@@ -883,19 +993,19 @@ function copyConfigs(directory: string) {
 }
 
 function createProject() {
-  const directory = mkdtempSync(join(tmpdir(), 'console-lint-policy-'));
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'console-lint-policy-')));
   const { scripts } = JSON.parse(readFileSync(join(frontendRoot, 'package.json'), 'utf8'));
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
   writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, scripts }));
   copyConfigs(directory);
-  for (const fixture of fixtures) {
+  for (const fixture of [...fixtures, imported]) {
     mkdirSync(dirname(join(directory, fixture.file)), { recursive: true });
     writeFileSync(join(directory, fixture.file), fixture.source);
   }
   return directory;
 }
 
-function runPolicy(files: string[]): PolicyRun {
+function runPolicy(files: string[]) {
   const result = spawnSync('bun', ['run', 'lint:oxlint', '--', '--format', 'json', ...files], {
     cwd: project,
     encoding: 'utf8',
@@ -912,16 +1022,37 @@ function runPolicy(files: string[]): PolicyRun {
   };
 }
 
-function reportsFor(run: PolicyRun, file: string) {
-  return run.diagnostics
-    .filter((diagnostic) => diagnostic.filename === file)
-    .map((diagnostic) => diagnostic.code?.replace(RULE_CODE, '$1') ?? `uncoded: ${diagnostic.message}`)
-    .toSorted(compareCodeUnits);
+function tally(rules: string[]) {
+  return Object.fromEntries([...Map.groupBy(rules, (rule) => rule)].map(([rule, hits]) => [rule, hits.length]));
 }
+
+const expectedReports = (cases: Fixture[]) => cases.map(({ file, reports }) => ({ file, reports: tally(reports) }));
+
+const codesFor = (file: string) =>
+  mixed.diagnostics
+    .filter((diagnostic) => diagnostic.filename === file)
+    .map((diagnostic) => diagnostic.code ?? `uncoded: ${diagnostic.message}`);
+
+const consoleReports = (cases: Fixture[]) =>
+  cases.map(({ file }) => ({
+    file,
+    reports: tally(
+      codesFor(file)
+        .filter((code) => !LANDMINES_CODE.test(code))
+        .map((code) => code.replace(RULE_CODE, '$<ruleName>'))
+    ),
+  }));
+
+const landminesReports = (cases: Fixture[]) =>
+  cases.map(({ file }) => ({
+    file,
+    reports: tally(codesFor(file).flatMap((code) => code.match(LANDMINES_CODE)?.groups?.ruleName ?? [])),
+  }));
 
 beforeAll(() => {
   project = createProject();
   mixed = runPolicy(fixtures.map((fixture) => fixture.file));
+  clean = runPolicy(accepted);
 });
 
 afterAll(() => {
@@ -929,26 +1060,26 @@ afterAll(() => {
 });
 
 test.each(Object.entries(clusters))('%s fixtures report exactly the expected policy rules', (_name, cases) => {
-  const actual = cases.map((fixture) => ({ file: fixture.file, reports: reportsFor(mixed, fixture.file) }));
-  const expected = cases.map((fixture) => ({
-    file: fixture.file,
-    reports: fixture.reports.toSorted(compareCodeUnits),
-  }));
-  expect(actual).toEqual(expected);
+  expect(consoleReports(cases)).toEqual(expectedReports(cases));
+});
+
+test('landmines rejects replaced dependencies and keeps only the documented exemptions', () => {
+  expect(landminesReports(landmines)).toEqual(expectedReports(landmines));
 });
 
 test('fails the script with error-severity diagnostics after linting every fixture', () => {
   expect(mixed.files).toBe(fixtures.length);
-  expect(mixed.diagnostics.length).toBeGreaterThan(0);
   expect(mixed.diagnostics.filter((diagnostic) => diagnostic.severity !== 'error')).toEqual([]);
   expect(mixed.exitCode).toBe(1);
 });
 
-test('keeps test-only rules out of product code and passes the negative controls cleanly', () => {
-  const clean = runPolicy(fixtures.filter((fixture) => fixture.reports.length === 0).map((fixture) => fixture.file));
-  expect(reportsFor(mixed, scopeControl.file)).toEqual([]);
+test('keeps Console test rules out of product code', () => {
+  expect(consoleReports([scopeControl])).toEqual(expectedReports([scopeControl]));
+});
+
+test('passes accepted code under the whole policy', () => {
   expect(clean.diagnostics).toEqual([]);
-  expect(clean.files).toBe(fixtures.filter((fixture) => fixture.reports.length === 0).length);
+  expect(clean.files).toBe(accepted.length);
   expect(clean.stderr).not.toMatch(CRASH_OUTPUT);
   expect(clean.exitCode).toBe(0);
 });

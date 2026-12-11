@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Write and maintain tests with Bun units and Rstest integrations, mock utilities, and Zustand store testing patterns.
+description: Write and maintain tests with Bun units and Rstest integrations, served APIs, and Zustand store testing patterns.
 ---
 
 # Testing
@@ -11,7 +11,7 @@ Write reliable tests with Bun units and Rstest integrations.
 
 - Writing or modifying tests
 - Debugging test failures
-- Setting up mocks
+- Serving an API or replacing an outside dependency
 - Questions about test configuration
 
 ## Quick Reference
@@ -19,9 +19,9 @@ Write reliable tests with Bun units and Rstest integrations.
 | Action | Rule |
 |--------|------|
 | Choose test type | `test-unit-vs-integration.md` |
-| Mock modules | `test-mock-patterns.md` |
+| Choose a seam instead of a mock | `test-mock-patterns.md` |
 | Test stores | `test-zustand-stores.md` |
-| Mock Connect APIs | `mock-transport.md` |
+| Serve Connect APIs | `mock-transport.md` |
 | Skip UI rendering tests | `no-ui-rendering-tests.md` |
 
 ## Commands
@@ -39,7 +39,7 @@ bun run test:coverage     # Coverage report
 ## Key Points
 
 - `.test.ts` = Bun unit, `.test.tsx` / `.integration.test.ts` = Rstest integration (Happy DOM)
-- Always use `test-utils/test-utils.tsx` for React component tests
+- Always use `src/test-utils.tsx` for React component tests
 - Test that features are fully wired: UI elements must connect to actual functionality
 
 ### Feature Completeness Testing
@@ -52,7 +52,7 @@ When implementing interactive features (buttons, forms, etc.):
 ## When to Use This Skill
 
 - Writing `.test.ts` or `.test.tsx` files
-- Mocking modules, stores, or transports
+- Serving APIs or driving stores in a test
 - Component behavior tests
 
 **NOT for:** Multi-page user workflows → use [e2e-tester](../e2e-tester/SKILL.md)

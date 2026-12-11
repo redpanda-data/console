@@ -13,28 +13,20 @@ import { describe, expect, test } from '@rstest/core';
 
 import { Route } from './index';
 
-// Regression test: navigating away from the Messages tab (e.g. clicking the "Topics"
-// breadcrumb) while a nuqs query-param update is still queued can flush that update
-// after the route changed, re-navigating here with topicName literally "undefined".
-// This must bounce back to the topic list instead of rendering a 404.
+function openTopic(topicName: string) {
+  try {
+    Route.options.beforeLoad?.({ params: { topicName } } as never);
+  } catch (error) {
+    return error;
+  }
+}
+
 describe('topic details route', () => {
   test('redirects /topics/undefined back to the topic list', () => {
-    expect.assertions(3);
-
-    try {
-      Route.options.beforeLoad?.({ params: { topicName: 'undefined' } } as never);
-    } catch (error) {
-      const redirect = error as Response & {
-        options: { replace: boolean; to: string };
-      };
-
-      expect(redirect.status).toBe(307);
-      expect(redirect.options.to).toBe('/topics');
-      expect(redirect.options.replace).toBe(true);
-    }
+    expect(openTopic('undefined')).toMatchObject({ status: 307, options: { to: '/topics', replace: true } });
   });
 
   test('does not redirect a real topic name', () => {
-    expect(() => Route.options.beforeLoad?.({ params: { topicName: 'my-real-topic' } } as never)).not.toThrow();
+    expect(openTopic('my-real-topic')).toBeUndefined();
   });
 });

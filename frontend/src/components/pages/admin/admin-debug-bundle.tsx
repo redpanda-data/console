@@ -11,6 +11,9 @@
 
 import { Link } from '@tanstack/react-router';
 import { type FC, useEffect, useRef, useState } from 'react';
+import { logError } from 'utils/log-error';
+
+import { pageWithContent } from '../page-with-content';
 
 import '../../../utils/array-extensions';
 import { create } from '@bufbuild/protobuf';
@@ -69,9 +72,8 @@ import { appGlobal } from '../../../state/app-global';
 import { api, useApiStoreHook } from '../../../state/backend-api';
 import DebugBundleLink from '../../debugBundle/debug-bundle-link';
 import { SingleSelect } from '../../misc/select';
-import { PageComponent, type PageInitHelper } from '../page';
+import type { PageInitHelper } from '../page';
 
-// Unit mappings for consistent dropdown handling
 const SIZE_UNITS = [
   { value: 1, label: 'Bytes' },
   { value: 1024, label: 'KB' },
@@ -84,10 +86,6 @@ const TIME_UNITS = [
   { value: 60, label: 'Minutes' },
 ];
 
-/**
- * A labelled multi-select: the trigger is a div with a hardcoded aria-label, so the visible label
- * reaches it through aria-labelledby (which wins). Click-to-focus is not wired.
- */
 const LabelledMultiSelect = ({
   labelId,
   options,
@@ -125,7 +123,6 @@ const LabelledMultiSelect = ({
   );
 };
 
-/** A number paired with its unit. An empty field reads NaN; the input renders '' to stay controlled. */
 const NumberWithUnitField = ({
   id,
   label,
@@ -142,7 +139,6 @@ const NumberWithUnitField = ({
   description: string;
   error?: string;
   units: { value: number; label: string }[];
-  /** `cpuProfilerWaitSeconds` is optional in form state; the rest are always set. */
   value: number | undefined;
   unit: number;
   onValueChange: (next: number) => void;
@@ -166,14 +162,12 @@ const NumberWithUnitField = ({
   </Field>
 );
 
-/** `data-invalid={false}` would render as the string "false", so the falsy case has to be undefined. */
-const invalidFlag = (violation?: string): true | undefined => (violation ? true : undefined);
+// WARNING: Omit a false data-invalid; a rendered false string still matches attribute-presence styles.
+const invalidFlag = (violation?: string) => (violation ? true : undefined);
 
-// The running job's status when there is one; brokers can also report a finished or failed bundle.
 const pickCurrentStatus = <T extends { status: DebugBundleStatus_Status }>(bundleStatuses: T[]) =>
   bundleStatuses.find((s) => s.status === DebugBundleStatus_Status.RUNNING) ?? bundleStatuses.at(0);
 
-// Blank or non-numeric text leaves the field unset rather than sending 0.
 const optionalNumber = (text: string) => Number(text) || undefined;
 
 const Header: FC<{ mode?: 'default' | 'advanced' }> = ({ mode = 'default' }) => (
@@ -198,7 +192,6 @@ type ErrorDetail = {
   debug?: ErrorDebugInfo;
 };
 
-// This is a tmp workaround until we figure out how to properly type response errors from the backend
 type ErrorResponse = {
   code: string;
   message: string;
@@ -209,8 +202,11 @@ type FieldViolationsMap = {
   [field: string]: string;
 };
 
-export class AdminDebugBundle extends PageComponent {
-  initPage(p: PageInitHelper): void {
+/**
+ * The visible multi-select label is linked through aria-labelledby. A job opens as a link only once its ID exists; an empty ID would route nowhere.
+ */
+export class AdminDebugBundle extends pageWithContent(() => <AdminDebugBundleContent />) {
+  initPage(p: PageInitHelper) {
     p.title = 'Debug bundle';
     p.addBreadcrumb('Debug bundle', '/debug-bundle');
 
@@ -219,13 +215,8 @@ export class AdminDebugBundle extends PageComponent {
   }
 
   refreshData() {
-    api.refreshDebugBundleStatuses().catch(() => {
-      // Error handling managed by API layer
-    });
-  }
-
-  render() {
-    return <AdminDebugBundleContent />;
+    // WARNING: The API layer reports this request failure; do not show it a second time from the page.
+    this.api.refreshDebugBundleStatuses().catch(logError);
   }
 }
 
@@ -234,7 +225,7 @@ type BrokerBundleStatus = GetDebugBundleStatusResponse_DebugBundleBrokerStatus;
 const isBundleIn = (status: DebugBundleStatus_Status) => (s: BrokerBundleStatus) =>
   s.value.case === 'bundleStatus' && s.value.value.status === status;
 
-// A running job on any broker outranks every finished state; the others need at least one broker.
+// WARNING: A running job on any broker wins over finished states so a partial response cannot hide active collection.
 const summarizeBundleStatuses = (statuses: BrokerBundleStatus[]) => {
   const isInProgress = statuses.some(isBundleIn(DebugBundleStatus_Status.RUNNING));
   const isSettled = statuses.length > 0 && !isInProgress;
@@ -252,8 +243,6 @@ const DebugBundleInProgress: FC<{ status?: DebugBundleStatus }> = ({ status }) =
   return (
     <div>
       <Header />
-      {/* debug-bundle-page.ts looks this up with getByRole('link'), so it must not become a button.
-          Rendered only with a job id: `$jobId` needs a segment, and an empty one routes nowhere. */}
       {jobId ? (
         <Link
           className={cn(buttonVariants({ variant: 'link' }), 'mt-4')}
@@ -333,17 +322,16 @@ const NewDebugBundleForm: FC<{
 
   useEffect(() => {
     api.refreshBrokers(true);
-    api.refreshPartitions('all', true).catch(() => {
-      // Error handling managed by API layer
-    });
+    // WARNING: The API layer reports this request failure; do not show it a second time from the form.
+    api.refreshPartitions('all', true).catch(logError);
   }, []);
 
   const fieldViolationsMap = error?.details
     ?.find(({ debug }) => debug?.fieldViolations)
-    ?.debug?.fieldViolations?.reduce((acc, violation) => {
+    ?.debug?.fieldViolations?.reduce<FieldViolationsMap>((acc, violation) => {
       acc[violation.field] = violation.description;
       return acc;
-    }, {} as FieldViolationsMap);
+    }, {});
 
   const [formState, setFormState] = useState({
     scramUsername: undefined as string | undefined,
@@ -352,22 +340,21 @@ const NewDebugBundleForm: FC<{
     skipTlsVerification: false,
     brokerIds: [] as number[],
     tlsEnabled: false,
-    controllerLogsSizeLimitBytes: 132 as number, // Default 132MB
-    controllerLogsSizeLimitUnit: 1024 * 1024, // Default to MB
-    cpuProfilerWaitSeconds: 30 as number | undefined, // Default 30s
-    cpuProfilerWaitUnit: 1, // Default to seconds
-    logsSince: new Date().setDate(new Date().getDate() - 1) as number | undefined, // Default yesterday
-    logsSizeLimitBytes: 100 as number, // Default 100MB
-    logsSizeLimitUnit: 1024 * 1024, // Default to MB
+    controllerLogsSizeLimitBytes: 132 as number,
+    controllerLogsSizeLimitUnit: 1024 * 1024,
+    cpuProfilerWaitSeconds: 30 as number | undefined,
+    cpuProfilerWaitUnit: 1,
+    logsSince: new Date().setDate(new Date().getDate() - 1) as number | undefined,
+    logsSizeLimitBytes: 100 as number,
+    logsSizeLimitUnit: 1024 * 1024,
     logsUntil: undefined as number | undefined,
-    metricsIntervalSeconds: 10 as number, // Default 10s
-    metricsIntervalUnit: 1, // Default to seconds
-    metricsSamples: '2' as string, // Default 2 samples
-    namespace: 'redpanda' as string, // Default "redpanda"
+    metricsIntervalSeconds: 10 as number,
+    metricsIntervalUnit: 1,
+    metricsSamples: '2' as string,
+    namespace: 'redpanda' as string,
     partitions: [] as string[],
     labelSelectors: [] as Array<{ id: number; key: string; value: string }>,
   });
-  // Stable row identity for keys.
   const nextLabelSelectorId = useRef(0);
 
   const generateNewDebugBundle = () => {
@@ -415,7 +402,6 @@ const NewDebugBundleForm: FC<{
         <div className="mt-4 flex w-full flex-col gap-2 sm:w-[500px]">
           <Alert className="my-2" icon={<InfoIcon />} variant="informative">
             <AlertDescription>
-              {/* One block child: AlertDescription is a grid, so loose text runs each become a row. */}
               <p>
                 This is an advanced feature, best used if you have received direction to do so from Redpanda support.
               </p>

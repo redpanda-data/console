@@ -18,14 +18,12 @@ import { connectQueryWrapper } from 'test-utils';
 
 import { useDeleteUserMutation } from './user';
 
-const toasts = spyOnToasts();
-
 describe('useDeleteUserMutation', () => {
   test.each([
     ['toasts a failure by default', undefined, 1],
     ['leaves a failure to a caller that shows it', { toastErrors: false }, 0],
   ])('%s', async (_case, options, errorToasts) => {
-    toasts.mockClear();
+    const toasts = spyOnToasts();
     const transport = createRouterTransport(({ rpc }) => {
       rpc(deleteUser, () => {
         throw new ConnectError('user is still referenced', Code.FailedPrecondition);

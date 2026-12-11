@@ -19,12 +19,13 @@ import {
 } from './schema-registry-request';
 import { describe, expect, test } from 'bun:test';
 
-const createApiFormValues = (overrides: Partial<SchemaRegistryFormValues> = {}): SchemaRegistryFormValues => ({
-  ...initialValues.schemaRegistry,
-  mode: SCHEMA_REGISTRY_MODE.API,
-  sourceUrl: 'https://schema-registry.example.com:8081',
-  ...overrides,
-});
+const createApiFormValues = (overrides: Partial<SchemaRegistryFormValues> = {}) =>
+  ({
+    ...initialValues.schemaRegistry,
+    mode: SCHEMA_REGISTRY_MODE.API,
+    sourceUrl: 'https://schema-registry.example.com:8081',
+    ...overrides,
+  }) satisfies SchemaRegistryFormValues;
 
 describe('durationFromString', () => {
   test('parses supported units', () => {
@@ -89,12 +90,10 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
         })
       );
 
-      expect(options.authOptions?.authOptions?.case).toBe('basic');
-      if (options.authOptions?.authOptions?.case === 'basic') {
-        expect(options.authOptions.authOptions.value.username).toBe('sr-replicator');
-        expect(options.authOptions.authOptions.value.password).toBe('p@ssw0rd!');
-        expect(options.authOptions.authOptions.value.password).not.toContain('${secrets.');
-      }
+      expect(options.authOptions?.authOptions).toMatchObject({
+        case: 'basic',
+        value: { username: 'sr-replicator', password: 'p@ssw0rd!' },
+      });
     });
 
     test('passes an embedded-mode secret-reference password through verbatim', () => {
@@ -105,12 +104,12 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
         })
       );
 
-      expect(options.authOptions?.authOptions?.case).toBe('basic');
-      if (options.authOptions?.authOptions?.case === 'basic') {
-        // The SecretSelector already stores the reference; the builder must not
-        // re-wrap or unwrap it.
-        expect(options.authOptions.authOptions.value.password).toBe('${secrets.SR_PASSWORD}');
-      }
+      expect(options.authOptions?.authOptions).toMatchObject({
+        case: 'basic',
+        value: {
+          password: '${secrets.SR_PASSWORD}',
+        },
+      });
     });
   });
 
@@ -126,11 +125,13 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
         })
       );
 
-      expect(options.tlsSettings?.tlsSettings?.case).toBe('tlsPemSettings');
-      if (options.tlsSettings?.tlsSettings?.case === 'tlsPemSettings') {
-        expect(options.tlsSettings.tlsSettings.value.key).toBe('${secrets.SR_MTLS_CLIENT_KEY}');
-        expect(options.tlsSettings.tlsSettings.value.cert).toBe('CERT_PEM');
-      }
+      expect(options.tlsSettings?.tlsSettings).toMatchObject({
+        case: 'tlsPemSettings',
+        value: {
+          key: '${secrets.SR_MTLS_CLIENT_KEY}',
+          cert: 'CERT_PEM',
+        },
+      });
     });
 
     test('sends raw PEM contents for TLS certificates and key', () => {
@@ -145,12 +146,14 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
         })
       );
 
-      expect(options.tlsSettings?.tlsSettings?.case).toBe('tlsPemSettings');
-      if (options.tlsSettings?.tlsSettings?.case === 'tlsPemSettings') {
-        expect(options.tlsSettings.tlsSettings.value.ca).toBe('-----BEGIN CERTIFICATE-----\nCA');
-        expect(options.tlsSettings.tlsSettings.value.cert).toBe('-----BEGIN CERTIFICATE-----\nCERT');
-        expect(options.tlsSettings.tlsSettings.value.key).toBe('-----BEGIN PRIVATE KEY-----\nKEY');
-      }
+      expect(options.tlsSettings?.tlsSettings).toMatchObject({
+        case: 'tlsPemSettings',
+        value: {
+          ca: '-----BEGIN CERTIFICATE-----\nCA',
+          cert: '-----BEGIN CERTIFICATE-----\nCERT',
+          key: '-----BEGIN PRIVATE KEY-----\nKEY',
+        },
+      });
     });
 
     test('omits TLS settings when TLS is disabled and material is a fresh upload', () => {
@@ -181,10 +184,10 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
 
       expect(options.tlsSettings?.enabled).toBe(false);
       expect(options.tlsSettings?.doNotSetSniHostname).toBe(true);
-      expect(options.tlsSettings?.tlsSettings?.case).toBe('tlsFileSettings');
-      if (options.tlsSettings?.tlsSettings?.case === 'tlsFileSettings') {
-        expect(options.tlsSettings.tlsSettings.value).toMatchObject({ caPath: '/etc/tls/ca.pem' });
-      }
+      expect(options.tlsSettings?.tlsSettings).toMatchObject({
+        case: 'tlsFileSettings',
+        value: { caPath: '/etc/tls/ca.pem' },
+      });
     });
 
     test('round-trips hydrated PEMs stored with TLS disabled', () => {
@@ -193,7 +196,6 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
           useTls: false,
           mtls: {
             ...initialValues.schemaRegistry.mtls,
-            // Hydrated material carries no fileName.
             ca: { pemContent: 'CA_PEM', fileName: '' },
             clientCert: { pemContent: 'CERT_PEM', fileName: '' },
             existingKeyConfigured: true,
@@ -203,13 +205,14 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
       );
 
       expect(options.tlsSettings?.enabled).toBe(false);
-      expect(options.tlsSettings?.tlsSettings?.case).toBe('tlsPemSettings');
-      if (options.tlsSettings?.tlsSettings?.case === 'tlsPemSettings') {
-        expect(options.tlsSettings.tlsSettings.value.ca).toBe('CA_PEM');
-        expect(options.tlsSettings.tlsSettings.value.cert).toBe('CERT_PEM');
-        // Empty key = keep the stored key, same as the enabled path.
-        expect(options.tlsSettings.tlsSettings.value.key).toBe('');
-      }
+      expect(options.tlsSettings?.tlsSettings).toMatchObject({
+        case: 'tlsPemSettings',
+        value: {
+          ca: 'CA_PEM',
+          cert: 'CERT_PEM',
+          key: '',
+        },
+      });
     });
   });
 
@@ -233,10 +236,12 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
 
       expect(options.sourceFilter?.contexts).toEqual(['.prod']);
       expect(options.sourceFilter?.subjects).toEqual(['orders-value']);
-      expect(options.destination?.mapping?.case).toBe('exact');
-      if (options.destination?.mapping?.case === 'exact') {
-        expect(options.destination.mapping.value.mappings).toMatchObject([{ source: '.prod', destination: '.dr' }]);
-      }
+      expect(options.destination?.mapping).toMatchObject({
+        case: 'exact',
+        value: {
+          mappings: [{ source: '.prod', destination: '.dr' }],
+        },
+      });
       expect(options.tailInterval).toMatchObject({ seconds: 10n });
       expect(options.fullSyncInterval).toMatchObject({ seconds: 300n });
       expect(options.maxSourceRequestsPerSecond).toBe(30);
@@ -304,14 +309,10 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
         })
       );
 
-      expect(options.tlsSettings?.tlsSettings?.case).toBe('tlsFileSettings');
-      if (options.tlsSettings?.tlsSettings?.case === 'tlsFileSettings') {
-        expect(options.tlsSettings.tlsSettings.value).toMatchObject({
-          caPath: '/etc/tls/ca.pem',
-          keyPath: '/etc/tls/client.key',
-          certPath: '/etc/tls/client.pem',
-        });
-      }
+      expect(options.tlsSettings?.tlsSettings).toMatchObject({
+        case: 'tlsFileSettings',
+        value: { caPath: '/etc/tls/ca.pem', keyPath: '/etc/tls/client.key', certPath: '/etc/tls/client.pem' },
+      });
     });
 
     test('sends an empty key alongside a kept server-side pair', () => {
@@ -326,14 +327,15 @@ describe('buildShadowSchemaRegistryApiOptions', () => {
         })
       );
 
-      expect(options.tlsSettings?.tlsSettings?.case).toBe('tlsPemSettings');
-      if (options.tlsSettings?.tlsSettings?.case === 'tlsPemSettings') {
-        expect(options.tlsSettings.tlsSettings.value.cert).toBe('CERT_PEM');
-        // Empty key = keep the stored key (verified server behavior); the
-        // fingerprint marker never reaches the wire.
-        expect(options.tlsSettings.tlsSettings.value.key).toBe('');
-        expect(options.tlsSettings.tlsSettings.value.keyFingerprint).toBe('');
-      }
+      expect(options.tlsSettings?.tlsSettings).toMatchObject({
+        case: 'tlsPemSettings',
+        value: {
+          cert: 'CERT_PEM',
+          // WARNING: Do not send the TLS fingerprint marker as a private key; an empty key leaves the stored one in place.
+          key: '',
+          keyFingerprint: '',
+        },
+      });
     });
   });
 });

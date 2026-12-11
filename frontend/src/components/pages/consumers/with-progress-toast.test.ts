@@ -12,64 +12,76 @@
 import { toast } from 'components/redpanda-ui/components/toast/manager';
 
 import { withProgressToast } from './with-progress-toast';
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, expect, type Mock, spyOn, test } from 'bun:test';
 
-const TOAST_ID = 'progress-toast';
+let add: Mock<typeof toast.add>;
+let close: Mock<typeof toast.close>;
 
-const aToast = (type: string, title: string, rest: Record<string, unknown> = {}) =>
-  expect.objectContaining({ type, title, ...rest });
+beforeEach(() => {
+  add = spyOn(toast, 'add');
+  close = spyOn(toast, 'close');
+});
 
-describe('withProgressToast', () => {
-  let add: ReturnType<typeof spyOn>;
-  let close: ReturnType<typeof spyOn>;
+afterEach(() => {
+  add.mockRestore();
+  close.mockRestore();
+});
 
-  beforeEach(() => {
-    add = spyOn(toast, 'add').mockReturnValue(TOAST_ID);
-    close = spyOn(toast, 'close');
-  });
+function loadingToastId(title: string) {
+  expect(add.mock.calls).toEqual([[expect.objectContaining({ type: 'loading', title })]]);
+  const [loading] = add.mock.results;
+  if (loading?.type !== 'return') {
+    throw new Error(`The loading toast "${title}" was not added`);
+  }
+  expect(loading.value).toEqual(expect.any(String));
+  return loading.value;
+}
 
-  afterEach(() => {
-    add.mockRestore();
-    close.mockRestore();
-  });
+function expectSettledToast(id: string, title: string, type: 'success' | 'error') {
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ id, title, type }));
+  expect(close).not.toHaveBeenCalled();
+}
 
-  test('settles the loading toast to done and returns the task result', async () => {
-    const result = await withProgressToast('Applying offsets', () => Promise.resolve(42));
+test('updates a single loading notification in place and returns the operation result', async () => {
+  const task = Promise.withResolvers<number>();
+  const progress = withProgressToast('Applying offsets', () => task.promise);
+  const id = loadingToastId('Applying offsets...');
 
-    expect(result).toBe(42);
-    expect(add).toHaveBeenCalledWith(aToast('loading', 'Applying offsets...'));
-    expect(add).toHaveBeenCalledWith(aToast('success', 'Applying offsets - done', { id: TOAST_ID }));
-    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
-  });
+  task.resolve(42);
 
-  test('settles the loading toast to failed and rethrows', async () => {
-    const failure = new Error('boom');
+  await expect(progress).resolves.toBe(42);
+  expectSettledToast(id, 'Applying offsets - done', 'success');
+});
 
-    await expect(withProgressToast('Applying offsets', () => Promise.reject(failure))).rejects.toBe(failure);
+test.each([
+  { label: 'Resetting offsets', title: 'Resetting offsets - failed' },
+  {
+    label: 'Deleting offsets',
+    title: 'Could not delete - denied',
+    message: (failure: unknown) => `Could not delete - ${failure instanceof Error ? failure.message : String(failure)}`,
+  },
+])('settles the $label notification in place and preserves the rejection', async ({ label, title, message }) => {
+  const failure = new Error('denied');
+  const task = Promise.withResolvers<never>();
+  const progress = withProgressToast(label, () => task.promise, message);
+  const id = loadingToastId(`${label}...`);
 
-    expect(add).toHaveBeenCalledWith(aToast('error', 'Applying offsets - failed', { id: TOAST_ID }));
-    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
-  });
+  task.reject(failure);
 
-  test('uses the custom failure message when one is given', async () => {
-    await expect(
-      withProgressToast(
-        'Deleting offsets',
-        () => Promise.reject(new Error('denied')),
-        (err) => `Could not delete - ${(err as Error).message}`
-      )
-    ).rejects.toThrow('denied');
+  await expect(progress).rejects.toBe(failure);
+  expectSettledToast(id, title, 'error');
+});
 
-    expect(add).toHaveBeenCalledWith(aToast('loading', 'Deleting offsets...'));
-    expect(add).toHaveBeenCalledWith(aToast('error', 'Could not delete - denied', { id: TOAST_ID }));
-  });
+test('closes the loading notification on failure when the caller reports the failure itself', async () => {
+  const failure = new Error('denied');
+  const task = Promise.withResolvers<never>();
+  const progress = withProgressToast('Applying offsets', () => task.promise, null);
+  const id = loadingToastId('Applying offsets...');
 
-  test('closes the loading toast on failure when the caller reports it', async () => {
-    const failure = new Error('boom');
+  task.reject(failure);
 
-    await expect(withProgressToast('Applying offsets', () => Promise.reject(failure), null)).rejects.toBe(failure);
-
-    expect(close).toHaveBeenCalledWith(TOAST_ID);
-    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
-  });
+  await expect(progress).rejects.toBe(failure);
+  expect(close).toHaveBeenCalledWith(id);
+  expect(add).toHaveBeenCalledTimes(1);
 });

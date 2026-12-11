@@ -99,11 +99,9 @@ const DetailLine = ({ label, children }: { label: string; children: ReactNode })
   </div>
 );
 
-// Description gets its own block (not the narrow key/value column): quiet label, prose width, kept line breaks.
 const DescriptionBlock = ({ text, clamp }: { text: string; clamp?: boolean }) => (
   <div className="flex flex-col gap-0.5 text-body">
     <span className="text-muted-foreground">Description</span>
-    {/* Only a clamped description hides text worth a tooltip. */}
     <ElementTooltip content={clamp ? text : undefined}>
       <p
         className={cn(
@@ -221,11 +219,9 @@ const DeleteDraftButton = ({ onClick }: { onClick: () => void }) => (
   </ElementTooltip>
 );
 
-// Expanded mode insets the header while the panel below it goes flush.
 const headerClassName = (expanded: boolean) =>
   cn('flex flex-col gap-3 transition-[padding] duration-300 ease-in-out', expanded && 'px-4');
 
-// Inline-editable pipeline name, bound to the same form field as the settings dialog.
 const EditableTitle = ({ form, placeholder }: { form: UseFormReturn<PipelineFormValues>; placeholder: string }) => (
   <Controller
     control={form.control}
@@ -270,7 +266,6 @@ const StartDraftControl = ({ pipeline, units }: { pipeline: Pipeline; units: num
   );
 };
 
-// The facts under a pipeline's name: its id, size, topics and end, then its tags and description.
 function PipelineViewMeta({
   pipeline,
   units,
@@ -334,8 +329,7 @@ export function PipelineViewHeader({
   const endSummary = useMemo(() => summarizePipelineEndYaml(pipeline.configYaml ?? ''), [pipeline.configYaml]);
   const viewingDraft = isDraft(pipeline);
   const statusError = viewingDraft ? undefined : pipeline.status?.error?.trim() || undefined;
-  // On a STARTING pipeline the API's error says why it isn't running yet: held on an unavailable egress
-  // gateway, say, or an ordinary start step such as waiting for capacity. Informational, not a warning.
+  // WARNING: The API error on a STARTING pipeline explains why it has not started; show it as information, not a warning.
   const startingReason = pipeline.state === Pipeline_State.STARTING ? statusError : undefined;
 
   return (
@@ -403,7 +397,7 @@ const SaveActions = ({
   const primary = primaryRunIntent(context);
   const alternates = alternateRunIntents(context).filter((intent) => intent !== primary);
   return (
-    // Attached by explicit classes, not :first-child/:last-child: the open menu's focus guards land inside this div.
+    // WARNING: Attach by explicit classes; the open menu's focus guards land inside this div and break :first-child and :last-child.
     <div className="flex items-stretch">
       <Button
         className={alternates.length > 0 ? attachedFirstClassName : undefined}
@@ -442,6 +436,9 @@ const SaveActions = ({
   );
 };
 
+/**
+ * Positions the unsaved-changes hint independently so toggling it does not shift the actions.
+ */
 export function PipelineEditHeader({
   form,
   saveContext,
@@ -498,7 +495,6 @@ export function PipelineEditHeader({
             </Button>
             {editingDraft && onRequestDelete ? <DeleteDraftButton onClick={onRequestDelete} /> : null}
           </div>
-          {/* Relative anchor: the unsaved-changes hint sits below (absolute) so toggling never shifts the buttons. */}
           <div className="relative flex shrink-0 items-center gap-2">
             <Button
               as="a"

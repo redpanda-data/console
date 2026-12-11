@@ -9,78 +9,31 @@
  * by the Apache License, Version 2.0
  */
 
+import { ShadowLink_State } from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/shadow_link_pb';
+import {
+  getShadowLink as getControlplaneLink,
+  listShadowLinks as listControlplaneLinks,
+} from '@buf/redpandadata_cloud.connectrpc_query-es/redpanda/api/controlplane/v1/shadow_link-ShadowLinkService_connectquery';
+import { createRouterTransport } from '@connectrpc/connect';
 import { beforeEach, describe, expect, rs, test } from '@rstest/core';
-import { act, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-
-const flags = rs.hoisted(() => ({ enableClusterFencing: false }));
-const host = rs.hoisted(() => ({ embedded: true }));
-const route = rs.hoisted(() => ({ search: {} as { tab?: string } }));
-
-rs.mock('@tanstack/react-router', () => {
-  const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
-  return {
-    ...actual,
-    useParams: () => ({ name: 'orders-dr' }),
-    useSearch: () => route.search,
-    useNavigate: () => rs.fn(() => Promise.resolve()),
-  };
-});
-rs.mock('config', () => {
-  const actual = rs.requireActual<typeof import('config')>('config');
-  return {
-    ...actual,
-    isEmbedded: rs.fn(() => host.embedded),
-    isFeatureFlagEnabled: rs.fn((key: string) => flags[key as keyof typeof flags] ?? false),
-    isServerless: rs.fn(() => false),
-  };
-});
-rs.mock('react-query/api/shadowlink', () => ({
-  useGetShadowLinkUnified: rs.fn(() => ({
-    data: { name: 'orders-dr', tasksStatus: [] },
-    isLoading: false,
-    error: null,
-    dataplaneError: null,
-    refetch: rs.fn(),
-  })),
-  useDeleteShadowLinkUnified: rs.fn(() => ({ deleteShadowLink: rs.fn(), isPending: false })),
-  useFailoverShadowLinkMutation: rs.fn(() => ({ mutate: rs.fn(), isPending: false })),
-  useListShadowTopicQuery: rs.fn(() => ({
-    data: undefined,
-    isError: false,
-    error: null,
-    refetch: rs.fn(() => Promise.resolve({})),
-  })),
-}));
-
-function MockShadowLinkDetails() {
-  return <div data-testid="overview-stub" />;
-}
-
-function MockTasksTable() {
-  return null;
-}
-
-function MockShadowLinkConfiguration() {
-  return null;
-}
-
-function MockFailoverTab() {
-  return <div data-testid="failover-stub" />;
-}
-
-rs.mock('./shadow-link-details', () => ({ ShadowLinkDetails: MockShadowLinkDetails }));
-rs.mock('./tasks-table', () => ({ TasksTable: MockTasksTable }));
-rs.mock('./config/shadow-link-configuration', () => ({ ShadowLinkConfiguration: MockShadowLinkConfiguration }));
-rs.mock('./failover-tab', () => ({ FailoverTab: MockFailoverTab }));
-rs.mock('state/ui-state', () => ({ uiState: { pageTitle: '', pageBreadcrumbs: [] } }));
-
+import { connectHandlers, setupRestServer } from 'backend.test-utils';
 import type { ShadowLinkSource } from 'components/cluster-fence/shadow-link-topology';
-import { useListShadowTopicQuery } from 'react-query/api/shadowlink';
+import { config } from 'config';
+import {
+  getShadowLink,
+  listShadowLinkTopics,
+} from 'protogen/redpanda/api/dataplane/v1/shadowlink-ShadowLinkService_connectquery';
+import { ShadowLinkState, ShadowTopicState } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
+import { overrideForTest } from 'scoped-override.test-utils';
 import { useClusterFenceStore } from 'stores/cluster-fence-store';
-import { render } from 'test-utils';
+import { act, cleanup, renderOnRoute, screen } from 'test-utils';
 
 import { ShadowLinkDetailsPage } from './shadowlink-details-page';
+
+const CONTROLPLANE = 'https://controlplane.test';
+const EVERY_TOPIC = -1;
+const LINK = { id: 'orders-dr-id', name: 'orders-dr', shadowRedpandaId: 'dr', state: ShadowLink_State.ACTIVE };
 
 const FENCED_SOURCE: ShadowLinkSource = {
   kind: 'cloud',
@@ -89,7 +42,7 @@ const FENCED_SOURCE: ShadowLinkSource = {
   fence: { status: 'known', state: 'fenced', revision: 3n, exemptPrincipals: [], allowAllReads: true, brokers: [] },
 };
 
-const unavailable = (reason: 'error' | 'unsupported' | 'no-leader'): ShadowLinkSource => ({
+const unavailable: (reason: 'error' | 'unsupported' | 'no-leader') => ShadowLinkSource = (reason) => ({
   kind: 'cloud',
   clusterId: 'prod',
   clusterName: 'prod',
@@ -107,22 +60,37 @@ const hostWith = (source: ShadowLinkSource | undefined, resolving = false) =>
     },
   });
 
-/** Opens the page at ?tab=failover, which only means something with the Failover tab. */
-const renderAtFailoverTab = (clusterFencing: boolean) => {
-  const user = userEvent.setup();
-  flags.enableClusterFencing = clusterFencing;
-  route.search = { tab: 'failover' };
-  render(<ShadowLinkDetailsPage />);
-  return user;
-};
+const server = setupRestServer();
 
-/** As before cluster fencing: no Failover tab, no lag polling, and the original confirmation. */
-const expectPageAsBefore = async (user: ReturnType<typeof userEvent.setup>) => {
+const runIn = (values: Pick<typeof config, 'jwt'>, clusterFencing: boolean) =>
+  overrideForTest(config, {
+    ...values,
+    clusterId: LINK.shadowRedpandaId,
+    controlplaneUrl: CONTROLPLANE,
+    featureFlags: { ...config.featureFlags, enableClusterFencing: clusterFencing },
+  });
+
+async function openDetails(search: string) {
+  const readinessReads: string[] = [];
+  const transport = createRouterTransport(({ rpc }) => {
+    rpc(getShadowLink, ({ name }) => ({ shadowLink: { name, uid: LINK.id, state: ShadowLinkState.ACTIVE } }));
+    rpc(listShadowLinkTopics, ({ shadowLinkName, pageSize }) => {
+      if (pageSize === EVERY_TOPIC) {
+        readinessReads.push(shadowLinkName);
+      }
+      return { shadowTopics: [{ topicName: 'orders', state: ShadowTopicState.ACTIVE, totalLag: 0n }] };
+    });
+  });
+  const user = userEvent.setup();
+  await renderOnRoute(<ShadowLinkDetailsPage />, `/shadowlinks/${LINK.name}${search}`, { transport });
+  await screen.findByRole('button', { name: /^fail ?over all topics$/iu });
+  return { user, readinessReads };
+}
+
+const expectPageAsBefore = async ({ user, readinessReads }: Awaited<ReturnType<typeof openDetails>>) => {
   expect(screen.queryByTestId('failover-tab-trigger')).not.toBeInTheDocument();
-  expect(screen.getByTestId('overview-stub')).toBeInTheDocument();
-  for (const [, options] of rs.mocked(useListShadowTopicQuery).mock.calls) {
-    expect(options).toMatchObject({ enabled: false });
-  }
+  expect(screen.getByTestId('overview-tab')).toHaveAttribute('aria-selected', 'true');
+  expect(readinessReads).toEqual([]);
 
   await user.click(screen.getByRole('button', { name: 'Failover all topics' }));
   expect(await screen.findByText('Confirm Failover', { selector: 'h2' })).toBeVisible();
@@ -130,40 +98,50 @@ const expectPageAsBefore = async (user: ReturnType<typeof userEvent.setup>) => {
 
 describe('the ShadowLinkDetailsPage', () => {
   beforeEach(() => {
-    rs.clearAllMocks();
-    host.embedded = true;
-    route.search = {};
     useClusterFenceStore.setState({ topology: null });
+    runIn({ jwt: 'test-token' }, true);
+    server.use(
+      ...connectHandlers(CONTROLPLANE, ({ rpc }) => {
+        rpc(listControlplaneLinks, () => ({ shadowLinks: [LINK] }));
+        rpc(getControlplaneLink, () => ({ shadowLink: LINK }));
+      })
+    );
   });
 
   test('in Cloud with cluster fencing off, looks and fetches exactly as before', async () => {
+    runIn({ jwt: 'test-token' }, false);
     hostWith(FENCED_SOURCE);
-    await expectPageAsBefore(renderAtFailoverTab(false));
+    await expectPageAsBefore(await openDetails('?tab=failover'));
   });
 
   test('with cluster fencing on and the source’s fence readable, adds the Failover tab and checks readiness', async () => {
     hostWith(FENCED_SOURCE);
-    const user = renderAtFailoverTab(true);
+    const { user, readinessReads } = await openDetails('?tab=failover');
 
     expect(screen.getByTestId('failover-tab-trigger')).toHaveTextContent('Failover');
-    expect(screen.getByTestId('failover-stub')).toBeInTheDocument();
-    const options = rs.mocked(useListShadowTopicQuery).mock.calls.at(-1)?.[1] as {
-      enabled: boolean;
-      refetchInterval: (query: { state: { status: string } }) => number | false;
-    };
-    expect(options.enabled).toBe(true);
-    expect(options.refetchInterval({ state: { status: 'success' } })).toBe(3000);
+    expect(screen.getByTestId('failover-tab')).toBeVisible();
+    await expect.poll(() => readinessReads).toEqual(['orders-dr']);
 
     await user.click(screen.getByRole('button', { name: 'Fail over all topics' }));
     expect(await screen.findByTestId('failover-readiness')).toBeVisible();
+  });
+
+  test('keeps the lag fresh every 3 seconds while the Failover tab is open', async () => {
+    rs.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    hostWith(FENCED_SOURCE);
+    const { readinessReads } = await openDetails('?tab=failover');
+    await expect.poll(() => readinessReads).toHaveLength(1);
+
+    rs.advanceTimersByTime(3000);
+
+    await expect.poll(() => readinessReads).toHaveLength(2);
   });
 
   test.each([
     [
       'self-hosted, with no link list to find the source',
       () => {
-        host.embedded = false;
-        useClusterFenceStore.setState({ topology: null });
+        runIn({ jwt: undefined }, true);
       },
     ],
     ['the source is outside Cloud', () => hostWith({ kind: 'external', bootstrapServers: ['kafka:9092'] })],
@@ -172,44 +150,37 @@ describe('the ShadowLinkDetailsPage', () => {
     ['the source was already unreadable when the page opened', () => hostWith(unavailable('no-leader'))],
   ])('with cluster fencing on but %s, the page is as before', async (_label, arrange) => {
     arrange();
-    await expectPageAsBefore(renderAtFailoverTab(true));
+    await expectPageAsBefore(await openDetails('?tab=failover'));
   });
 
   describe('once the source’s fence has been read', () => {
     const sourceBecomes = (reason: 'error' | 'unsupported') => act(() => hostWith(unavailable(reason)));
 
-    test('a passing read failure keeps the Failover tab and the guided failover', () => {
+    test('a passing read failure keeps the Failover tab and the guided failover', async () => {
       hostWith(FENCED_SOURCE);
-      renderAtFailoverTab(true);
+      await openDetails('?tab=failover');
       sourceBecomes('error');
 
       expect(screen.getByTestId('failover-tab-trigger')).toBeInTheDocument();
-      expect(screen.getByTestId('failover-stub')).toBeInTheDocument();
+      expect(screen.getByTestId('failover-tab')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Fail over all topics' })).toBeVisible();
     });
 
-    test('a source that says it doesn’t support fencing falls back to the page as before', () => {
+    test('a source that says it doesn’t support fencing falls back to the page as before', async () => {
       hostWith(FENCED_SOURCE);
-      renderAtFailoverTab(true);
+      await openDetails('?tab=failover');
       sourceBecomes('unsupported');
 
       expect(screen.queryByTestId('failover-tab-trigger')).not.toBeInTheDocument();
-      expect(screen.getByTestId('overview-stub')).toBeInTheDocument();
+      expect(screen.getByTestId('overview-tab')).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('button', { name: 'Failover all topics' })).toBeVisible();
     });
   });
 
   describe('a tab the user picked', () => {
-    const renderWithFencing = () => {
-      const user = userEvent.setup();
-      flags.enableClusterFencing = true;
-      render(<ShadowLinkDetailsPage />);
-      return user;
-    };
-
     test('stays open when the Failover tab appears', async () => {
       hostWith(undefined, true);
-      const user = renderWithFencing();
+      const { user } = await openDetails('');
       await user.click(screen.getByTestId('tasks-tab'));
       act(() => hostWith(FENCED_SOURCE));
 
@@ -219,7 +190,7 @@ describe('the ShadowLinkDetailsPage', () => {
 
     test('stays open when the Failover tab goes', async () => {
       hostWith(FENCED_SOURCE);
-      const user = renderWithFencing();
+      const { user } = await openDetails('');
       await user.click(screen.getByTestId('configuration-tab'));
       act(() => hostWith(unavailable('unsupported')));
 
@@ -228,14 +199,13 @@ describe('the ShadowLinkDetailsPage', () => {
     });
   });
 
-  test('while the source is still resolving, only a link to the Failover tab shows it', () => {
+  test('while the source is still resolving, only a link to the Failover tab shows it', async () => {
     hostWith(undefined, true);
-    renderAtFailoverTab(true);
-    expect(screen.getByTestId('failover-stub')).toBeInTheDocument();
+    await openDetails('?tab=failover');
+    expect(screen.getByTestId('failover-tab')).toBeInTheDocument();
     cleanup();
 
-    route.search = {};
-    render(<ShadowLinkDetailsPage />);
+    await openDetails('');
     expect(screen.queryByTestId('failover-tab-trigger')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Failover all topics' })).toBeVisible();
   });

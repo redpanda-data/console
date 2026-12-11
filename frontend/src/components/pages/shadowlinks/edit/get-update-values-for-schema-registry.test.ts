@@ -11,26 +11,20 @@
 
 import { getUpdateValuesForSchemaRegistry } from './shadowlink-edit-utils';
 import { describe, expect, test } from 'bun:test';
-import {
-  type FormValues,
-  initialValues,
-  SCHEMA_REGISTRY_MODE,
-  type SchemaRegistryFormValues,
-  SR_AUTH_METHOD,
-} from '../create/model';
+import { initialValues, SCHEMA_REGISTRY_MODE, type SchemaRegistryFormValues, SR_AUTH_METHOD } from '../create/model';
 
 const SR_MASK_PATH = 'configurations.schema_registry_sync_options';
 
-const noneValues = (): FormValues => structuredClone(initialValues);
+const noneValues = () => structuredClone(initialValues);
 
-const topicValues = (): FormValues => {
+const topicValues = () => {
   const values = structuredClone(initialValues);
   values.enableSchemaRegistrySync = true;
   values.schemaRegistry.mode = SCHEMA_REGISTRY_MODE.TOPIC;
   return values;
 };
 
-const apiValues = (overrides: Partial<SchemaRegistryFormValues> = {}): FormValues => {
+const apiValues = (overrides: Partial<SchemaRegistryFormValues> = {}) => {
   const values = structuredClone(initialValues);
   values.schemaRegistry = {
     ...values.schemaRegistry,
@@ -79,13 +73,10 @@ describe('getUpdateValuesForSchemaRegistry', () => {
     test('none to api emits the mask with the full api oneof', () => {
       const result = getUpdateValuesForSchemaRegistry(apiValues(), noneValues());
       expect(result.fieldMaskPaths).toEqual([SR_MASK_PATH]);
-      expect(result.value?.schemaRegistryShadowingMode?.case).toBe('shadowSchemaRegistryApi');
-      if (result.value?.schemaRegistryShadowingMode?.case === 'shadowSchemaRegistryApi') {
-        const api = result.value.schemaRegistryShadowingMode.value;
-        expect(api.sourceUrl).toBe('https://sr.example.com');
-        // paused survives the rebuild instead of resetting to false
-        expect(api.paused).toBe(true);
-      }
+      expect(result.value?.schemaRegistryShadowingMode).toMatchObject({
+        case: 'shadowSchemaRegistryApi',
+        value: { sourceUrl: 'https://sr.example.com', paused: true },
+      });
     });
 
     test('api to none emits the mask with no value', () => {
@@ -102,17 +93,15 @@ describe('getUpdateValuesForSchemaRegistry', () => {
       });
       const result = getUpdateValuesForSchemaRegistry(edited, apiValues());
       expect(result.fieldMaskPaths).toEqual([SR_MASK_PATH]);
-      if (result.value?.schemaRegistryShadowingMode?.case === 'shadowSchemaRegistryApi') {
-        expect(result.value.schemaRegistryShadowingMode.value.tailInterval).toMatchObject({ seconds: 30n });
-        expect(result.value.schemaRegistryShadowingMode.value.paused).toBe(true);
-      }
+      expect(result.value?.schemaRegistryShadowingMode).toMatchObject({
+        case: 'shadowSchemaRegistryApi',
+        value: { tailInterval: { seconds: 30n }, paused: true },
+      });
     });
 
     test('an unrelated api edit round-trips TLS material stored with TLS disabled', () => {
-      // rpk/Admin API links can store file-path TLS with enabled: false; the
-      // mask replaces the whole parent message, so the material must survive
-      // edits to other fields.
-      const disabledTls = (): FormValues =>
+      // WARNING: Do not drop disabled file-path TLS on another edit: rpk/Admin API links can retain that material and the mask replaces the parent.
+      const disabledTls = () =>
         apiValues({
           useTls: false,
           mtls: {
@@ -142,7 +131,6 @@ describe('getUpdateValuesForSchemaRegistry', () => {
     });
 
     test('scratch values typed into a mode that is not submitted emit no mask', () => {
-      // The user toured the api tab on a topic link, typed, then switched back.
       const touredButTopic = topicValues();
       touredButTopic.schemaRegistry.sourceUrl = 'https://left-over.example.com';
       touredButTopic.schemaRegistry.contexts = ['.scratch'];
@@ -172,9 +160,10 @@ describe('getUpdateValuesForSchemaRegistry', () => {
 
       const result = getUpdateValuesForSchemaRegistry(removed, apiValues());
       expect(result.fieldMaskPaths).toEqual([SR_MASK_PATH]);
-      if (result.value?.schemaRegistryShadowingMode?.case === 'shadowSchemaRegistryApi') {
-        expect(result.value.schemaRegistryShadowingMode.value.tlsSettings?.tlsSettings?.case).toBeUndefined();
-      }
+      expect(result.value?.schemaRegistryShadowingMode).toMatchObject({
+        case: 'shadowSchemaRegistryApi',
+        value: { tlsSettings: { enabled: true, tlsSettings: { case: undefined } } },
+      });
     });
   });
 });

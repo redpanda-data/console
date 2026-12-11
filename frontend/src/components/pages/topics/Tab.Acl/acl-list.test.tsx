@@ -9,25 +9,20 @@
  * by the Apache License, Version 2.0
  */
 
-import { rs } from '@rstest/core';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, test } from '@rstest/core';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { renderWithFileRoutes, screen } from 'test-utils';
 
 import AclList from './acl-list';
-
-rs.mock('@tanstack/react-router', () => {
-  const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
-  return { ...actual, useLocation: () => ({ searchStr: '' }) };
-});
-
-const renderWithAdapter = (ui: React.ReactElement) => render(<NuqsTestingAdapter>{ui}</NuqsTestingAdapter>);
-
 import type {
   AclStrOperation,
   AclStrPermission,
   AclStrResourceType,
   GetAclOverviewResponse,
 } from '../../../../state/rest-interfaces';
+
+const renderWithAdapter = (ui: React.ReactElement) =>
+  renderWithFileRoutes(<NuqsTestingAdapter>{ui}</NuqsTestingAdapter>);
 
 describe('the AclList', () => {
   test('renders an empty table when no data is present', () => {

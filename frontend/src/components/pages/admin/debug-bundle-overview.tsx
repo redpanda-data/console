@@ -1,7 +1,9 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { CheckCircleIcon, ErrorIcon } from 'components/icons';
 import { Spinner } from 'components/redpanda-ui/components/spinner';
-import React, { type FC, useEffect } from 'react';
+import type { FC } from 'react';
+import React, { useEffect } from 'react';
+import { logError } from 'utils/log-error';
 
 import {
   DebugBundleStatus_Status,
@@ -24,9 +26,7 @@ const DebugBundleOverview: FC<{ statuses: GetDebugBundleStatusResponse_DebugBund
   useEffect(() => {
     const intervalId = setInterval(() => {
       if (api.isDebugBundleInProgress) {
-        api.refreshDebugBundleStatuses().catch(() => {
-          // Error handling managed by API layer
-        });
+        api.refreshDebugBundleStatuses().catch(logError);
       }
     }, 5000);
 

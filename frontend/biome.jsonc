@@ -25,8 +25,6 @@
       // Keep the pre-2.6 file scope; Markdown, YAML, and SCSS need separate adoption.
       "!**/*.{md,mdx,yaml,yml,scss}",
       "!**/tests/global-setup.mjs",
-      "!**/tests/console",
-      "!**/tests/console-enterprise",
       "!**/components/redpanda-ui",
       "!**/assets/rp-connect-schema-full.json",
       "!**/components/ui"
@@ -138,7 +136,9 @@
             "style": "type"
           }
         },
-        "useReactFunctionComponents": "off"
+        "useReactFunctionComponents": "off",
+        // Ultracite 8.4 splits mixed imports; keep the form the codebase already uses.
+        "useImportType": { "level": "error", "options": { "style": "auto" } }
       },
       "suspicious": {
         "noConsole": "error",
