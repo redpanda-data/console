@@ -12,6 +12,7 @@
 import { expect, rs, test } from '@rstest/core';
 import { render, screen, within } from '@testing-library/react';
 
+import { MessageSchemaTable } from './message-schema-table';
 import type { Payload, TopicMessage } from '../../../../../state/rest-interfaces';
 
 rs.mock('@tanstack/react-router', () => ({
@@ -35,8 +36,6 @@ rs.mock('../../../../../react-query/api/schema-registry', () => ({
     };
   },
 }));
-
-import { MessageSchemaTable } from './message-schema-table';
 
 const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 const FAILING_SCHEMA_ID = 13;
@@ -90,8 +89,15 @@ const cellTexts = (testId: string) =>
 test('shows one row for the key schema and one for the value schema', () => {
   render(<MessageSchemaTable msg={buildMessage({ key: keyPayload, value: valuePayload })} />);
 
-  expect(cellTexts('message-key-schema')).toEqual(['Key', 'orders-key', '2', '7', 'ID in payload', '']);
-  expect(cellTexts('message-value-schema')).toEqual(['Value', ':.prod:orders-value', '5', '9', 'GUID in header', GUID]);
+  expect(cellTexts('message-key-schema')).toStrictEqual(['Key', 'orders-key', '2', '7', 'ID in payload', '']);
+  expect(cellTexts('message-value-schema')).toStrictEqual([
+    'Value',
+    ':.prod:orders-value',
+    '5',
+    '9',
+    'GUID in header',
+    GUID,
+  ]);
   expect(screen.getAllByRole('link')).toHaveLength(2);
   expect(screen.getByRole('button', { name: 'Copy schema GUID' })).toBeInTheDocument();
 });
@@ -100,7 +106,7 @@ test('hides the GUID column when no record part carries a GUID', () => {
   render(<MessageSchemaTable msg={buildMessage({ key: keyPayload })} />);
 
   expect(screen.queryByRole('columnheader', { name: 'GUID' })).not.toBeInTheDocument();
-  expect(cellTexts('message-key-schema')).toEqual(['Key', 'orders-key', '2', '7', 'ID in payload']);
+  expect(cellTexts('message-key-schema')).toStrictEqual(['Key', 'orders-key', '2', '7', 'ID in payload']);
 });
 
 test('shows a row only for the part that has a schema', () => {
@@ -114,13 +120,20 @@ test('shows an unknown subject when only another context uses the schema ID', ()
   render(<MessageSchemaTable msg={buildMessage({ value: { ...valuePayload, schemaContext: '.staging' } })} />);
 
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  expect(cellTexts('message-value-schema')).toEqual(['Value', 'Unknown subject', '', '9', 'GUID in header', GUID]);
+  expect(cellTexts('message-value-schema')).toStrictEqual([
+    'Value',
+    'Unknown subject',
+    '',
+    '9',
+    'GUID in header',
+    GUID,
+  ]);
 });
 
 test('says that the subject lookup failed', () => {
   render(<MessageSchemaTable msg={buildMessage({ value: { ...valuePayload, schemaId: FAILING_SCHEMA_ID } })} />);
 
-  expect(cellTexts('message-value-schema')).toEqual([
+  expect(cellTexts('message-value-schema')).toStrictEqual([
     'Value',
     'Subject lookup failed',
     '',

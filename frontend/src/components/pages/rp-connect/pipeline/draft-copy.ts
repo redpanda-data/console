@@ -9,10 +9,11 @@
  * by the Apache License, Version 2.0
  */
 
-import { isFeatureFlagEnabled } from 'config';
 import { type Pipeline, Pipeline_State } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { pluralize } from 'utils/string';
 import { prettyMilliseconds } from 'utils/utils';
+
+import { isFeatureFlagEnabled } from '../../../../runtime-config';
 
 export const areDraftsEnabled = (): boolean => isFeatureFlagEnabled('enableRpcnPipelineDrafts');
 
@@ -108,7 +109,7 @@ export function formatTopicList(topics: string[]): string {
   if (topics.length < 2) {
     return topics[0] ?? '';
   }
-  return `${topics.slice(0, -1).join(', ')} and ${topics.at(-1)}`;
+  return `${topics.slice(0, -1).join(', ')} and ${topics.at(-1) ?? ''}`;
 }
 
 export function startDraftConfirmBody(topics: string[], computeUnits: number): string {

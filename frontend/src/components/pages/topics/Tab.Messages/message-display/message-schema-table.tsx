@@ -13,6 +13,7 @@ import { Link as RouterLink } from '@tanstack/react-router';
 import { Badge } from 'components/redpanda-ui/components/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from 'components/redpanda-ui/components/table';
 import { Link } from 'components/redpanda-ui/components/typography';
+import { isNonEmptyString } from 'utils/string-utils';
 
 import type { Payload, TopicMessage } from '../../../../../state/rest-interfaces';
 import {
@@ -34,6 +35,7 @@ const SchemaRow = ({ part, payload, showGuid, testId }: SchemaRowProps) => {
   const { subject, lookupFailed } = useSchemaSubject(payload);
   const noSubject = lookupFailed ? SUBJECT_LOOKUP_FAILED : UNKNOWN_SUBJECT;
   const locator = describeRecordLocator(payload);
+  const { schemaGuid } = payload;
   return (
     <TableRow testId={testId}>
       <TableCell weight="medium">{part}</TableCell>
@@ -54,13 +56,15 @@ const SchemaRow = ({ part, payload, showGuid, testId }: SchemaRowProps) => {
       <TableCell>{subject?.version}</TableCell>
       <TableCell>{payload.schemaId}</TableCell>
       <TableCell>
-        {locator ? (
-          <Badge size="sm" tone={payload.schemaGuid ? 'informative' : 'default'} variant="subtle">
+        {locator === undefined ? null : (
+          <Badge size="sm" tone={isNonEmptyString(schemaGuid) ? 'informative' : 'default'} variant="subtle">
             {locator}
           </Badge>
-        ) : null}
+        )}
       </TableCell>
-      {showGuid ? <TableCell>{payload.schemaGuid ? <SchemaGuid guid={payload.schemaGuid} /> : null}</TableCell> : null}
+      {showGuid ? (
+        <TableCell>{isNonEmptyString(schemaGuid) ? <SchemaGuid guid={schemaGuid} /> : null}</TableCell>
+      ) : null}
     </TableRow>
   );
 };

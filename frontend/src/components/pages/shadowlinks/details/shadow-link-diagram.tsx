@@ -111,7 +111,7 @@ export const ShadowLinkDiagram = ({ shadowLink }: ShadowLinkDiagramProps) => {
               colorMode={appearance}
               edges={edges}
               elementsSelectable={false}
-              fitView={true}
+              fitView
               nodes={nodes}
               nodesConnectable={false}
               nodesDraggable={false}

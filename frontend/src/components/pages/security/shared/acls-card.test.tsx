@@ -12,6 +12,9 @@
 import { describe, expect, rs, test } from '@rstest/core';
 import { render, screen } from '@testing-library/react';
 
+import type { AclDetail } from './acl-model';
+import { AclsCard } from './acls-card';
+
 rs.mock('../../../../react-query/api/acl', () => ({
   useCreateACLMutation: () => ({ mutateAsync: rs.fn(), isPending: false }),
   useDeleteAclMutation: () => ({ mutateAsync: rs.fn(), isPending: false }),
@@ -29,9 +32,6 @@ rs.mock('components/cluster-fence/use-cluster-fence-guard', () => ({
 rs.mock('../users/add-acl-dialog', () => ({
   AddAclDialog: MockAddAclDialog,
 }));
-
-import type { AclDetail } from './acl-model';
-import { AclsCard } from './acls-card';
 
 const PREFIXED_ROW = /ship Prefixed Describe Allow/;
 const LITERAL_ROW = /shipping Literal Delete Deny/;
