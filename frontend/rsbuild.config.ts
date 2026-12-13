@@ -163,6 +163,10 @@ export function consoleTools({ federationOnly = false } = {}): NonNullable<Rsbui
         nativeWatcher: true,
         pureFunctions: isProd,
       };
+      if (isProd) {
+        // Compact hashes can produce Windows device names such as nul.* that Go refuses to embed.
+        config.optimization = { ...config.optimization, chunkIds: 'deterministic' };
+      }
       config.output ||= {};
 
       config.output.publicPath = 'auto';

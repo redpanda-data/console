@@ -23,9 +23,12 @@ describe('rsbuild production config', () => {
       sourceImport: true,
     });
     expect(rspackConfig?.experiments).not.toHaveProperty('fasterModuleConcatenation');
-    expect(rspackConfig?.optimization?.splitChunks).toMatchObject({
-      chunks: 'all',
-      maxAsyncSize: 4 * 1024 * 1024,
+    expect(rspackConfig?.optimization).toMatchObject({
+      chunkIds: 'deterministic',
+      splitChunks: {
+        chunks: 'all',
+        maxAsyncSize: 4 * 1024 * 1024,
+      },
     });
     expect(serializedConfig).toContain('reactCompiler');
     expect(serializedConfig).not.toContain('babel-loader');
@@ -38,6 +41,7 @@ test('builds an independent federation-only container without a second SPA entry
   const { origin } = await rsbuild.inspectConfig({ mode: 'production' });
   const [config] = origin.bundlerConfigs;
   expect(config?.entry).toStrictEqual({});
+  expect(config?.optimization?.chunkIds).toBe('deterministic');
   expect(config?.output).toMatchObject({ publicPath: 'auto' });
   expect(config?.plugins?.some((plugin) => plugin?.constructor.name === 'HtmlRspackPlugin')).toBe(false);
 });
