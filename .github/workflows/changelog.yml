@@ -35,7 +35,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version-file: frontend/.nvmrc
 
       - name: Cache Claude Code
         id: cache-claude
