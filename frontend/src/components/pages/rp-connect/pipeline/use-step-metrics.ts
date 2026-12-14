@@ -20,12 +20,14 @@ import {
   bindStepMetrics,
   buildStepMetricsModel,
   MIN_STEP_WINDOW_S,
+  parseStepSeries,
   parseStepSnapshot,
   STEP_QUERY,
   type StepBinding,
   type StepMetricsMode,
   type StepMetricsModel,
   type StepPercentile,
+  type StepSeriesPoint,
   type StepSnapshot,
   stepWindow,
 } from '../utils/step-metrics';
@@ -234,10 +236,6 @@ export function useStepMetrics({
 const SERIES_PATH = /^root(\.[A-Za-z0-9_-]+)*$/;
 const SERIES_LABEL = /^[A-Za-z0-9_-]*$/;
 
-export type StepSeriesPoint = { t: number; value: number };
-
-const QUANTILE_OF: Record<Exclude<StepPercentile, 'mean'>, string> = { p50: '0.5', p90: '0.9', p99: '0.99' };
-
 /** Whether a step's series can be charted. */
 export function canChartStep(binding: StepBinding): boolean {
   return SERIES_PATH.test(binding.path) && SERIES_LABEL.test(binding.label ?? '');
@@ -268,28 +266,28 @@ export function useStepSeries({
     },
     { enabled: enabled && chartable && window.seconds >= MIN_STEP_WINDOW_S, refetchInterval: POLL_MS }
   );
-  const series = useMemo(() => {
-    const byKey = new Map<string, StepSeriesPoint[]>();
-    for (const result of query.data?.results ?? []) {
-      const metric = result.labels.metric ?? result.name;
-      const key = metric === 'latency' ? `latency:${result.labels.quantile ?? ''}` : metric;
-      const points: StepSeriesPoint[] = [];
-      for (const point of result.values) {
-        if (point.timestamp && typeof point.value === 'number' && Number.isFinite(point.value)) {
-          points.push({ t: timestampDate(point.timestamp).getTime(), value: point.value });
-        }
-      }
-      byKey.set(key, points);
-    }
-    return byKey;
-  }, [query.data]);
+  const series = useMemo(
+    () =>
+      parseStepSeries(
+        (query.data?.results ?? []).map((result) => ({
+          labels: result.labels,
+          name: result.name,
+          points: result.values.flatMap((point) =>
+            point.timestamp && typeof point.value === 'number' && Number.isFinite(point.value)
+              ? [{ t: timestampDate(point.timestamp).getTime(), value: point.value }]
+              : []
+          ),
+        }))
+      ),
+    [query.data]
+  );
   const pick = useCallback(
     (selector: StepPercentile | 'received' | 'sent' | 'errors'): StepSeriesPoint[] => {
       if (selector === 'mean') {
         return series.get('latency_mean') ?? [];
       }
       if (selector === 'p50' || selector === 'p90' || selector === 'p99') {
-        return series.get(`latency:${QUANTILE_OF[selector]}`) ?? [];
+        return series.get(`latency:${selector}`) ?? [];
       }
       return series.get(selector) ?? [];
     },

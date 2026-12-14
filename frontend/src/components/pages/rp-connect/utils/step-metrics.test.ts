@@ -22,6 +22,7 @@ import {
   formatWindow,
   hasStepMetrics,
   metricPathOf,
+  parseStepSeries,
   parseStepSnapshot,
   type StepPercentile,
   type StepSample,
@@ -356,8 +357,34 @@ output:
 
 // ── Snapshot ─────────────────────────────────────────────────────────────
 
+describe('parseStepSeries', () => {
+  const points = (values: number[]) => values.map((value, i) => ({ t: i * 30_000, value }));
+
+  it('mixes every replica’s percentiles at each point, and keeps rates as they are', () => {
+    const series = parseStepSeries([
+      { labels: { metric: 'received' }, points: points([4, 4]) },
+      { labels: { metric: 'latency', pod: 'a', quantile: '0.5' }, points: points([10, 10]) },
+      { labels: { metric: 'latency', pod: 'a', quantile: '0.9' }, points: points([20, 20]) },
+      { labels: { metric: 'latency', pod: 'b', quantile: '0.5' }, points: points([100, 100]) },
+      { labels: { metric: 'latency', pod: 'b', quantile: '0.9' }, points: points([200, 200]) },
+      { labels: { metric: 'latency_count', pod: 'a' }, points: points([2, 1]) },
+      { labels: { metric: 'latency_count', pod: 'b' }, points: points([2, 0]) },
+    ]);
+    expect(series.get('received')).toEqual(points([4, 4]));
+    const [even, alone] = series.get('latency:p50') ?? [];
+    // Even load: half of all batches are under 20. Then b handles none, and a alone counts.
+    expect(even?.value).toBeCloseTo(20, 6);
+    expect(alone).toEqual({ t: 30_000, value: 10 });
+  });
+
+  it('reads a series without replicas as it is', () => {
+    const series = parseStepSeries([{ labels: { metric: 'latency', quantile: '0.99' }, points: points([7, 9]) }]);
+    expect(series.get('latency:p99')).toEqual(points([7, 9]));
+  });
+});
+
 describe('parseStepSnapshot', () => {
-  it('reads replicas, sums duplicate rates and keeps the slowest quantile', () => {
+  it('reads replicas and sums duplicate rates', () => {
     const snapshot = parseStepSnapshot(
       [
         { labels: { metric: 'replicas' }, value: { value: 2 } },
@@ -367,13 +394,37 @@ describe('parseStepSnapshot', () => {
       ],
       [
         { labels: { path: 'root.input', quantile: '0.99' }, value: { value: 10 } },
-        { labels: { path: 'root.input', quantile: '0.99', label: 'old' }, value: { value: 30 } },
         // NaN arrives without a value.
         { labels: { path: 'root.input', quantile: '0.5' } },
       ]
     );
     expect(snapshot.replicas).toBe(2);
-    expect(snapshot.entries.get('root.input')?.stats).toEqual({ received: 4, p99: 30 });
+    expect(snapshot.entries.get('root.input')?.stats).toEqual({ received: 4, p99: 10 });
+  });
+
+  it('mixes the percentiles of every replica, weighted by the batches each handled', () => {
+    const quantiles = (pod: string, [p50, p90, p99]: number[]): StepSample[] =>
+      QUANTILES.map(([quantile], i) => ({
+        labels: { path: 'root.pipeline.processors.0', pod, quantile },
+        value: { value: [p50, p90, p99][i] },
+      }));
+    const batches = (pod: string, value: number): StepSample => ({
+      labels: { path: 'root.pipeline.processors.0', pod, metric: 'latency_count' },
+      value: { value },
+    });
+    const even = parseStepSnapshot(
+      [],
+      [...quantiles('a', [10, 20, 30]), ...quantiles('b', [100, 200, 300]), batches('a', 2), batches('b', 2)]
+    ).entries.get('root.pipeline.processors.0')?.stats;
+    // Not the slowest replica's 100/200/300: half the batches are fast.
+    expect(even?.p50).toBeCloseTo(20, 6);
+    expect(even?.p90).toBeCloseTo(175, 6);
+    const lopsided = parseStepSnapshot(
+      [],
+      [...quantiles('a', [10, 20, 30]), ...quantiles('b', [100, 200, 300]), batches('a', 99), batches('b', 1)]
+    ).entries.get('root.pipeline.processors.0')?.stats;
+    expect(lopsided?.p50).toBeCloseTo(10.1, 1);
+    expect(lopsided?.p99).toBeGreaterThan(30);
   });
 
   it('keeps resources apart by label', () => {
@@ -589,9 +640,11 @@ output:
     const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
     const broker = model.byNode.get('input-broker');
     expect(broker).toMatchObject({ source: 'members', rateIn: 40, nested: 2 });
-    expect(broker?.latency.p99).toBe(5_000_000);
+    // Each message comes from one input: the top 1% of all 40/s is the slower input's top 4%.
+    expect(broker?.latency.p99).toBeCloseTo((5_000_000 * 0.96) / 0.99);
     expect(broker?.latency.mean).toBeCloseTo((30 * 1_000_000 + 10 * 3_000_000) / 40);
-    expect(model.endToEnd.p99).toBe(5_000_000);
+    expect(broker?.combine).toBe('mixture');
+    expect(model.endToEnd.p99).toBe(broker?.latency.p99);
     // The member's processor isn't drawn; it is listed under the member it belongs to.
     expect(model.byNode.get('input-broker-1')?.hidden.map((e) => e.path)).toEqual([
       'root.input.broker.inputs.1.processors.0',
@@ -653,6 +706,91 @@ output:
     expect(model.byNode.get('output-switch-2')).toMatchObject({ rateOut: 10 });
     expect(model.byNode.get('output-switch-2')?.fanOutCounted).toBeUndefined();
     expect(model.byNode.get('output-switch')).toMatchObject({ rateOut: 40, fanOutCounted: true });
+  });
+});
+
+describe('buildStepMetricsModel broker patterns', () => {
+  const PATTERNS = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  switch:
+    cases:
+      - check: this.a
+        output:
+          broker:
+            outputs:
+              - drop: {}
+              - broker:
+                  pattern: round_robin
+                  outputs:
+                    - drop: {}
+                    - drop: {}
+      - check: this.b
+        output:
+          broker:
+            pattern: fan_out_sequential_fail_fast
+            copies: 2
+            outputs:
+              - drop: {}
+              - drop: {}
+      - output:
+          broker:
+            pattern: fan_out_fail_fast
+            copies: 3
+            outputs:
+              - drop: {}
+`;
+  const MS = 1_000_000;
+  const PATTERN_SERIES: Series[] = [
+    { path: 'root.output.switch.cases.0.output.broker.outputs.0', sent: 20, mean: 5 * MS, p99: 10 * MS },
+    {
+      path: 'root.output.switch.cases.0.output.broker.outputs.1.broker.outputs.0',
+      sent: 10,
+      mean: MS,
+      p50: MS,
+      p90: 2 * MS,
+      p99: 3 * MS,
+    },
+    {
+      path: 'root.output.switch.cases.0.output.broker.outputs.1.broker.outputs.1',
+      sent: 10,
+      mean: 30 * MS,
+      p50: 30 * MS,
+      p90: 40 * MS,
+      p99: 50 * MS,
+    },
+    // Each message written once to each of two copies.
+    { path: 'root.output.switch.cases.1.output.broker.outputs.0', sent: 16, mean: MS, p99: 2 * MS },
+    { path: 'root.output.switch.cases.1.output.broker.outputs.1', sent: 16, mean: 3 * MS, p99: 4 * MS },
+    { path: 'root.output.switch.cases.2.output.broker.outputs.0', sent: 15, mean: 7 * MS, p99: 9 * MS },
+  ];
+
+  it('combines member latency by how a broker writes', () => {
+    const { model } = modelFor(PATTERNS, PATTERN_SERIES);
+    // Round robin: each message goes to one member, so their distributions mix.
+    const roundRobin = model.byNode.get('output-switch-0-1');
+    expect(roundRobin).toMatchObject({ rateOut: 20, combine: 'mixture' });
+    expect(roundRobin?.latency.p99).toBeCloseTo(48.89 * MS, -4);
+    expect(roundRobin?.latency.mean).toBeCloseTo(15.5 * MS);
+    // Fan out: written at once, so as slow as its slowest writer.
+    const fanOut = model.byNode.get('output-switch-0');
+    expect(fanOut).toMatchObject({ rateOut: 20, combine: 'parallel' });
+    expect(fanOut?.latency.p99).toBe(roundRobin?.latency.p99);
+    expect(fanOut?.latency.mean).toBe(roundRobin?.latency.mean);
+  });
+
+  it('adds up the writes of a sequential fan-out, copies included, and counts each message once', () => {
+    const { model } = modelFor(PATTERNS, PATTERN_SERIES);
+    const sequential = model.byNode.get('output-switch-1');
+    expect(sequential).toMatchObject({ rateOut: 8, combine: 'sequential', fanOutCounted: true });
+    expect(sequential?.latency.p99).toBe(2 * (2 + 4) * MS);
+    expect(sequential?.latency.mean).toBe(2 * (1 + 3) * MS);
+    // A fail-fast fan-out over three copies of one output.
+    expect(model.byNode.get('output-switch-2')).toMatchObject({ rateOut: 5, fanOutCounted: true });
+    expect(model.byNode.get('output-switch-2')?.latency.p99).toBe(9 * MS);
+    // The switch sends each message down one case: 20 + 8 + 5.
+    expect(model.byNode.get('output-switch')).toMatchObject({ rateOut: 33, combine: 'mixture' });
   });
 });
 

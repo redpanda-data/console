@@ -12,6 +12,7 @@
 import { type Document, isSeq, parseDocument } from 'yaml';
 
 import { buildResourceRefResolver, type PipelineFlowNode } from './pipeline-flow-parser';
+import { mixQuantiles, type QuantileSource, type Quantiles } from './step-quantiles';
 import { targetComponentPath } from './yaml';
 
 // ============================================================================
@@ -98,9 +99,12 @@ export type StepBinding = {
   group: boolean;
   /** The pipeline's top-level input, whose latency runs from read to ack. */
   topLevelInput: boolean;
-  /** A broker output that writes every message to each of its `fanOut` outputs. */
-  fanOut?: number;
+  /** An output broker that writes every message to each of its outputs. */
+  fanOut?: StepFanOut;
 };
+
+/** A fan-out broker's writers (outputs × copies), written to at once or in turn. */
+export type StepFanOut = { writers: number; copies: number; sequential: boolean };
 
 type ResourceResolver = ReturnType<typeof buildResourceRefResolver>;
 
@@ -163,14 +167,23 @@ function bindNode(node: PipelineFlowNode, doc: Document, resolve: ResourceResolv
   return bindResourceRef(own, node, resolve);
 }
 
-const FAN_OUT_PATTERNS = new Set(['fan_out', 'fan_out_sequential']);
+// Whether each fan-out pattern writes to its outputs in turn.
+const FAN_OUT_SEQUENTIAL: Partial<Record<string, boolean>> = {
+  fan_out: false,
+  fan_out_fail_fast: false,
+  fan_out_sequential: true,
+  fan_out_sequential_fail_fast: true,
+};
 
-// An output broker's pattern defaults to `fan_out`.
-function fanOutOf(doc: Document, yamlPath: (string | number)[]): { fanOut?: number } {
+// An output broker's pattern defaults to `fan_out`; `copies` repeats its whole list of outputs.
+function fanOutOf(doc: Document, yamlPath: (string | number)[]): { fanOut?: StepFanOut } {
   const outputs = doc.getIn([...yamlPath, 'broker', 'outputs']);
   const pattern = doc.getIn([...yamlPath, 'broker', 'pattern']) ?? 'fan_out';
-  const count = isSeq(outputs) ? outputs.items.length : 0;
-  return typeof pattern === 'string' && FAN_OUT_PATTERNS.has(pattern) && count > 1 ? { fanOut: count } : {};
+  const copiesValue = doc.getIn([...yamlPath, 'broker', 'copies']);
+  const copies = typeof copiesValue === 'number' && copiesValue >= 1 ? Math.floor(copiesValue) : 1;
+  const writers = (isSeq(outputs) ? outputs.items.length : 0) * copies;
+  const sequential = typeof pattern === 'string' ? FAN_OUT_SEQUENTIAL[pattern] : undefined;
+  return sequential !== undefined && writers > 1 ? { fanOut: { writers, copies, sequential } } : {};
 }
 
 // The component's own `label:`, which Connect puts on its series.
@@ -233,12 +246,14 @@ export type StepSeriesStats = {
   rateLimited?: number;
   latencySum?: number;
   latencyCount?: number;
+  /** Mean latency combined from parts, in place of `latencySum / latencyCount`. */
+  mean?: number;
   p50?: number;
   p90?: number;
   p99?: number;
 };
 
-type RateField = Exclude<keyof StepSeriesStats, 'p50' | 'p90' | 'p99'>;
+type RateField = Exclude<keyof StepSeriesStats, 'p50' | 'p90' | 'p99' | 'mean'>;
 
 const RATE_FIELDS: Partial<Record<string, RateField>> = {
   received: 'received',
@@ -290,12 +305,53 @@ function addRate(entries: Map<string, StepEntry>, sample: StepSample) {
   }
 }
 
-function addQuantile(entries: Map<string, StepEntry>, sample: StepSample) {
-  const percentile = QUANTILE_PERCENTILE[sample.labels.quantile];
+function getOrSet<K, V>(map: Map<K, V>, key: K, create: () => V): V {
+  const existing = map.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const value = create();
+  map.set(key, value);
+  return value;
+}
+
+// A series' latency per replica (and per label, mid rollout), with the batches each handled.
+type LatencySources = Map<string, { labels: Record<string, string>; parts: Map<string, QuantileSource> }>;
+
+function recordLatency(source: QuantileSource, labels: Partial<Record<string, string>>, value: number) {
+  const percentile = QUANTILE_PERCENTILE[labels.quantile ?? ''];
+  if (labels.metric === 'latency_count') {
+    source.weight = (source.weight ?? 0) + value;
+  } else if (percentile) {
+    source.quantiles[percentile] = Math.max(source.quantiles[percentile] ?? 0, value);
+  }
+}
+
+function addLatency(sources: LatencySources, sample: StepSample) {
+  const { path, label = '', pod = '' } = sample.labels;
   const value = sampleValue(sample);
-  const entry = percentile && value !== undefined ? entryFor(entries, sample.labels) : undefined;
-  if (entry && percentile && value !== undefined) {
-    entry.stats[percentile] = Math.max(entry.stats[percentile] ?? 0, value);
+  if (!path || value === undefined) {
+    return;
+  }
+  const series = getOrSet(sources, seriesKey(path, label), () => ({ labels: sample.labels, parts: new Map() }));
+  recordLatency(
+    getOrSet(series.parts, `${pod}\u0000${label}`, () => ({ quantiles: {} })),
+    sample.labels,
+    value
+  );
+}
+
+// Each series' percentiles mix those of the replicas that report it, weighted by the batches each handled.
+function addLatencies(entries: Map<string, StepEntry>, latency: readonly StepSample[]) {
+  const sources: LatencySources = new Map();
+  for (const sample of latency) {
+    addLatency(sources, sample);
+  }
+  for (const { labels, parts } of sources.values()) {
+    const entry = entryFor(entries, labels);
+    if (entry) {
+      Object.assign(entry.stats, mixQuantiles([...parts.values()]));
+    }
   }
 }
 
@@ -306,10 +362,63 @@ export function parseStepSnapshot(rates: readonly StepSample[], latency: readonl
   for (const sample of rates) {
     addRate(entries, sample);
   }
-  for (const sample of latency) {
-    addQuantile(entries, sample);
-  }
+  addLatencies(entries, latency);
   return { entries, replicas: replicasSample ? sampleValue(replicasSample) : undefined };
+}
+
+// ── One step over time ───────────────────────────────────────────────────
+
+export type StepSeriesPoint = { t: number; value: number };
+
+/** One `connect_step_series` result: its labels and points. */
+export type StepSeriesResult = { labels: Partial<Record<string, string>>; name?: string; points: StepSeriesPoint[] };
+
+// Per replica, per point in time: its percentiles and the batches it handled.
+type PodPoints = Map<string, Map<number, QuantileSource>>;
+
+function addPodPoints(pods: PodPoints, result: StepSeriesResult) {
+  const byTime = getOrSet(pods, result.labels.pod ?? '', () => new Map<number, QuantileSource>());
+  for (const { t, value } of result.points) {
+    recordLatency(
+      getOrSet(byTime, t, () => ({ quantiles: {} })),
+      result.labels,
+      value
+    );
+  }
+}
+
+// Each percentile's points, mixed across replicas at every point in time.
+function mixPodPoints(pods: PodPoints): Map<string, StepSeriesPoint[]> {
+  const times = [...new Set([...pods.values()].flatMap((byTime) => [...byTime.keys()]))].sort((a, b) => a - b);
+  const mixed = new Map<string, StepSeriesPoint[]>();
+  for (const t of times) {
+    const sources = [...pods.values()].flatMap((byTime) => byTime.get(t) ?? []);
+    for (const [key, value] of Object.entries(mixQuantiles(sources))) {
+      getOrSet(mixed, `latency:${key}`, () => []).push({ t, value });
+    }
+  }
+  return mixed;
+}
+
+/**
+ * The step's series by key: `received`, `sent`, `errors`, `latency_mean` and `latency:p50|p90|p99`.
+ * Each percentile mixes every replica's at that time, weighted by the batches each handled.
+ */
+export function parseStepSeries(results: readonly StepSeriesResult[]): Map<string, StepSeriesPoint[]> {
+  const byKey = new Map<string, StepSeriesPoint[]>();
+  const pods: PodPoints = new Map();
+  for (const result of results) {
+    const metric = result.labels.metric ?? result.name ?? '';
+    if (metric === 'latency' || metric === 'latency_count') {
+      addPodPoints(pods, result);
+    } else {
+      byKey.set(metric, result.points);
+    }
+  }
+  for (const [key, points] of mixPodPoints(pods)) {
+    byKey.set(key, points);
+  }
+  return byKey;
 }
 
 // ── Aggregation ──────────────────────────────────────────────────────────
@@ -319,33 +428,29 @@ const sumDefined = (...values: (number | undefined)[]): number | undefined => {
   return defined.length > 0 ? defined.reduce((a, b) => a + b, 0) : undefined;
 };
 
-// Rates add up; a percentile across series is the slowest one.
-function mergeStats(list: StepSeriesStats[]): StepSeriesStats {
-  const merged: StepSeriesStats = {};
-  for (const key of RATE_KEYS) {
+// Members' counters add up; their latency is combined apart (see `wrapperLatency`).
+const MEMBER_RATE_KEYS = RATE_KEYS.filter((key) => key !== 'latencySum' && key !== 'latencyCount');
+
+function sumRates(list: StepSeriesStats[]): StepSeriesStats {
+  const summed: StepSeriesStats = {};
+  for (const key of MEMBER_RATE_KEYS) {
     const value = sumDefined(...list.map((s) => s[key]));
     if (value !== undefined) {
-      merged[key] = value;
+      summed[key] = value;
     }
   }
-  for (const key of QUANTILE_KEYS) {
-    const values = list.map((s) => s[key]).filter((v): v is number => v !== undefined);
-    if (values.length > 0) {
-      merged[key] = Math.max(...values);
-    }
-  }
-  return merged;
+  return summed;
 }
 
-const FLOW_KEYS = ['received', 'sent', 'batches', 'latencySum', 'latencyCount'] as const;
+const FLOW_KEYS = ['received', 'sent', 'batches'] as const;
 
 // A message a fan-out broker under `wrapper` writes to each of its outputs counts once across them.
-function fanOutWeight(wrapper: string, path: string, fanOuts: ReadonlyMap<string, number>): number {
+function fanOutWeight(wrapper: string, path: string, fanOuts: ReadonlyMap<string, StepFanOut>): number {
   let weight = 1;
-  for (const [broker, count] of fanOuts) {
+  for (const [broker, fanOut] of fanOuts) {
     const within = broker === wrapper || broker.startsWith(`${wrapper}.`);
     if (within && path.startsWith(`${broker}.`)) {
-      weight /= count;
+      weight /= fanOut.writers;
     }
   }
   return weight;
@@ -362,11 +467,113 @@ function weighFlow(stats: StepSeriesStats, weight: number): StepSeriesStats {
   return weighed;
 }
 
-/** Mean latency per batch (ns) from the summed rates of `_sum` and `_count`. */
+/** Mean latency per batch (ns): combined from parts, else from the summed rates of `_sum` and `_count`. */
 export function meanLatency(stats: StepSeriesStats): number | undefined {
+  if (stats.mean !== undefined) {
+    return stats.mean;
+  }
   return stats.latencyCount && stats.latencyCount > 0 && stats.latencySum !== undefined
     ? stats.latencySum / stats.latencyCount
     : undefined;
+}
+
+function quantilesOf(stats: StepSeriesStats): Quantiles {
+  const quantiles: Quantiles = {};
+  for (const key of QUANTILE_KEYS) {
+    if (stats[key] !== undefined) {
+      quantiles[key] = stats[key];
+    }
+  }
+  return quantiles;
+}
+
+/** How a wrapper's latency follows from its members'. */
+export type StepCombine =
+  /** Each batch goes to one member (round robin, switch, fallback, an input broker): their mixture. */
+  | 'mixture'
+  /** A fan-out written at once: the slowest writer. */
+  | 'parallel'
+  /** A fan-out written in turn: every writer, added up. */
+  | 'sequential';
+
+// Latency percentiles and mean (ns), and the batches per second they cover.
+type Latency = { quantiles: Quantiles; mean?: number; weight?: number };
+
+const latencyPartOf = (stats: StepSeriesStats): Latency => ({
+  quantiles: quantilesOf(stats),
+  mean: meanLatency(stats),
+  weight: stats.latencyCount,
+});
+
+function mixedMean(parts: Latency[]): number | undefined {
+  const known = parts.filter((p) => p.mean !== undefined);
+  const total = known.reduce((sum, p) => sum + (p.weight ?? 1), 0);
+  return total > 0 ? known.reduce((sum, p) => sum + (p.mean ?? 0) * (p.weight ?? 1), 0) / total : undefined;
+}
+
+const definedOf = (values: (number | undefined)[]): number[] => values.filter((v): v is number => v !== undefined);
+
+// Per percentile (and the mean), the slowest writer or all writers added up; `copies` repeats each.
+// Each part's series counts all its copies' writes, so the broker's batches are a part's over `copies`.
+function fanOutLatency(parts: Latency[], sequential: boolean, copies: number): Latency {
+  const combine = (values: (number | undefined)[]): number | undefined => {
+    const defined = definedOf(values);
+    if (defined.length === 0) {
+      return;
+    }
+    return sequential ? copies * defined.reduce((a, b) => a + b, 0) : Math.max(...defined);
+  };
+  const quantiles: Quantiles = {};
+  for (const key of QUANTILE_KEYS) {
+    const value = combine(parts.map((p) => p.quantiles[key]));
+    if (value !== undefined) {
+      quantiles[key] = value;
+    }
+  }
+  const weights = definedOf(parts.map((p) => p.weight));
+  return {
+    quantiles,
+    mean: combine(parts.map((p) => p.mean)),
+    weight: weights.length > 0 ? Math.max(...weights) / copies : undefined,
+  };
+}
+
+function combineLatency(parts: Latency[], combine: StepCombine, copies = 1): Latency {
+  if (combine === 'mixture') {
+    return {
+      quantiles: mixQuantiles(parts),
+      mean: mixedMean(parts),
+      weight: sumDefined(...parts.map((p) => p.weight)),
+    };
+  }
+  return fanOutLatency(parts, combine === 'sequential', copies);
+}
+
+const combineOf = (fanOut: StepFanOut | undefined): StepCombine => {
+  if (!fanOut) {
+    return 'mixture';
+  }
+  return fanOut.sequential ? 'sequential' : 'parallel';
+};
+
+type MemberContext = {
+  fanOuts: ReadonlyMap<string, StepFanOut>;
+  /** Paths of every input and output on the canvas, shallowest first. */
+  wrappers: readonly string[];
+};
+
+// A wrapper's latency over the members under it, combining through any wrapper nested in it.
+function wrapperLatency(path: string, members: StepEntry[], ctx: MemberContext): Latency {
+  const groups = new Map<string, StepEntry[]>();
+  for (const member of members) {
+    const via = ctx.wrappers.find((w) => w.startsWith(`${path}.`) && member.path.startsWith(`${w}.`)) ?? member.path;
+    groups.set(via, [...(groups.get(via) ?? []), member]);
+  }
+  const parts = [...groups].map(([via, list]) =>
+    list.length === 1 && list[0]?.path === via ? latencyPartOf(list[0].stats) : wrapperLatency(via, list, ctx)
+  );
+  const fanOut = ctx.fanOuts.get(path);
+  return combineLatency(parts, combineOf(fanOut), fanOut?.copies);
 }
 
 function latencyOf(stats: StepSeriesStats): Partial<Record<StepPercentile, number>> {
@@ -457,6 +664,8 @@ export type StepMetrics = {
   parts: StepEntry[];
   /** Members include fan-out outputs, whose messages count once. */
   fanOutCounted?: boolean;
+  /** How the latency of several members combines into this wrapper's. */
+  combine?: StepCombine;
   /** Steps under this node that the canvas does not draw. */
   hidden: StepEntry[];
 };
@@ -467,6 +676,7 @@ type Resolved = {
   parts: StepEntry[];
   claimed: string[];
   fanOutCounted?: boolean;
+  combine?: StepCombine;
 };
 
 function resolveOwn(binding: StepBinding, own: StepEntry | undefined): Resolved | undefined {
@@ -499,7 +709,6 @@ function resolveChain(binding: StepBinding, entries: StepEntry[], own?: StepEntr
 // Steps in sequence: messages enter the first and leave the last, and their latencies add up.
 function chainStats(parts: StepEntry[], descendants: StepEntry[]): StepSeriesStats {
   const sumOf = (pick: (s: StepSeriesStats) => number | undefined) => sumDefined(...parts.map((p) => pick(p.stats)));
-  const latencySum = sumOf(meanLatency);
   return {
     received: parts[0]?.stats.received,
     sent: parts.at(-1)?.stats.sent,
@@ -507,27 +716,28 @@ function chainStats(parts: StepEntry[], descendants: StepEntry[]): StepSeriesSta
     p50: sumOf((s) => s.p50),
     p90: sumOf((s) => s.p90),
     p99: sumOf((s) => s.p99),
-    latencySum,
-    latencyCount: latencySum === undefined ? undefined : 1,
+    mean: sumOf(meanLatency),
   };
 }
 
-function resolveMembers(
-  binding: StepBinding,
-  entries: StepEntry[],
-  fanOuts: ReadonlyMap<string, number>
-): Resolved | undefined {
+function resolveMembers(binding: StepBinding, entries: StepEntry[], ctx: MemberContext): Resolved | undefined {
   const parts = memberEntries(binding.path, entries);
   if (parts.length === 0) {
     return;
   }
-  const weights = parts.map((p) => fanOutWeight(binding.path, p.path, fanOuts));
+  const weights = parts.map((p) => fanOutWeight(binding.path, p.path, ctx.fanOuts));
+  const latency = wrapperLatency(binding.path, parts, ctx);
   return {
     source: 'members',
-    stats: mergeStats(parts.map((p, i) => weighFlow(p.stats, weights[i] ?? 1))),
+    stats: {
+      ...sumRates(parts.map((p, i) => weighFlow(p.stats, weights[i] ?? 1))),
+      ...latency.quantiles,
+      mean: latency.mean,
+    },
     parts,
     claimed: parts.map((p) => seriesKey(p.path, p.label)),
     ...(weights.some((w) => w < 1) ? { fanOutCounted: true } : {}),
+    ...(parts.length > 1 ? { combine: combineOf(ctx.fanOuts.get(binding.path)) } : {}),
   };
 }
 
@@ -535,7 +745,7 @@ function resolveBinding(
   binding: StepBinding,
   snapshot: StepSnapshot,
   entries: StepEntry[],
-  fanOuts: ReadonlyMap<string, number>
+  ctx: MemberContext
 ): Resolved {
   const own = snapshot.entries.get(seriesKey(binding.path, binding.label));
   const direct = resolveOwn(binding, own) ?? resolveChain(binding, entries, own);
@@ -543,7 +753,7 @@ function resolveBinding(
     return direct;
   }
   const members =
-    binding.role === 'input' || binding.role === 'output' ? resolveMembers(binding, entries, fanOuts) : undefined;
+    binding.role === 'input' || binding.role === 'output' ? resolveMembers(binding, entries, ctx) : undefined;
   return members ?? { source: 'none', parts: [], claimed: [] };
 }
 
@@ -588,9 +798,9 @@ function nodeMetrics(
   binding: StepBinding,
   snapshot: StepSnapshot,
   entries: StepEntry[],
-  fanOuts: ReadonlyMap<string, number>
+  ctx: MemberContext
 ): StepMetrics & Resolved {
-  const resolved = resolveBinding(binding, snapshot, entries, fanOuts);
+  const resolved = resolveBinding(binding, snapshot, entries, ctx);
   const stats = resolved.stats ?? {};
   const counts = flowCounts(binding, stats);
   // A processor holding processors (even one drawn as a leaf past the nesting limit) is a container.
@@ -711,8 +921,14 @@ function pickSlowest(metrics: StepMetrics[], percentile: StepPercentile): StepMe
 
 // Every binding's metrics, and the series they account for.
 function collectMetrics(bindings: Map<string, StepBinding>, snapshot: StepSnapshot, entries: StepEntry[]) {
-  const fanOuts = new Map([...bindings.values()].flatMap((b) => (b.fanOut ? [[b.path, b.fanOut] as const] : [])));
-  const resolved = [...bindings.values()].map((binding) => nodeMetrics(binding, snapshot, entries, fanOuts));
+  const list = [...bindings.values()];
+  const ctx: MemberContext = {
+    fanOuts: new Map(list.flatMap((b) => (b.fanOut ? [[b.path, b.fanOut] as const] : []))),
+    wrappers: [...new Set(list.filter((b) => b.role === 'input' || b.role === 'output').map((b) => b.path))].sort(
+      (a, b) => a.length - b.length
+    ),
+  };
+  const resolved = list.map((binding) => nodeMetrics(binding, snapshot, entries, ctx));
   const claimed = new Set(resolved.flatMap((r) => r.claimed));
   const metrics: StepMetrics[] = resolved.map(({ claimed: _keys, ...m }) => m);
   // Workflow branch rows are always zero; their processors carry the numbers.

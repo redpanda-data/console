@@ -36,7 +36,6 @@ import {
   STEP_TIME_RANGES,
   type StepMetricsSettings,
   type StepMetricsState,
-  type StepSeriesPoint,
   useStepMetrics,
   useStepSeries,
 } from './use-step-metrics';
@@ -53,11 +52,13 @@ import {
   STEP_PERCENTILES,
   type StepBinding,
   type StepCardSummary,
+  type StepCombine,
   type StepEntry,
   type StepMetrics,
   type StepMetricsMode,
   type StepMetricsModel,
   type StepPercentile,
+  type StepSeriesPoint,
   stepCardSummary,
   stepWeight,
 } from '../utils/step-metrics';
@@ -581,18 +582,33 @@ function HiddenSteps({ m, percentile }: { m: StepMetrics; percentile: StepPercen
   );
 }
 
+const COMBINE_NOTES: Record<StepCombine, string> = {
+  mixture: 'its latency mixes theirs by the batches each handles',
+  parallel: 'it writes to them at once, so its latency is the slowest one’s',
+  sequential: 'it writes to them in turn, so its latency adds theirs up',
+};
+
+// How a wrapper's numbers follow from the inputs or outputs it holds.
+function membersNote(m: StepMetrics): string {
+  const role = m.binding.role === 'input' ? 'input' : 'output';
+  const clauses = [`Rates add up the ${plural(m.parts.length, role)} it holds`];
+  if (m.fanOutCounted) {
+    clauses.push('a message a broker writes to several outputs counts once');
+  }
+  if (m.combine) {
+    clauses.push(COMBINE_NOTES[m.combine]);
+  }
+  return `${clauses.join('; ')}.`;
+}
+
 // What the selected step's numbers cover, where that is not obvious.
 function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetricsSettings, state: StepMetricsState) {
-  const role = m.binding.role === 'input' ? 'input' : 'output';
   const notes: [boolean, string][] = [
     [
       m.source === 'shared',
       `The ${m.binding.label} resource runs in ${m.binding.sharedBy} places; these numbers cover all of them.`,
     ],
-    [
-      m.source === 'members',
-      `Summed over the ${plural(m.parts.length, role)} it holds${m.fanOutCounted ? '; a message a broker writes to several outputs counts once' : ''}.`,
-    ],
+    [m.source === 'members', membersNote(m)],
     [m.source === 'chain', 'Latency adds up the latencies of its steps, so it is approximate.'],
     [
       m.container && m.source === 'own',
@@ -608,7 +624,7 @@ function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetr
     ],
     [
       (model.replicas ?? 1) > 1 && settings.percentile !== 'mean',
-      `Percentiles show the slowest of the ${model.replicas} replicas; rates add up all of them.`,
+      `Percentiles combine all ${model.replicas} replicas by the batches each handled; rates add them up.`,
     ],
     [state.window.clamped, `Covers the ${formatWindow(state.window.seconds)} since the config was last updated.`],
   ];
