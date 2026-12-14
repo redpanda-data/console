@@ -518,6 +518,37 @@ const isCatchStep = (n?: PipelineFlowNode) => n?.kind === 'group' && n.label ===
 const topLevelProcessorIndex = (n?: PipelineFlowNode): number | undefined =>
   n?.editTarget?.kind === 'processor' ? n.editTarget.index : undefined;
 
+// A processor on the input or output itself (`input.processors`), and where it sits in its array.
+function slotPosition(n?: PipelineFlowNode): { containerPath: (string | number)[]; index: number } | undefined {
+  const onSlot = n?.parentId === 'section-input' || n?.parentId === 'section-output';
+  if (!(onSlot && n?.section === 'processor' && n.editTarget?.kind === 'path')) {
+    return;
+  }
+  const index = n.editTarget.path.at(-1);
+  return typeof index === 'number' ? { containerPath: n.editTarget.path.slice(0, -1), index } : undefined;
+}
+
+type SpineInsert = Pick<GraphEdgeSpec, 'insertIndex' | 'slot'>;
+
+// The spine "+" between two top-level steps. Beside a slot processor it inserts into that slot's
+// array; between pipeline processors (or a slot and one) it inserts into `pipeline.processors`.
+function spineInsert(
+  prev: PipelineFlowNode | undefined,
+  next: PipelineFlowNode,
+  lastProcessorIndex: number
+): SpineInsert {
+  const into = slotPosition(next);
+  if (into && topLevelProcessorIndex(prev) === undefined) {
+    return { slot: { kind: 'insert', containerPath: into.containerPath, accepts: 'processor', index: into.index } };
+  }
+  const from = slotPosition(prev);
+  if (from && !into && next.section === 'output') {
+    return { slot: { kind: 'insert', containerPath: from.containerPath, accepts: 'processor', index: from.index + 1 } };
+  }
+  // Insert on the edge into a processor splices before it; into the output, after the last processor.
+  return { insertIndex: topLevelProcessorIndex(next) ?? lastProcessorIndex + 1 };
+}
+
 // A sequence's emission units: one step, or a try immediately followed by its catch.
 type SequenceUnit = [PipelineFlowNode] | [PipelineFlowNode, PipelineFlowNode];
 
@@ -548,7 +579,7 @@ type SequenceChain = { entry?: string; exit?: string };
 function appendToChain(
   chain: SequenceChain,
   seg: NonNullable<GraphSegment>,
-  insertIndex: number | undefined,
+  insert: SpineInsert | undefined,
   ctx: GraphCtx
 ): void {
   if (chain.exit !== undefined) {
@@ -557,7 +588,7 @@ function appendToChain(
       from: chain.exit,
       to: seg.entry,
       type: 'flow',
-      ...(insertIndex === undefined ? {} : { insertIndex }),
+      ...insert,
     });
   }
   chain.entry ??= seg.entry;
@@ -569,14 +600,14 @@ function appendToChain(
 function emitSequence(steps: PipelineFlowNode[], ctx: GraphCtx, topLevel = false): GraphSegment {
   const chain: SequenceChain = {};
   let lastProcessorIndex = -1;
+  let prev: PipelineFlowNode | undefined;
   for (const unit of sequenceUnits(steps)) {
     const seg = emitSequenceUnit(unit, ctx);
-    // Insert on the edge into a processor splices before it; into the output, after the last processor.
-    const insertIndex = topLevelProcessorIndex(unit[0]) ?? lastProcessorIndex + 1;
     if (seg) {
-      appendToChain(chain, seg, topLevel ? insertIndex : undefined, ctx);
+      appendToChain(chain, seg, topLevel ? spineInsert(prev, unit[0], lastProcessorIndex) : undefined, ctx);
     }
     lastProcessorIndex = lastProcessorIndexAfter(unit, lastProcessorIndex);
+    prev = unit.at(-1);
   }
   return chain.entry !== undefined && chain.exit !== undefined ? { entry: chain.entry, exit: chain.exit } : null;
 }

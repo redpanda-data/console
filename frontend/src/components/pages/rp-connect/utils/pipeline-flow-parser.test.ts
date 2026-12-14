@@ -1409,6 +1409,121 @@ output:
     });
   });
 
+  describe('workflow branches and input/output processors', () => {
+    const WORKFLOW = `input:
+  generate: {}
+pipeline:
+  processors:
+    - workflow:
+        branches:
+          a:
+            request_map: root = this
+            processors:
+              - mapping: root = 1
+          b:
+            processors:
+              - mapping: root = 2
+              - log: { message: hi }
+output:
+  drop: {}`;
+
+    it('fans a workflow out into its named branches', () => {
+      const { nodes } = parsePipelineFlowTree(WORKFLOW);
+      expect(nodes.find((n) => n.id === 'proc-0')).toMatchObject({ kind: 'group', childFlow: 'parallel' });
+      const branchA = nodes.find((n) => n.id === 'proc-0-wf-a');
+      expect(branchA).toMatchObject({
+        kind: 'group',
+        label: 'branch',
+        labelText: 'a',
+        parentId: 'proc-0',
+        branch: { request: true, result: false },
+        structuralPath: ['pipeline', 'processors', 0, 'workflow', 'branches', 'a'],
+        insertSlot: { containerPath: ['pipeline', 'processors', 0, 'workflow', 'branches', 'a', 'processors'] },
+      });
+      // A branch is structural: selecting it selects the workflow.
+      expect(branchA?.editTarget).toBeUndefined();
+      const log = nodes.find((n) => n.label === 'log');
+      expect(log).toMatchObject({
+        parentId: 'proc-0-wf-b',
+        editTarget: { kind: 'path', path: ['pipeline', 'processors', 0, 'workflow', 'branches', 'b', 'processors', 1] },
+      });
+    });
+
+    it('draws each workflow branch as a marker and body that rejoin', () => {
+      const layout = computeGraphLayout(parsePipelineFlowTree(WORKFLOW).nodes);
+      const edgeList = layout.rfEdges.map((e) => `${e.source}->${e.target}`);
+      expect(edgeList).toEqual(
+        expect.arrayContaining([
+          'proc-0->proc-0-wf-a',
+          'proc-0-wf-a->proc-0-wf-a-p0',
+          'proc-0-wf-a-p0->proc-0-merge',
+          'proc-0->proc-0-wf-b',
+          'proc-0-wf-b-p1->proc-0-merge',
+          'proc-0-merge->output-0',
+        ])
+      );
+    });
+
+    const SLOTS = `input:
+  read_until:
+    idle_timeout: 5s
+    input:
+      generate: {}
+      processors:
+        - mapping: root.inner = true
+  processors:
+    - mapping: root.outer = true
+pipeline:
+  processors:
+    - mapping: root = this
+output:
+  drop: {}
+  processors:
+    - mapping: root.out = true
+    - log: { message: out }`;
+
+    it('places input and output processors on the spine in the order they run', () => {
+      const { nodes } = parsePipelineFlowTree(SLOTS);
+      expect(mainFlowSequence(nodes).map((n) => n.id)).toEqual([
+        'input-0',
+        'input-inner-proc-0',
+        'input-proc-0',
+        'proc-0',
+        'output-proc-0',
+        'output-proc-1',
+        'output-0',
+      ]);
+      expect(nodes.find((n) => n.id === 'input-inner-proc-0')?.editTarget).toEqual({
+        kind: 'path',
+        path: ['input', 'read_until', 'input', 'processors', 0],
+        componentType: 'processor',
+      });
+      expect(nodes.find((n) => n.id === 'output-proc-1')).toMatchObject({ section: 'processor', label: 'log' });
+    });
+
+    it('inserts beside a slot processor into its own array', () => {
+      const layout = computeGraphLayout(parsePipelineFlowTree(SLOTS).nodes, true);
+      const insert = (source: string, target: string) => {
+        const edgeData = layout.rfEdges.find((e) => e.source === source && e.target === target)?.data as
+          | { insertIndex?: number; slotPayload?: { containerPath: unknown[]; index: number } }
+          | undefined;
+        return edgeData?.slotPayload
+          ? { slot: edgeData.slotPayload.containerPath, at: edgeData.slotPayload.index }
+          : edgeData?.insertIndex;
+      };
+      expect(insert('input-0', 'input-inner-proc-0')).toEqual({
+        slot: ['input', 'read_until', 'input', 'processors'],
+        at: 0,
+      });
+      expect(insert('input-inner-proc-0', 'input-proc-0')).toEqual({ slot: ['input', 'processors'], at: 0 });
+      expect(insert('input-proc-0', 'proc-0')).toBe(0);
+      // After the last pipeline processor, the "+" appends to the pipeline.
+      expect(insert('proc-0', 'output-proc-0')).toBe(1);
+      expect(insert('output-proc-0', 'output-proc-1')).toEqual({ slot: ['output', 'processors'], at: 1 });
+      expect(insert('output-proc-1', 'output-0')).toEqual({ slot: ['output', 'processors'], at: 2 });
+    });
+  });
+
   describe('resource reference edges', () => {
     it('draws dashed reference edges from a component to the resource it uses', () => {
       // Unlabeled — the legend documents the muted dashed line as "uses resource".

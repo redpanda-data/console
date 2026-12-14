@@ -661,7 +661,7 @@ const CONTROL_FLOW_SPECS: Record<string, ControlFlowSpec> = {
   retry: { icon: RotateCw, noun: 'step', prefix: 'retry · ', zero: 'retry' },
   group_by: { icon: Layers, noun: 'step', zero: 'grouped' },
   parallel: { icon: Rows3, noun: 'branch', zero: 'parallel' },
-  workflow: { icon: Workflow, noun: 'stage', zero: 'workflow' },
+  workflow: { icon: Workflow, noun: 'branch', zero: 'workflow' },
   fallback: { icon: Shuffle, noun: 'tier', zero: 'fallback' },
 };
 
