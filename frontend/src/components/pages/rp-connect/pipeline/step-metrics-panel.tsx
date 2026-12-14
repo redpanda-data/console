@@ -48,6 +48,7 @@ import {
   formatRate,
   formatShare,
   formatWindow,
+  MIN_STEP_WINDOW_S,
   percentileLabel,
   STEP_PERCENTILES,
   type StepBinding,
@@ -58,6 +59,7 @@ import {
   type StepMetricsModel,
   type StepPercentile,
   stepCardSummary,
+  stepWeight,
 } from '../utils/step-metrics';
 
 const MODES: { value: StepMetricsMode; label: string }[] = [
@@ -96,7 +98,7 @@ function statusText(state: StepMetricsState, ago: string | undefined): string {
     case 'unavailable':
       return 'Per-step metrics are not available on this cluster yet';
     case 'collecting':
-      return `Collecting data since the config was updated ${formatWindow(state.window.seconds)} ago`;
+      return `Collecting data since the config update; numbers appear after ${formatWindow(MIN_STEP_WINDOW_S)}`;
     case 'loading':
       return 'Loading metrics…';
     case 'error':
@@ -157,7 +159,7 @@ export function StepMetricsToolbar({
         onValueChange={(value) => onSettingsChange({ ...settings, percentile: value as StepPercentile })}
         value={settings.percentile}
       >
-        <SelectTrigger aria-label="Percentile" size="sm">
+        <SelectTrigger aria-label="Percentile" className="w-20" size="sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -173,7 +175,7 @@ export function StepMetricsToolbar({
         onValueChange={(value) => onSettingsChange({ ...settings, range: value as TimeRange })}
         value={settings.range}
       >
-        <SelectTrigger aria-label="Window" size="sm">
+        <SelectTrigger aria-label="Window" className="w-44" size="sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -397,11 +399,11 @@ const StatGrid = ({ cells }: { cells: StatCell[] }) => (
 function ShareBar({ m, model, percentile }: { m: StepMetrics; model: StepMetricsModel; percentile: StepPercentile }) {
   const total = model.endToEnd[percentile];
   const pct = percentileLabel(percentile);
-  if (m.binding.topLevelInput) {
+  if (m.binding.role === 'input') {
     return (
       <p className="text-body-sm text-muted-foreground">
-        {pct} end-to-end latency, from read to ack:{' '}
-        <span className="font-semibold text-foreground">{formatLatency(total)}</span>
+        {pct} end-to-end latency{m.binding.topLevelInput ? '' : ' of the messages this input reads'}, from read to ack:{' '}
+        <span className="font-semibold text-foreground">{formatLatency(m.latency[percentile])}</span>
       </p>
     );
   }
@@ -587,11 +589,18 @@ function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetr
       m.source === 'shared',
       `The ${m.binding.label} resource runs in ${m.binding.sharedBy} places; these numbers cover all of them.`,
     ],
-    [m.source === 'members', `Summed over the ${plural(m.parts.length, role)} it holds.`],
+    [
+      m.source === 'members',
+      `Summed over the ${plural(m.parts.length, role)} it holds${m.fanOutCounted ? '; a message a broker writes to several outputs counts once' : ''}.`,
+    ],
     [m.source === 'chain', 'Latency adds up the latencies of its steps, so it is approximate.'],
     [
       m.container && m.source === 'own',
       `Its latency includes the ${plural(m.nested, 'step')} it holds, so it is never marked the slowest step.`,
+    ],
+    [
+      m.share !== undefined && stepWeight(m, settings.percentile) < 1,
+      `It handles ${formatShare(m.reach)} of messages, so it counts for less of the end-to-end ${percentileLabel(settings.percentile)}.`,
     ],
     [
       m.share !== undefined,

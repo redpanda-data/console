@@ -42,6 +42,7 @@ type Series = {
   connection_failed?: number;
   cache_success?: number;
   cache_not_found?: number;
+  rate_limited?: number;
   // Mean latency in ns, as `latency_sum` / `latency_count` rates.
   mean?: number;
   p50?: number;
@@ -49,7 +50,16 @@ type Series = {
   p99?: number;
 };
 
-const RATE_METRICS = ['received', 'sent', 'errors', 'batches', 'connection_failed', 'cache_success', 'cache_not_found'];
+const RATE_METRICS = [
+  'received',
+  'sent',
+  'errors',
+  'batches',
+  'connection_failed',
+  'cache_success',
+  'cache_not_found',
+  'rate_limited',
+];
 
 const QUANTILES = [
   ['0.5', 'p50'],
@@ -459,46 +469,6 @@ describe('buildStepMetricsModel across component kinds', () => {
     expect(model.maxRate).toBe(50);
   });
 
-  const WRAPPERS = `
-input:
-  broker:
-    inputs:
-      - generate: { mapping: root = 1 }
-      - generate: { mapping: root = 2 }
-output:
-  fallback:
-    - http_client: { url: http://a }
-    - drop: {}
-`;
-  const WRAPPER_SERIES: Series[] = [
-    { path: 'root.input.broker.inputs.0', received: 30, mean: 1_000_000, p99: 2_000_000 },
-    { path: 'root.input.broker.inputs.1', received: 10, mean: 3_000_000, p99: 5_000_000 },
-    // A member's own processors are not members.
-    { path: 'root.input.broker.inputs.1.processors.0', received: 10, sent: 10 },
-    { path: 'root.output.fallback.0', sent: 35, errors: 5, mean: 40_000_000, p99: 90_000_000 },
-    { path: 'root.output.fallback.1', sent: 5, mean: 100, p99: 200 },
-  ];
-
-  it('sums the members of a wrapper input that reports nothing itself', () => {
-    const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
-    const broker = model.byNode.get('input-broker');
-    expect(broker).toMatchObject({ source: 'members', rateIn: 40, nested: 2 });
-    expect(broker?.latency.p99).toBe(5_000_000);
-    expect(broker?.latency.mean).toBeCloseTo((30 * 1_000_000 + 10 * 3_000_000) / 40);
-    expect(model.endToEnd.p99).toBe(5_000_000);
-    // The member's processor isn't drawn; it is listed under the member it belongs to.
-    expect(model.byNode.get('input-broker-1')?.hidden.map((e) => e.path)).toEqual([
-      'root.input.broker.inputs.1.processors.0',
-    ]);
-  });
-
-  it('sums the members of a wrapper output, and lets a member be the slowest step', () => {
-    const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
-    const fallback = model.byNode.get('output-fallback');
-    expect(fallback).toMatchObject({ source: 'members', rateOut: 40, errors: 5, container: true, candidate: false });
-    expect(model.byNode.get('output-fallback-0')).toMatchObject({ candidate: true, tier: 'slowest' });
-  });
-
   it('reads a workflow branch as its processors in sequence', () => {
     const yaml = `
 input:
@@ -591,6 +561,149 @@ processor_resources:
     expect(model.byNode.get('proc-0')).toMatchObject({ source: 'shared', candidate: false });
     const resource = [...model.byNode.values()].find((m) => m.binding.role === 'resource');
     expect(resource).toMatchObject({ source: 'own', rateIn: 20 });
+  });
+});
+
+describe('buildStepMetricsModel wrappers', () => {
+  const WRAPPERS = `
+input:
+  broker:
+    inputs:
+      - generate: { mapping: root = 1 }
+      - generate: { mapping: root = 2 }
+output:
+  fallback:
+    - http_client: { url: http://a }
+    - drop: {}
+`;
+  const WRAPPER_SERIES: Series[] = [
+    { path: 'root.input.broker.inputs.0', received: 30, mean: 1_000_000, p99: 2_000_000 },
+    { path: 'root.input.broker.inputs.1', received: 10, mean: 3_000_000, p99: 5_000_000 },
+    // A member's own processors are not members.
+    { path: 'root.input.broker.inputs.1.processors.0', received: 10, sent: 10 },
+    { path: 'root.output.fallback.0', sent: 35, errors: 5, mean: 40_000_000, p99: 90_000_000 },
+    { path: 'root.output.fallback.1', sent: 5, mean: 100, p99: 200 },
+  ];
+
+  it('sums the members of a wrapper input that reports nothing itself', () => {
+    const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
+    const broker = model.byNode.get('input-broker');
+    expect(broker).toMatchObject({ source: 'members', rateIn: 40, nested: 2 });
+    expect(broker?.latency.p99).toBe(5_000_000);
+    expect(broker?.latency.mean).toBeCloseTo((30 * 1_000_000 + 10 * 3_000_000) / 40);
+    expect(model.endToEnd.p99).toBe(5_000_000);
+    // The member's processor isn't drawn; it is listed under the member it belongs to.
+    expect(model.byNode.get('input-broker-1')?.hidden.map((e) => e.path)).toEqual([
+      'root.input.broker.inputs.1.processors.0',
+    ]);
+  });
+
+  it('reads a member input as its own end-to-end latency, with no share', () => {
+    const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
+    const member = model.byNode.get('input-broker-0');
+    expect(member?.share).toBeUndefined();
+    expect(stepCardSummary(member, 'latency', 'p99')).toMatchObject({
+      primary: '2.00 ms end to end',
+      secondary: '30/s',
+      tint: 'none',
+    });
+  });
+
+  it('sums the members of a wrapper output, and lets a member be the slowest step', () => {
+    const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
+    const fallback = model.byNode.get('output-fallback');
+    expect(fallback).toMatchObject({ source: 'members', rateOut: 40, errors: 5, container: true, candidate: false });
+    expect(model.byNode.get('output-fallback-0')).toMatchObject({ candidate: true, tier: 'slowest' });
+  });
+
+  const FAN_OUT = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  switch:
+    cases:
+      - check: this.failed
+        output:
+          drop: {}
+      - output:
+          broker:
+            outputs:
+              - drop: {}
+              - drop: {}
+      - output:
+          broker:
+            pattern: round_robin
+            outputs:
+              - drop: {}
+              - drop: {}
+`;
+  const FAN_OUT_SERIES: Series[] = [
+    { path: 'root.output.switch.cases.0.output', sent: 3 },
+    { path: 'root.output.switch.cases.1.output.broker.outputs.0', sent: 27, errors: 27 },
+    { path: 'root.output.switch.cases.1.output.broker.outputs.1', sent: 27, errors: 27 },
+    { path: 'root.output.switch.cases.2.output.broker.outputs.0', sent: 5 },
+    { path: 'root.output.switch.cases.2.output.broker.outputs.1', sent: 5 },
+  ];
+
+  it('counts a message a fan-out broker writes to each of its outputs once', () => {
+    const { model } = modelFor(FAN_OUT, FAN_OUT_SERIES);
+    const fanOut = model.byNode.get('output-switch-1');
+    expect(fanOut).toMatchObject({ rateOut: 27, errors: 54, fanOutCounted: true });
+    expect(stepCardSummary(fanOut, 'errors', 'p99').secondary).toBe('100% of msgs');
+    expect(model.byNode.get('output-switch-2')).toMatchObject({ rateOut: 10 });
+    expect(model.byNode.get('output-switch-2')?.fanOutCounted).toBeUndefined();
+    expect(model.byNode.get('output-switch')).toMatchObject({ rateOut: 40, fanOutCounted: true });
+  });
+});
+
+describe('buildStepMetricsModel weighting by reach', () => {
+  const RARE_STEP = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - switch:
+        - check: this.miss
+          processors:
+            - sleep: { duration: 30ms }
+    - sleep: { duration: 12ms }
+output:
+  drop: {}
+`;
+  const RARE_STEP_SERIES: Series[] = [
+    { path: 'root.input', received: 50, p50: 13_000_000, p99: 44_000_000 },
+    { path: 'root.pipeline.processors.0', received: 50, sent: 50, p50: 10_000, p99: 33_000_000 },
+    {
+      path: 'root.pipeline.processors.0.switch.0.processors.0',
+      received: 0.75,
+      sent: 0.75,
+      p50: 31_000_000,
+      p99: 33_000_000,
+    },
+    { path: 'root.pipeline.processors.1', received: 50, sent: 50, p50: 13_000_000, p99: 15_000_000 },
+    { path: 'root.output', sent: 50, p50: 500, p99: 1600 },
+  ];
+
+  it('weighs a step by the share of messages it handles', () => {
+    const p99 = modelFor(RARE_STEP, RARE_STEP_SERIES, 'p99');
+    const rare = nodeIdAt(p99.nodes, '["pipeline","processors",0,"switch",0,"processors",0]');
+    // 1.5% of messages: past the p99's 1% tail, so it counts in full there.
+    expect(p99.model.slowestNodeId).toBe(rare);
+    const p50 = modelFor(RARE_STEP, RARE_STEP_SERIES, 'p50').model;
+    expect(p50.slowestNodeId).toBe('proc-1');
+    expect(p50.byNode.get(rare)?.share).toBeCloseTo((31_000_000 * (0.015 / 0.5)) / 13_000_000);
+    expect(stepCardSummary(p50.byNode.get(rare), 'latency', 'p50').chip).toBe('1.5% of msgs');
+    expect(modelFor(RARE_STEP, RARE_STEP_SERIES, 'mean').model.byNode.get(rare)?.reach).toBeCloseTo(0.015);
+  });
+
+  it('flags no slowest step when even the slowest is a negligible part of the end to end', () => {
+    const yaml = 'input:\n  generate: { mapping: root = 1 }\noutput:\n  drop: {}\n';
+    const { model } = modelFor(yaml, [
+      { path: 'root.input', received: 10, p99: 79_000 },
+      { path: 'root.output', sent: 10, p99: 1200 },
+    ]);
+    expect(model.slowestNodeId).toBeUndefined();
+    expect(model.byNode.get('output-0')).toMatchObject({ tier: 'none', share: 1200 / 79_000 });
   });
 });
 
@@ -742,6 +855,28 @@ describe('stepCardSummary', () => {
     const { nodes, model } = probe();
     const idle = model.byNode.get(nodeIdAt(nodes, '["pipeline","processors",3,"switch",0,"processors",0]'));
     expect(stepCardSummary(idle, 'latency', 'p99')).toMatchObject({ primary: 'No traffic', tone: 'muted' });
+  });
+
+  it('shows the rates of a step that reports no latency, such as a rate limit', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - rate_limit: { resource: per_second }
+output:
+  drop: {}
+rate_limit_resources:
+  - label: per_second
+    local: { count: 30, interval: 1s }
+`;
+    const limit: Series = { path: 'root.rate_limit_resources', label: 'per_second', received: 44, rate_limited: 14 };
+    const { nodes, model } = modelFor(yaml, [limit]);
+    const node = nodes.find((n) => n.section === 'resource' && n.kind === 'leaf');
+    expect(stepCardSummary(model.byNode.get(node?.id ?? ''), 'latency', 'p99')).toMatchObject({
+      primary: '44/s checks',
+      secondary: '14/s throttled',
+    });
   });
 
   it('shows what each kind of step moves in throughput mode', () => {

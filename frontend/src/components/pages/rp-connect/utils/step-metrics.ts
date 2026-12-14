@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { type Document, parseDocument } from 'yaml';
+import { type Document, isSeq, parseDocument } from 'yaml';
 
 import { buildResourceRefResolver, type PipelineFlowNode } from './pipeline-flow-parser';
 import { targetComponentPath } from './yaml';
@@ -98,6 +98,8 @@ export type StepBinding = {
   group: boolean;
   /** The pipeline's top-level input, whose latency runs from read to ack. */
   topLevelInput: boolean;
+  /** A broker output that writes every message to each of its `fanOut` outputs. */
+  fanOut?: number;
 };
 
 type ResourceResolver = ReturnType<typeof buildResourceRefResolver>;
@@ -151,8 +153,24 @@ function bindNode(node: PipelineFlowNode, doc: Document, resolve: ResourceResolv
   if (!(yamlPath && isComponentSection(node.section))) {
     return;
   }
-  const own: StepBinding = { ...base, role: node.section, path: metricPathOf(yamlPath), ...yamlLabel(doc, yamlPath) };
+  const own: StepBinding = {
+    ...base,
+    role: node.section,
+    path: metricPathOf(yamlPath),
+    ...yamlLabel(doc, yamlPath),
+    ...(node.section === 'output' ? fanOutOf(doc, yamlPath) : {}),
+  };
   return bindResourceRef(own, node, resolve);
+}
+
+const FAN_OUT_PATTERNS = new Set(['fan_out', 'fan_out_sequential']);
+
+// An output broker's pattern defaults to `fan_out`.
+function fanOutOf(doc: Document, yamlPath: (string | number)[]): { fanOut?: number } {
+  const outputs = doc.getIn([...yamlPath, 'broker', 'outputs']);
+  const pattern = doc.getIn([...yamlPath, 'broker', 'pattern']) ?? 'fan_out';
+  const count = isSeq(outputs) ? outputs.items.length : 0;
+  return typeof pattern === 'string' && FAN_OUT_PATTERNS.has(pattern) && count > 1 ? { fanOut: count } : {};
 }
 
 // The component's own `label:`, which Connect puts on its series.
@@ -319,6 +337,31 @@ function mergeStats(list: StepSeriesStats[]): StepSeriesStats {
   return merged;
 }
 
+const FLOW_KEYS = ['received', 'sent', 'batches', 'latencySum', 'latencyCount'] as const;
+
+// A message a fan-out broker under `wrapper` writes to each of its outputs counts once across them.
+function fanOutWeight(wrapper: string, path: string, fanOuts: ReadonlyMap<string, number>): number {
+  let weight = 1;
+  for (const [broker, count] of fanOuts) {
+    const within = broker === wrapper || broker.startsWith(`${wrapper}.`);
+    if (within && path.startsWith(`${broker}.`)) {
+      weight /= count;
+    }
+  }
+  return weight;
+}
+
+function weighFlow(stats: StepSeriesStats, weight: number): StepSeriesStats {
+  const weighed = { ...stats };
+  for (const key of FLOW_KEYS) {
+    const value = weighed[key];
+    if (value !== undefined) {
+      weighed[key] = value * weight;
+    }
+  }
+  return weighed;
+}
+
 /** Mean latency per batch (ns) from the summed rates of `_sum` and `_count`. */
 export function meanLatency(stats: StepSeriesStats): number | undefined {
   return stats.latencyCount && stats.latencyCount > 0 && stats.latencySum !== undefined
@@ -405,16 +448,26 @@ export type StepMetrics = {
   candidate: boolean;
   /** Approximate share of end-to-end latency, 0–1. */
   share?: number;
+  /** The fraction of the input's messages the step handles, 0–1. */
+  reach?: number;
   tier: StepTier;
   /** No messages and no errors in the window. */
   idle: boolean;
   /** Members (wrappers) or processors (workflow branches) the numbers cover. */
   parts: StepEntry[];
+  /** Members include fan-out outputs, whose messages count once. */
+  fanOutCounted?: boolean;
   /** Steps under this node that the canvas does not draw. */
   hidden: StepEntry[];
 };
 
-type Resolved = { source: StepSource; stats?: StepSeriesStats; parts: StepEntry[]; claimed: string[] };
+type Resolved = {
+  source: StepSource;
+  stats?: StepSeriesStats;
+  parts: StepEntry[];
+  claimed: string[];
+  fanOutCounted?: boolean;
+};
 
 function resolveOwn(binding: StepBinding, own: StepEntry | undefined): Resolved | undefined {
   if (binding.resourceNodeId) {
@@ -459,24 +512,39 @@ function chainStats(parts: StepEntry[], descendants: StepEntry[]): StepSeriesSta
   };
 }
 
-function resolveBinding(binding: StepBinding, snapshot: StepSnapshot, entries: StepEntry[]): Resolved {
+function resolveMembers(
+  binding: StepBinding,
+  entries: StepEntry[],
+  fanOuts: ReadonlyMap<string, number>
+): Resolved | undefined {
+  const parts = memberEntries(binding.path, entries);
+  if (parts.length === 0) {
+    return;
+  }
+  const weights = parts.map((p) => fanOutWeight(binding.path, p.path, fanOuts));
+  return {
+    source: 'members',
+    stats: mergeStats(parts.map((p, i) => weighFlow(p.stats, weights[i] ?? 1))),
+    parts,
+    claimed: parts.map((p) => seriesKey(p.path, p.label)),
+    ...(weights.some((w) => w < 1) ? { fanOutCounted: true } : {}),
+  };
+}
+
+function resolveBinding(
+  binding: StepBinding,
+  snapshot: StepSnapshot,
+  entries: StepEntry[],
+  fanOuts: ReadonlyMap<string, number>
+): Resolved {
   const own = snapshot.entries.get(seriesKey(binding.path, binding.label));
   const direct = resolveOwn(binding, own) ?? resolveChain(binding, entries, own);
   if (direct) {
     return direct;
   }
-  if (binding.role === 'input' || binding.role === 'output') {
-    const parts = memberEntries(binding.path, entries);
-    if (parts.length > 0) {
-      return {
-        source: 'members',
-        stats: mergeStats(parts.map((p) => p.stats)),
-        parts,
-        claimed: parts.map((p) => seriesKey(p.path, p.label)),
-      };
-    }
-  }
-  return { source: 'none', parts: [], claimed: [] };
+  const members =
+    binding.role === 'input' || binding.role === 'output' ? resolveMembers(binding, entries, fanOuts) : undefined;
+  return members ?? { source: 'none', parts: [], claimed: [] };
 }
 
 // The component kind whose counters a binding reads.
@@ -516,8 +584,13 @@ function flowCounts(binding: StepBinding, s: StepSeriesStats): FlowCounts {
   }
 }
 
-function nodeMetrics(binding: StepBinding, snapshot: StepSnapshot, entries: StepEntry[]): StepMetrics & Resolved {
-  const resolved = resolveBinding(binding, snapshot, entries);
+function nodeMetrics(
+  binding: StepBinding,
+  snapshot: StepSnapshot,
+  entries: StepEntry[],
+  fanOuts: ReadonlyMap<string, number>
+): StepMetrics & Resolved {
+  const resolved = resolveBinding(binding, snapshot, entries, fanOuts);
   const stats = resolved.stats ?? {};
   const counts = flowCounts(binding, stats);
   // A processor holding processors (even one drawn as a leaf past the nesting limit) is a container.
@@ -572,6 +645,31 @@ export type StepMetricsModel = {
 const TIER_LOW = 0.05;
 const TIER_HIGH = 0.4;
 
+// The slowest fraction of messages a percentile describes.
+const TAIL: Record<Exclude<StepPercentile, 'mean'>, number> = { p50: 0.5, p90: 0.1, p99: 0.01 };
+
+/** How much a step's latency counts end to end: by its share of messages, in full once that passes the tail. */
+export function stepWeight(m: StepMetrics, percentile: StepPercentile): number {
+  const reach = m.reach ?? 1;
+  return percentile === 'mean' ? reach : Math.min(1, reach / TAIL[percentile]);
+}
+
+function weightedLatency(m: StepMetrics, percentile: StepPercentile): number | undefined {
+  const latency = m.latency[percentile];
+  return latency === undefined ? undefined : latency * stepWeight(m, percentile);
+}
+
+function setReach(metrics: StepMetrics[], inputRate: number | undefined) {
+  if (!inputRate || inputRate <= 0) {
+    return;
+  }
+  for (const m of metrics) {
+    if (m.binding.role !== 'input' && m.rateIn !== undefined) {
+      m.reach = Math.min(1, m.rateIn / inputRate);
+    }
+  }
+}
+
 function tierFor(latency: number | undefined, slowest: number): StepTier {
   if (latency === undefined || slowest <= 0) {
     return 'none';
@@ -600,10 +698,12 @@ function assignHidden(metrics: StepMetrics[], unclaimed: StepEntry[]): StepEntry
 
 function pickSlowest(metrics: StepMetrics[], percentile: StepPercentile): StepMetrics | undefined {
   let slowest: StepMetrics | undefined;
+  let slowestLatency = 0;
   for (const m of metrics) {
-    const latency = m.latency[percentile];
-    if (m.candidate && !m.idle && latency !== undefined && latency > (slowest?.latency[percentile] ?? 0)) {
+    const latency = weightedLatency(m, percentile);
+    if (m.candidate && !m.idle && latency !== undefined && latency > slowestLatency) {
       slowest = m;
+      slowestLatency = latency;
     }
   }
   return slowest;
@@ -611,7 +711,8 @@ function pickSlowest(metrics: StepMetrics[], percentile: StepPercentile): StepMe
 
 // Every binding's metrics, and the series they account for.
 function collectMetrics(bindings: Map<string, StepBinding>, snapshot: StepSnapshot, entries: StepEntry[]) {
-  const resolved = [...bindings.values()].map((binding) => nodeMetrics(binding, snapshot, entries));
+  const fanOuts = new Map([...bindings.values()].flatMap((b) => (b.fanOut ? [[b.path, b.fanOut] as const] : [])));
+  const resolved = [...bindings.values()].map((binding) => nodeMetrics(binding, snapshot, entries, fanOuts));
   const claimed = new Set(resolved.flatMap((r) => r.claimed));
   const metrics: StepMetrics[] = resolved.map(({ claimed: _keys, ...m }) => m);
   // Workflow branch rows are always zero; their processors carry the numbers.
@@ -621,6 +722,13 @@ function collectMetrics(bindings: Map<string, StepBinding>, snapshot: StepSnapsh
   return { metrics, unclaimed };
 }
 
+// The slowest step, unless even it is a negligible part of the end to end.
+function slowestStep(metrics: StepMetrics[], total: number | undefined, percentile: StepPercentile) {
+  const slowest = pickSlowest(metrics, percentile);
+  const latency = slowest ? weightedLatency(slowest, percentile) : undefined;
+  return total && latency !== undefined && latency / total < TIER_LOW ? undefined : slowest;
+}
+
 // Set each step's share of end to end, and the latency tiers against the slowest step.
 function rankMetrics(
   metrics: StepMetrics[],
@@ -628,10 +736,11 @@ function rankMetrics(
   slowest: StepMetrics | undefined,
   percentile: StepPercentile
 ) {
-  const slowestLatency = slowest?.latency[percentile] ?? 0;
+  const slowestLatency = slowest ? (weightedLatency(slowest, percentile) ?? 0) : 0;
   for (const m of metrics) {
-    const latency = m.latency[percentile];
-    if (total && total > 0 && latency !== undefined && !m.binding.topLevelInput && m.binding.role !== 'resource') {
+    const latency = weightedLatency(m, percentile);
+    // An input's latency is already read to ack, so it has no share of it.
+    if (total && total > 0 && latency !== undefined && m.binding.role !== 'input' && m.binding.role !== 'resource') {
       m.share = Math.min(1, latency / total);
     }
     if (m.candidate) {
@@ -649,8 +758,10 @@ export function buildStepMetricsModel(
   const entries = [...snapshot.entries.values()].sort((a, b) => a.path.localeCompare(b.path));
   const { metrics, unclaimed } = collectMetrics(bindings, snapshot, entries);
   const unplaced = assignHidden(metrics, unclaimed);
-  const endToEnd = metrics.find((m) => m.binding.topLevelInput)?.latency ?? {};
-  const slowest = pickSlowest(metrics, percentile);
+  const input = metrics.find((m) => m.binding.topLevelInput);
+  const endToEnd = input?.latency ?? {};
+  setReach(metrics, input?.rateIn);
+  const slowest = slowestStep(metrics, endToEnd[percentile], percentile);
   rankMetrics(metrics, endToEnd[percentile], slowest, percentile);
   return {
     byNode: new Map(metrics.map((m) => [m.nodeId, m])),
@@ -824,30 +935,47 @@ function stepsChip(m: StepMetrics): string | undefined {
   return m.container && m.nested > 0 ? `${m.nested} ${m.nested === 1 ? 'step' : 'steps'}` : undefined;
 }
 
+const IDLE_SUMMARY: StepCardSummary = {
+  primary: 'No traffic',
+  secondary: '0/s',
+  tone: 'muted',
+  tint: 'none',
+  description: 'No messages in the window.',
+};
+
+// A step with no latency to rank: one without traffic or latency, or an input (whose latency is read to ack).
+function unrankedSummary(m: StepMetrics, percentile: StepPercentile): StepCardSummary | undefined {
+  if (m.idle && !m.binding.topLevelInput) {
+    return IDLE_SUMMARY;
+  }
+  if (Object.keys(m.latency).length === 0) {
+    return throughputSummary(m);
+  }
+  if (m.binding.role !== 'input') {
+    return;
+  }
+  const latency = formatLatency(m.latency[percentile]);
+  const rate = formatRate(m.rateIn ?? m.rateOut);
+  return {
+    primary: `${latency} end to end`,
+    secondary: rate,
+    tone: 'default',
+    tint: 'none',
+    description: `${percentileLabel(percentile)} end-to-end latency ${latency}, read to ack. ${rate} read.`,
+  };
+}
+
 function latencySummary(m: StepMetrics, percentile: StepPercentile): StepCardSummary {
+  const unranked = unrankedSummary(m, percentile);
+  if (unranked) {
+    return unranked;
+  }
   const latency = formatLatency(m.latency[percentile]);
   const rate = formatRate(m.rateIn ?? m.rateOut);
   const pct = percentileLabel(percentile);
-  if (m.binding.topLevelInput) {
-    return {
-      primary: `${latency} end to end`,
-      secondary: rate,
-      tone: 'default',
-      tint: 'none',
-      description: `${pct} end-to-end latency ${latency}, read to ack. ${rate} read.`,
-    };
-  }
-  if (m.idle) {
-    return {
-      primary: 'No traffic',
-      secondary: '0/s',
-      tone: 'muted',
-      tint: 'none',
-      description: 'No messages in the window.',
-    };
-  }
   const share = m.share === undefined ? undefined : formatShare(m.share);
-  const chip = stepsChip(m);
+  // A step that handles few messages says so: it counts for less of the end to end.
+  const chip = stepsChip(m) ?? (stepWeight(m, percentile) < 1 ? `${percentText(m.reach ?? 1)} of msgs` : undefined);
   return {
     primary: share ? `${latency} · ${share}` : latency,
     secondary: rate,
@@ -910,7 +1038,8 @@ function errorsSummary(m: StepMetrics): StepCardSummary {
     return { primary: `No ${what}`, tone: 'muted', tint: 'none', description: `No ${what} in the window.` };
   }
   const rate = formatRate(m.errors);
-  const ofMessages = m.rateIn ? `${percentText(m.errors / m.rateIn)} of msgs` : undefined;
+  // Fan-out writes can fail more than once per message.
+  const ofMessages = m.rateIn ? `${percentText(Math.min(1, m.errors / m.rateIn))} of msgs` : undefined;
   return {
     primary: `${rate} ${what}`,
     ...(ofMessages ? { secondary: ofMessages } : {}),
