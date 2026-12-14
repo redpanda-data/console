@@ -19,9 +19,16 @@ import RpConnectPipelinesDetails from '../../../components/pages/rp-connect/pipe
 
 const PipelinePage = lazy(() => import('../../../components/pages/rp-connect/pipeline'));
 
+// A value the router may have parsed as JSON (a label `123` arrives as a number).
+const searchText = z.union([z.string(), z.number(), z.boolean()]).transform(String).optional().catch(undefined);
+
 const searchSchema = z.object({
   pageSize: z.number().int().positive().optional().catch(DEFAULT_TABLE_PAGE_SIZE),
   page: z.number().int().nonnegative().optional().catch(0),
+  // A shared step link: open the Visual tab with that step's node selected.
+  view: z.enum(['visual']).optional().catch(undefined),
+  step: searchText,
+  stepLabel: searchText,
 });
 
 export const Route = createFileRoute('/rp-connect/$pipelineId/')({

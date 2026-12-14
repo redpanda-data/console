@@ -182,15 +182,19 @@ const PipelineEditorContext = createContext<StoreApi<PipelineEditorStore> | null
 export function PipelineEditorProvider({
   children,
   initialEditLane = 'yaml',
+  initialViewLane = 'monitor',
 }: {
   children: ReactNode;
   // Edit-mode lane to open on first mount (e.g. 'visual' when the visual editor is enabled).
   initialEditLane?: EditLane;
+  // View-mode lane to open on first mount (e.g. 'visual' from a shared step link).
+  initialViewLane?: ViewLane;
 }) {
   const storeRef = useRef<StoreApi<PipelineEditorStore>>(undefined);
   if (!storeRef.current) {
     storeRef.current = createPipelineEditorStore({
       activeEditLane: initialEditLane,
+      activeViewLane: initialViewLane,
     });
   }
   return createElement(PipelineEditorContext.Provider, { value: storeRef.current }, children);

@@ -1,0 +1,808 @@
+/**
+ * Copyright 2026 Redpanda Data, Inc.
+ *
+ * Use of this software is governed by the Business Source License
+ * included in the file https://github.com/redpanda-data/redpanda/blob/dev/licenses/bsl.md
+ *
+ * As of the Change Date specified in that file, in accordance with
+ * the Business Source License, use of this software will be governed
+ * by the Apache License, Version 2.0
+ */
+
+import { parsePipelineFlowTree } from './pipeline-flow-parser';
+import {
+  bindStepMetrics,
+  buildStepMetricsModel,
+  edgeRate,
+  edgeWidth,
+  flowChange,
+  formatLatency,
+  formatRate,
+  formatShare,
+  formatWindow,
+  hasStepMetrics,
+  metricPathOf,
+  parseStepSnapshot,
+  type StepPercentile,
+  type StepSample,
+  stepCardSummary,
+  stepWindow,
+  yamlPathOfMetric,
+} from './step-metrics';
+
+// ── Fixtures ─────────────────────────────────────────────────────────────
+
+type Series = {
+  path: string;
+  label?: string;
+  received?: number;
+  sent?: number;
+  errors?: number;
+  batches?: number;
+  connection_failed?: number;
+  cache_success?: number;
+  cache_not_found?: number;
+  // Mean latency in ns, as `latency_sum` / `latency_count` rates.
+  mean?: number;
+  p50?: number;
+  p90?: number;
+  p99?: number;
+};
+
+const RATE_METRICS = ['received', 'sent', 'errors', 'batches', 'connection_failed', 'cache_success', 'cache_not_found'];
+
+const QUANTILES = [
+  ['0.5', 'p50'],
+  ['0.9', 'p90'],
+  ['0.99', 'p99'],
+] as const;
+
+const seriesLabels = (s: Series) => ({ path: s.path, ...(s.label ? { label: s.label } : {}) });
+
+function rateSamples(s: Series): StepSample[] {
+  const labels = seriesLabels(s);
+  const rates: StepSample[] = RATE_METRICS.flatMap((metric) => {
+    const value = s[metric as keyof Series];
+    return typeof value === 'number' ? [{ labels: { ...labels, metric }, value: { value } }] : [];
+  });
+  if (s.mean === undefined) {
+    return rates;
+  }
+  const count = s.received ?? s.sent ?? s.cache_success ?? 1;
+  return [
+    ...rates,
+    { labels: { ...labels, metric: 'latency_sum' }, value: { value: s.mean * count } },
+    { labels: { ...labels, metric: 'latency_count' }, value: { value: count } },
+  ];
+}
+
+const latencySamples = (s: Series): StepSample[] =>
+  QUANTILES.flatMap(([quantile, key]) =>
+    s[key] === undefined ? [] : [{ labels: { ...seriesLabels(s), quantile }, value: { value: s[key] } }]
+  );
+
+// The `connect_step_rates` and `connect_step_latency` results for a list of series, shaped like the API's.
+function samples(series: Series[], replicas = 1): { rates: StepSample[]; latency: StepSample[] } {
+  return {
+    rates: [{ labels: { metric: 'replicas' }, value: { value: replicas } }, ...series.flatMap(rateSamples)],
+    latency: series.flatMap(latencySamples),
+  };
+}
+
+function modelFor(yaml: string, series: Series[], percentile: StepPercentile = 'p99', replicas = 1) {
+  const { nodes } = parsePipelineFlowTree(yaml);
+  const bindings = bindStepMetrics(yaml, nodes);
+  const { rates, latency } = samples(series, replicas);
+  return { nodes, bindings, model: buildStepMetricsModel(bindings, parseStepSnapshot(rates, latency), percentile) };
+}
+
+const nodeIdAt = (nodes: ReturnType<typeof parsePipelineFlowTree>['nodes'], yamlPathJson: string): string => {
+  const node = nodes.find((n) => n.editTarget?.kind === 'path' && JSON.stringify(n.editTarget.path) === yamlPathJson);
+  if (!node) {
+    throw new Error(`no node at ${yamlPathJson}`);
+  }
+  return node.id;
+};
+
+// The probe pipeline used on a live cluster: a labelled try (with a cache call and a branch), a catch,
+// a switch whose cases see no traffic, and a memory cache resource.
+const PROBE = `
+input:
+  generate:
+    interval: 20ms
+    mapping: 'root = {"n": random_int(max: 100)}'
+pipeline:
+  processors:
+    - mapping: root = this
+    - label: guarded
+      try:
+        - mapping: root.doubled = this.n * 2
+        - cache:
+            resource: probe_cache
+            operator: set
+            key: k
+            value: v
+        - branch:
+            request_map: root = this.n
+            processors:
+              - mapping: root = this * 3
+            result_map: root.tripled = this
+    - catch:
+        - log:
+            message: failed
+    - switch:
+        - check: this.n > 50
+          processors:
+            - mapping: root.big = true
+        - processors:
+            - sleep:
+                duration: 2ms
+output:
+  drop: {}
+cache_resources:
+  - label: probe_cache
+    memory: {}
+`;
+
+const PROBE_SERIES: Series[] = [
+  { path: 'root.input', received: 50, batches: 50, connection_failed: 0, mean: 236_000, p50: 200_000, p99: 900_000 },
+  { path: 'root.pipeline.processors.0', received: 50, sent: 50, errors: 0, batches: 50, mean: 7800, p99: 20_000 },
+  {
+    path: 'root.pipeline.processors.1',
+    label: 'guarded',
+    received: 50,
+    sent: 50,
+    errors: 0,
+    mean: 130_000,
+    p99: 600_000,
+  },
+  { path: 'root.pipeline.processors.1.try.0', received: 50, sent: 50, errors: 0, mean: 7200, p99: 15_000 },
+  { path: 'root.pipeline.processors.1.try.1', received: 50, sent: 50, errors: 0, mean: 25_000, p99: 60_000 },
+  { path: 'root.pipeline.processors.1.try.2', received: 50, sent: 50, errors: 0, mean: 88_000, p99: 400_000 },
+  {
+    path: 'root.pipeline.processors.1.try.2.branch.processors.0',
+    received: 50,
+    sent: 50,
+    errors: 50,
+    mean: 77_000,
+    p99: 380_000,
+  },
+  { path: 'root.pipeline.processors.2', received: 50, sent: 50, errors: 0, mean: 23_000, p99: 50_000 },
+  { path: 'root.pipeline.processors.2.catch.0', received: 50, sent: 50, errors: 0, mean: 19_000, p99: 45_000 },
+  { path: 'root.pipeline.processors.3', received: 50, sent: 50, errors: 50, mean: 30_000, p99: 70_000 },
+  { path: 'root.pipeline.processors.3.switch.0.processors.0', received: 0, sent: 0, errors: 0 },
+  { path: 'root.pipeline.processors.3.switch.1.processors.0', received: 0, sent: 0, errors: 0 },
+  { path: 'root.output', sent: 50, errors: 0, batches: 50, connection_failed: 0, mean: 520, p99: 2000 },
+  { path: 'root.cache_resources', label: 'probe_cache', cache_success: 50, cache_not_found: 0, errors: 0, mean: 3400 },
+];
+
+// ── Paths ────────────────────────────────────────────────────────────────
+
+describe('metric paths', () => {
+  it('prefixes root and joins YAML segments', () => {
+    expect(metricPathOf(['pipeline', 'processors', 1, 'try', 2, 'branch', 'processors', 0])).toBe(
+      'root.pipeline.processors.1.try.2.branch.processors.0'
+    );
+  });
+
+  it('escapes `~` and `.` inside a segment and reads them back', () => {
+    const path = metricPathOf(['pipeline', 'processors', 0, 'workflow', 'branches', 'a.b~c', 'processors', 1]);
+    expect(path).toBe('root.pipeline.processors.0.workflow.branches.a~1b~0c.processors.1');
+    expect(yamlPathOfMetric(path)).toEqual([
+      'pipeline',
+      'processors',
+      0,
+      'workflow',
+      'branches',
+      'a.b~c',
+      'processors',
+      1,
+    ]);
+  });
+});
+
+// ── Bindings ─────────────────────────────────────────────────────────────
+
+describe('bindStepMetrics', () => {
+  it('binds every component of the probe pipeline to its own path', () => {
+    const { nodes } = parsePipelineFlowTree(PROBE);
+    const bindings = bindStepMetrics(PROBE, nodes);
+    const paths = new Map([...bindings.values()].map((b) => [b.path + (b.label ? `#${b.label}` : ''), b]));
+    expect([...paths.keys()].sort()).toEqual(
+      [
+        'root.input',
+        'root.pipeline.processors.0',
+        // A step's YAML label rides along: the series query matches it exactly.
+        'root.pipeline.processors.1#guarded',
+        'root.pipeline.processors.1.try.0',
+        'root.pipeline.processors.1.try.1',
+        'root.pipeline.processors.1.try.2',
+        'root.pipeline.processors.1.try.2.branch.processors.0',
+        'root.pipeline.processors.2',
+        'root.pipeline.processors.2.catch.0',
+        'root.pipeline.processors.3',
+        'root.pipeline.processors.3.switch.0.processors.0',
+        'root.pipeline.processors.3.switch.1.processors.0',
+        'root.output',
+        'root.cache_resources#probe_cache',
+      ].sort()
+    );
+    expect(paths.get('root.input')?.topLevelInput).toBe(true);
+    expect(paths.get('root.pipeline.processors.1#guarded')?.group).toBe(true);
+    expect(paths.get('root.cache_resources#probe_cache')?.role).toBe('resource');
+  });
+
+  it('skips structure that reports nothing: sections, case wrappers, singleton resources', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  switch:
+    cases:
+      - check: this.a
+        output: { drop: {} }
+logger:
+  level: INFO
+`;
+    const { nodes } = parsePipelineFlowTree(yaml);
+    const bound = [...bindStepMetrics(yaml, nodes).values()].map((b) => b.path);
+    expect(bound).toEqual(['root.input', 'root.output', 'root.output.switch.cases.0.output']);
+    expect(nodes.filter(hasStepMetrics).map((n) => n.id)).toEqual(
+      nodes.filter((n) => bindStepMetrics(yaml, nodes).has(n.id)).map((n) => n.id)
+    );
+  });
+
+  it('looks through read_until to the input it wraps', () => {
+    const yaml = `
+input:
+  read_until:
+    idle_timeout: 5s
+    input:
+      broker:
+        inputs:
+          - generate: { mapping: root = 1 }
+          - read_until:
+              check: 'false'
+              input:
+                generate: { mapping: root = 2 }
+output:
+  drop: {}
+`;
+    const { nodes } = parsePipelineFlowTree(yaml);
+    const paths = [...bindStepMetrics(yaml, nodes).values()].filter((b) => b.role === 'input').map((b) => b.path);
+    expect(paths).toEqual([
+      'root.input.read_until.input',
+      'root.input.read_until.input.broker.inputs.0',
+      'root.input.read_until.input.broker.inputs.1.read_until.input',
+    ]);
+  });
+
+  it('binds a `resource:` reference to the resource it runs, and counts its users', () => {
+    const yaml = `
+input:
+  resource: in_a
+pipeline:
+  processors:
+    - resource: enrich
+    - resource: enrich
+output:
+  drop: {}
+input_resources:
+  - label: in_a
+    generate: { mapping: root = 1 }
+processor_resources:
+  - label: enrich
+    mapping: root = this
+`;
+    const { nodes } = parsePipelineFlowTree(yaml);
+    const bindings = [...bindStepMetrics(yaml, nodes).values()];
+    const input = bindings.find((b) => b.topLevelInput);
+    expect(input).toMatchObject({ path: 'root.input_resources', label: 'in_a', sharedBy: 1 });
+    const refs = bindings.filter((b) => b.role === 'processor');
+    expect(refs.map((b) => [b.path, b.label, b.sharedBy])).toEqual([
+      ['root.processor_resources', 'enrich', 2],
+      ['root.processor_resources', 'enrich', 2],
+    ]);
+  });
+
+  it('binds input and output processors and workflow branches', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+  processors:
+    - mapping: root.in = true
+pipeline:
+  processors:
+    - workflow:
+        branches:
+          a:
+            processors:
+              - mapping: root = 1
+          b:
+            processors:
+              - mapping: root = 2
+              - mapping: root = 3
+output:
+  drop: {}
+  processors:
+    - mapping: root.out = true
+`;
+    const { nodes } = parsePipelineFlowTree(yaml);
+    const paths = [...bindStepMetrics(yaml, nodes).values()].map((b) => b.path);
+    expect(paths).toEqual([
+      'root.input',
+      'root.input.processors.0',
+      'root.pipeline.processors.0',
+      'root.pipeline.processors.0.workflow.branches.a',
+      'root.pipeline.processors.0.workflow.branches.a.processors.0',
+      'root.pipeline.processors.0.workflow.branches.b',
+      'root.pipeline.processors.0.workflow.branches.b.processors.0',
+      'root.pipeline.processors.0.workflow.branches.b.processors.1',
+      'root.output.processors.0',
+      'root.output',
+    ]);
+  });
+});
+
+// ── Snapshot ─────────────────────────────────────────────────────────────
+
+describe('parseStepSnapshot', () => {
+  it('reads replicas, sums duplicate rates and keeps the slowest quantile', () => {
+    const snapshot = parseStepSnapshot(
+      [
+        { labels: { metric: 'replicas' }, value: { value: 2 } },
+        { labels: { metric: 'received', path: 'root.input' }, value: { value: 3 } },
+        // The same path under an older label, mid rollout.
+        { labels: { metric: 'received', path: 'root.input', label: 'old' }, value: { value: 1 } },
+      ],
+      [
+        { labels: { path: 'root.input', quantile: '0.99' }, value: { value: 10 } },
+        { labels: { path: 'root.input', quantile: '0.99', label: 'old' }, value: { value: 30 } },
+        // NaN arrives without a value.
+        { labels: { path: 'root.input', quantile: '0.5' } },
+      ]
+    );
+    expect(snapshot.replicas).toBe(2);
+    expect(snapshot.entries.get('root.input')?.stats).toEqual({ received: 4, p99: 30 });
+  });
+
+  it('keeps resources apart by label', () => {
+    const snapshot = parseStepSnapshot(
+      [
+        { labels: { metric: 'cache_success', path: 'root.cache_resources', label: 'a' }, value: { value: 1 } },
+        { labels: { metric: 'cache_success', path: 'root.cache_resources', label: 'b' }, value: { value: 2 } },
+      ],
+      []
+    );
+    expect(snapshot.entries.size).toBe(2);
+  });
+});
+
+// ── Model ────────────────────────────────────────────────────────────────
+
+describe('buildStepMetricsModel', () => {
+  it('reads each step its own numbers, never a same-type sibling’s', () => {
+    const { nodes, model } = modelFor(PROBE, PROBE_SERIES);
+    const first = model.byNode.get('proc-0');
+    const nested = model.byNode.get(nodeIdAt(nodes, '["pipeline","processors",1,"try",0]'));
+    // Both are `mapping` processors.
+    expect(first?.latency.mean).toBe(7800);
+    expect(nested?.latency.mean).toBe(7200);
+    expect(first?.rateIn).toBe(50);
+  });
+
+  it('takes end-to-end latency from the input and shares from it', () => {
+    const { nodes, model } = modelFor(PROBE, PROBE_SERIES, 'p99');
+    expect(model.endToEnd.p99).toBe(900_000);
+    const branchChild = model.byNode.get(
+      nodeIdAt(nodes, '["pipeline","processors",1,"try",2,"branch","processors",0]')
+    );
+    expect(branchChild?.share).toBeCloseTo(380_000 / 900_000);
+    expect(model.byNode.get('input-0')?.share).toBeUndefined();
+  });
+
+  it('never marks a container slowest because of a slow step inside it', () => {
+    const { nodes, model } = modelFor(PROBE, PROBE_SERIES, 'p99');
+    // The try (600 µs) and the branch (400 µs) are slower than anything they hold.
+    const branchChildId = nodeIdAt(nodes, '["pipeline","processors",1,"try",2,"branch","processors",0]');
+    expect(model.slowestNodeId).toBe(branchChildId);
+    expect(model.byNode.get('proc-1')?.container).toBe(true);
+    expect(model.byNode.get('proc-1')?.candidate).toBe(false);
+    expect(model.byNode.get('proc-1')?.tier).toBe('none');
+    expect(model.byNode.get(branchChildId)?.tier).toBe('slowest');
+  });
+
+  it('tiers candidates by their latency relative to the slowest', () => {
+    const { model } = modelFor(PROBE, PROBE_SERIES, 'p99');
+    // 20 µs against 380 µs is 5.3 %.
+    expect(model.byNode.get('proc-0')?.tier).toBe('low');
+    // The output's 2 µs is under 5 %.
+    expect(model.byNode.get('output-0')?.tier).toBe('none');
+  });
+
+  it('switches the slowest step with the percentile', () => {
+    const series = PROBE_SERIES.map((s) => (s.path === 'root.pipeline.processors.0' ? { ...s, mean: 500_000 } : s));
+    const { model } = modelFor(PROBE, series, 'mean');
+    expect(model.slowestNodeId).toBe('proc-0');
+  });
+
+  it('counts the errors a container holds, including its own', () => {
+    const { model } = modelFor(PROBE, PROBE_SERIES);
+    // The try reports none itself; its branch's child failed every message.
+    expect(model.byNode.get('proc-1')?.errors).toBe(50);
+    // A switch counts its own failed checks.
+    expect(model.byNode.get('proc-3')?.errors).toBe(50);
+    expect(model.byNode.get('proc-0')?.errors).toBe(0);
+  });
+
+  it('marks steps with no traffic idle, and keeps them out of the slowest', () => {
+    const { nodes, model } = modelFor(PROBE, PROBE_SERIES);
+    const idleCase = model.byNode.get(nodeIdAt(nodes, '["pipeline","processors",3,"switch",0,"processors",0]'));
+    expect(idleCase?.idle).toBe(true);
+    expect(idleCase?.rateIn).toBe(0);
+  });
+});
+
+describe('buildStepMetricsModel across component kinds', () => {
+  it('reads cache resources by label: calls, misses, latency', () => {
+    const { nodes, model } = modelFor(PROBE, PROBE_SERIES);
+    const cache = nodes.find((n) => n.section === 'resource' && n.kind === 'leaf');
+    const m = model.byNode.get(cache?.id ?? '');
+    expect(m).toMatchObject({ source: 'own', rateIn: 50, cacheMisses: 0, candidate: false });
+    expect(m?.latency.mean).toBe(3400);
+    expect(m?.share).toBeUndefined();
+  });
+
+  it('reports replicas and the busiest rate', () => {
+    const { model } = modelFor(PROBE, PROBE_SERIES, 'p99', 3);
+    expect(model.replicas).toBe(3);
+    expect(model.maxRate).toBe(50);
+  });
+
+  const WRAPPERS = `
+input:
+  broker:
+    inputs:
+      - generate: { mapping: root = 1 }
+      - generate: { mapping: root = 2 }
+output:
+  fallback:
+    - http_client: { url: http://a }
+    - drop: {}
+`;
+  const WRAPPER_SERIES: Series[] = [
+    { path: 'root.input.broker.inputs.0', received: 30, mean: 1_000_000, p99: 2_000_000 },
+    { path: 'root.input.broker.inputs.1', received: 10, mean: 3_000_000, p99: 5_000_000 },
+    // A member's own processors are not members.
+    { path: 'root.input.broker.inputs.1.processors.0', received: 10, sent: 10 },
+    { path: 'root.output.fallback.0', sent: 35, errors: 5, mean: 40_000_000, p99: 90_000_000 },
+    { path: 'root.output.fallback.1', sent: 5, mean: 100, p99: 200 },
+  ];
+
+  it('sums the members of a wrapper input that reports nothing itself', () => {
+    const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
+    const broker = model.byNode.get('input-broker');
+    expect(broker).toMatchObject({ source: 'members', rateIn: 40, nested: 2 });
+    expect(broker?.latency.p99).toBe(5_000_000);
+    expect(broker?.latency.mean).toBeCloseTo((30 * 1_000_000 + 10 * 3_000_000) / 40);
+    expect(model.endToEnd.p99).toBe(5_000_000);
+    // The member's processor isn't drawn; it is listed under the member it belongs to.
+    expect(model.byNode.get('input-broker-1')?.hidden.map((e) => e.path)).toEqual([
+      'root.input.broker.inputs.1.processors.0',
+    ]);
+  });
+
+  it('sums the members of a wrapper output, and lets a member be the slowest step', () => {
+    const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
+    const fallback = model.byNode.get('output-fallback');
+    expect(fallback).toMatchObject({ source: 'members', rateOut: 40, errors: 5, container: true, candidate: false });
+    expect(model.byNode.get('output-fallback-0')).toMatchObject({ candidate: true, tier: 'slowest' });
+  });
+
+  it('reads a workflow branch as its processors in sequence', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - workflow:
+        branches:
+          b:
+            processors:
+              - mapping: root = 2
+              - mapping: root = 3
+output:
+  drop: {}
+`;
+    const { model } = modelFor(
+      yaml,
+      [
+        { path: 'root.input', received: 20, p99: 9_000_000 },
+        { path: 'root.pipeline.processors.0', received: 20, sent: 20, p99: 8_000_000 },
+        // A workflow branch row is always zero.
+        { path: 'root.pipeline.processors.0.workflow.branches.b', received: 0, sent: 0, errors: 0 },
+        {
+          path: 'root.pipeline.processors.0.workflow.branches.b.processors.0',
+          received: 20,
+          sent: 10,
+          errors: 1,
+          p99: 1000,
+        },
+        {
+          path: 'root.pipeline.processors.0.workflow.branches.b.processors.1',
+          received: 10,
+          sent: 10,
+          errors: 2,
+          p99: 3000,
+        },
+      ],
+      'p99'
+    );
+    const branch = model.byNode.get('proc-0-wf-b');
+    expect(branch).toMatchObject({ source: 'chain', rateIn: 20, rateOut: 10, errors: 3, container: true });
+    expect(branch?.latency.p99).toBe(4000);
+    expect(model.byNode.get('proc-0')).toMatchObject({ container: true, candidate: false });
+    expect(model.unplaced).toEqual([]);
+  });
+
+  it('lists steps drawn past the nesting limit under the leaf that holds them', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - try:
+        - try:
+            - try:
+                - try:
+                    - mapping: root = 2
+output:
+  drop: {}
+`;
+    const deep = 'root.pipeline.processors.0.try.0.try.0.try.0';
+    const { model, nodes } = modelFor(yaml, [
+      { path: deep, received: 5, sent: 5, p99: 10_000 },
+      { path: `${deep}.try.0`, received: 5, sent: 5, p99: 9000 },
+    ]);
+    const leafId = nodeIdAt(nodes, '["pipeline","processors",0,"try",0,"try",0,"try",0]');
+    const leaf = model.byNode.get(leafId);
+    expect(leaf).toMatchObject({ container: true, candidate: false, nested: 1 });
+    expect(leaf?.hidden.map((e) => e.path)).toEqual([`${deep}.try.0`]);
+  });
+
+  it('shows a resource shared by several components as shared, not as one step', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - resource: enrich
+    - resource: enrich
+output:
+  drop: {}
+processor_resources:
+  - label: enrich
+    mapping: root = this
+`;
+    const { model } = modelFor(yaml, [
+      { path: 'root.input', received: 10, p99: 100_000 },
+      { path: 'root.processor_resources', label: 'enrich', received: 20, sent: 20, p99: 5000 },
+    ]);
+    expect(model.byNode.get('proc-0')).toMatchObject({ source: 'shared', candidate: false });
+    const resource = [...model.byNode.values()].find((m) => m.binding.role === 'resource');
+    expect(resource).toMatchObject({ source: 'own', rateIn: 20 });
+  });
+});
+
+// ── Edges and throughput ─────────────────────────────────────────────────
+
+describe('edges', () => {
+  it('carries what the target takes in, or what the source sends into a join', () => {
+    const { model } = modelFor(PROBE, PROBE_SERIES);
+    expect(edgeRate('input-0', 'proc-0', model)).toBe(50);
+    expect(edgeRate('proc-3-merge', 'output-0', model)).toBe(50);
+    expect(edgeRate('proc-3', 'proc-3-merge', model)).toBe(50);
+  });
+
+  it('gives each broker member its own share into the hub', () => {
+    const yaml = `
+input:
+  broker:
+    inputs:
+      - generate: { mapping: root = 1 }
+      - generate: { mapping: root = 2 }
+output:
+  drop: {}
+`;
+    const { model } = modelFor(yaml, [
+      { path: 'root.input.broker.inputs.0', received: 30 },
+      { path: 'root.input.broker.inputs.1', received: 10 },
+    ]);
+    expect(edgeRate('input-broker-1', 'input-broker', model)).toBe(10);
+  });
+
+  it('scales width by log rate between a floor and a ceiling', () => {
+    expect(edgeWidth(undefined, 100)).toBe(1.5);
+    expect(edgeWidth(0, 100)).toBe(1.5);
+    expect(edgeWidth(100, 100)).toBe(7);
+    const mid = edgeWidth(10, 100);
+    expect(mid).toBeGreaterThan(1.5);
+    expect(mid).toBeLessThan(7);
+  });
+
+  it('flags processors that drop or split messages', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - mapping: root = deleted()
+    - unarchive: { format: json_array }
+    - mapping: root = this
+output:
+  drop: {}
+`;
+    const { model } = modelFor(yaml, [
+      { path: 'root.pipeline.processors.0', received: 100, sent: 40 },
+      { path: 'root.pipeline.processors.1', received: 40, sent: 120 },
+      { path: 'root.pipeline.processors.2', received: 120, sent: 119.5 },
+    ]);
+    const change = (id: string) => {
+      const m = model.byNode.get(id);
+      return m ? flowChange(m) : undefined;
+    };
+    expect(change('proc-0')).toEqual({ kind: 'drop', ratio: 0.4 });
+    expect(change('proc-1')).toEqual({ kind: 'split', ratio: 3 });
+    expect(change('proc-2')).toBeUndefined();
+  });
+});
+
+// ── Window ───────────────────────────────────────────────────────────────
+
+describe('stepWindow', () => {
+  const MIN = 60_000;
+  it('uses the selected range when the config is older', () => {
+    expect(stepWindow(15 * MIN, 1_000_000_000, 1_000_000_000 - 60 * MIN)).toEqual({ seconds: 900, clamped: false });
+    expect(stepWindow(15 * MIN, 1_000_000_000)).toEqual({ seconds: 900, clamped: false });
+  });
+
+  it('starts at the last config update, in 30 s steps', () => {
+    expect(stepWindow(15 * MIN, 1_000_000_000, 1_000_000_000 - 5 * MIN - 17_000)).toEqual({
+      seconds: 300,
+      clamped: true,
+    });
+    expect(stepWindow(15 * MIN, 1_000_000_000, 1_000_000_000 + 5000)).toEqual({ seconds: 0, clamped: true });
+  });
+});
+
+// ── Formatting ───────────────────────────────────────────────────────────
+
+describe('formatting', () => {
+  it('formats rates', () => {
+    expect(formatRate(undefined)).toBe('—');
+    expect(formatRate(0)).toBe('0/s');
+    expect(formatRate(0.004)).toBe('<0.01/s');
+    expect(formatRate(0.532)).toBe('0.53/s');
+    expect(formatRate(4.24)).toBe('4.2/s');
+    expect(formatRate(212.4)).toBe('212/s');
+    expect(formatRate(1180)).toBe('1,180/s');
+    expect(formatRate(1_234_567)).toBe('1.2M/s');
+  });
+
+  it('formats latencies from nanoseconds', () => {
+    expect(formatLatency(undefined)).toBe('—');
+    expect(formatLatency(850)).toBe('850 ns');
+    expect(formatLatency(4917)).toBe('4.9 µs');
+    expect(formatLatency(300_000)).toBe('300 µs');
+    expect(formatLatency(4_254_000)).toBe('4.25 ms');
+    expect(formatLatency(186_400_000)).toBe('186 ms');
+    expect(formatLatency(1_250_000_000)).toBe('1.25 s');
+  });
+
+  it('formats shares and windows', () => {
+    expect(formatShare(0.876)).toBe('≈ 88%');
+    expect(formatShare(0.004)).toBe('< 1%');
+    expect(formatWindow(90)).toBe('90 s');
+    expect(formatWindow(900)).toBe('15 min');
+    expect(formatWindow(43_200)).toBe('12 h');
+  });
+});
+
+// ── Card summaries ───────────────────────────────────────────────────────
+
+const probe = (percentile: StepPercentile = 'p99') => modelFor(PROBE, PROBE_SERIES, percentile);
+const BRANCH_CHILD = '["pipeline","processors",1,"try",2,"branch","processors",0]';
+
+describe('stepCardSummary', () => {
+  it('reads the input as end-to-end latency', () => {
+    const { model } = probe();
+    expect(stepCardSummary(model.byNode.get('input-0'), 'latency', 'p99')).toMatchObject({
+      primary: '900 µs end to end',
+      secondary: '50/s',
+      tint: 'none',
+    });
+  });
+
+  it('gives a step its latency and share, and the slowest its tint', () => {
+    const { nodes, model } = probe();
+    const summary = stepCardSummary(model.byNode.get(nodeIdAt(nodes, BRANCH_CHILD)), 'latency', 'p99');
+    expect(summary).toMatchObject({ primary: '380 µs · ≈ 42%', secondary: '50/s', tint: 'slowest' });
+    expect(summary.description).toContain('p99 latency 380 µs per batch');
+  });
+
+  it('notes how many steps a container holds, and never tints it', () => {
+    const { model } = probe();
+    expect(stepCardSummary(model.byNode.get('proc-1'), 'latency', 'p99')).toMatchObject({
+      chip: '4 steps',
+      tint: 'none',
+    });
+  });
+
+  it('says a step without traffic has none', () => {
+    const { nodes, model } = probe();
+    const idle = model.byNode.get(nodeIdAt(nodes, '["pipeline","processors",3,"switch",0,"processors",0]'));
+    expect(stepCardSummary(idle, 'latency', 'p99')).toMatchObject({ primary: 'No traffic', tone: 'muted' });
+  });
+
+  it('shows what each kind of step moves in throughput mode', () => {
+    const { nodes, model } = probe();
+    const cache = nodes.find((n) => n.section === 'resource' && n.kind === 'leaf');
+    const summary = (id: string) => stepCardSummary(model.byNode.get(id), 'throughput', 'p99');
+    expect(summary(cache?.id ?? '')).toMatchObject({ primary: '50/s calls', secondary: '0/s misses' });
+    expect(summary('input-0')).toMatchObject({ primary: '50/s read' });
+    expect(summary('output-0')).toMatchObject({ primary: '50/s written' });
+    expect(summary('proc-0')).toMatchObject({ primary: '50/s in', secondary: '50/s out' });
+    expect(summary('proc-0').chip).toBeUndefined();
+  });
+
+  it('marks a processor that drops or splits messages', () => {
+    const series = PROBE_SERIES.map((s) => {
+      if (s.path === 'root.pipeline.processors.0') {
+        return { ...s, sent: 20 };
+      }
+      return s.path === 'root.pipeline.processors.2' ? { ...s, sent: 150 } : s;
+    });
+    const { model } = modelFor(PROBE, series);
+    expect(stepCardSummary(model.byNode.get('proc-0'), 'throughput', 'p99').chip).toBe('60% dropped');
+    expect(stepCardSummary(model.byNode.get('proc-2'), 'throughput', 'p99').chip).toBe('×3.0 split');
+  });
+
+  it('shows errors per second and their share of messages in errors mode', () => {
+    const { model } = probe();
+    expect(stepCardSummary(model.byNode.get('proc-3'), 'errors', 'p99')).toMatchObject({
+      primary: '50/s errors',
+      secondary: '100% of msgs',
+      tone: 'error',
+      tint: 'error',
+    });
+    expect(stepCardSummary(model.byNode.get('proc-0'), 'errors', 'p99')).toMatchObject({ primary: 'No errors' });
+    expect(stepCardSummary(model.byNode.get('input-0'), 'errors', 'p99').primary).toBe('No connection errors');
+  });
+
+  it('follows the percentile', () => {
+    const { model } = probe('mean');
+    expect(stepCardSummary(model.byNode.get('proc-0'), 'latency', 'mean').primary).toBe('7.8 µs · ≈ 3%');
+  });
+
+  it('says when a step has no data, and when a reference runs a shared resource', () => {
+    expect(stepCardSummary(undefined, 'latency', 'p99')).toMatchObject({ primary: 'No data', tone: 'muted' });
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - resource: enrich
+    - resource: enrich
+output:
+  drop: {}
+processor_resources:
+  - label: enrich
+    mapping: root = this
+`;
+    const { model } = modelFor(yaml, [{ path: 'root.processor_resources', label: 'enrich', received: 20, sent: 20 }]);
+    expect(stepCardSummary(model.byNode.get('proc-0'), 'latency', 'p99')).toMatchObject({
+      primary: 'Shared resource',
+      secondary: '2 uses',
+    });
+  });
+});

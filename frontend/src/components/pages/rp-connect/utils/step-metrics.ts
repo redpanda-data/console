@@ -1,0 +1,947 @@
+/**
+ * Copyright 2026 Redpanda Data, Inc.
+ *
+ * Use of this software is governed by the Business Source License
+ * included in the file https://github.com/redpanda-data/redpanda/blob/dev/licenses/bsl.md
+ *
+ * As of the Change Date specified in that file, in accordance with
+ * the Business Source License, use of this software will be governed
+ * by the Apache License, Version 2.0
+ */
+
+import { type Document, parseDocument } from 'yaml';
+
+import { buildResourceRefResolver, type PipelineFlowNode } from './pipeline-flow-parser';
+import { targetComponentPath } from './yaml';
+
+// ============================================================================
+// Per-step metrics: Connect series → canvas nodes
+// ----------------------------------------------------------------------------
+// Connect labels every component metric with `path` (its YAML location, `root.`-prefixed) and
+// `label`. Resources share `root.<kind>_resources` and are told apart by label alone.
+// ============================================================================
+
+/** Predefined ObservabilityService queries (tag `category: pipeline-steps`). */
+export const STEP_QUERY = {
+  rates: 'connect_step_rates',
+  latency: 'connect_step_latency',
+  series: 'connect_step_series',
+} as const;
+
+export type StepPercentile = 'p50' | 'p90' | 'p99' | 'mean';
+export type StepMetricsMode = 'latency' | 'throughput' | 'errors';
+
+export const STEP_PERCENTILES: { value: StepPercentile; label: string }[] = [
+  { value: 'p50', label: 'p50' },
+  { value: 'p90', label: 'p90' },
+  { value: 'p99', label: 'p99' },
+  { value: 'mean', label: 'Mean' },
+];
+
+const QUANTILE_PERCENTILE: Partial<Record<string, Exclude<StepPercentile, 'mean'>>> = {
+  '0.5': 'p50',
+  '0.9': 'p90',
+  '0.99': 'p99',
+};
+
+// ── Metric paths ─────────────────────────────────────────────────────────
+
+// Connect escapes `~` and `.` inside a path segment (JSON-pointer style).
+const escapeSegment = (segment: string | number): string => String(segment).replaceAll('~', '~0').replaceAll('.', '~1');
+const unescapeSegment = (segment: string): string => segment.replaceAll('~1', '.').replaceAll('~0', '~');
+const NUMERIC_SEGMENT = /^\d+$/;
+
+/** The `path` label Connect gives the component at `yamlPath`. */
+export function metricPathOf(yamlPath: readonly (string | number)[]): string {
+  return ['root', ...yamlPath.map(escapeSegment)].join('.');
+}
+
+/** The YAML path a metric `path` label names. */
+export function yamlPathOfMetric(path: string): (string | number)[] {
+  return path
+    .split('.')
+    .slice(1)
+    .map((segment) => (NUMERIC_SEGMENT.test(segment) ? Number(segment) : unescapeSegment(segment)));
+}
+
+const RESOURCE_PATH = /^root\.[a-z_]+_resources$/;
+const isResourcePath = (path: string): boolean => RESOURCE_PATH.test(path);
+
+/** Lookup key of a series: its path, plus the label for resources (which share one path). */
+export function seriesKey(path: string, label = ''): string {
+  return isResourcePath(path) ? `${path}\u0000${label}` : path;
+}
+
+// A workflow branch reports zeros at its own path; only its processors count.
+const WORKFLOW_BRANCH_PATH = /\.workflow\.branches\.[^.]+$/;
+// Under an input or output, these segments hold processors, not more inputs or outputs.
+const SLOT_PROCESSOR_SEGMENTS: ReadonlySet<string> = new Set(['processors', 'batching']);
+
+// ── Node bindings ────────────────────────────────────────────────────────
+
+export type StepRole = 'input' | 'processor' | 'output' | 'resource';
+
+/** How a canvas node finds its metrics. */
+export type StepBinding = {
+  nodeId: string;
+  /** The Connect `path` label. */
+  path: string;
+  /** The component's `label`: it names a step on the canvas, and tells resources apart. */
+  label?: string;
+  role: StepRole;
+  /** The `*_resources` key of a resource, or of the resource a `resource:` reference runs. */
+  resourceKey?: string;
+  /** For a `resource:` reference: the resource node, and how many components share it. */
+  resourceNodeId?: string;
+  sharedBy?: number;
+  /** Drawn as a container (try, branch, broker, …). */
+  group: boolean;
+  /** The pipeline's top-level input, whose latency runs from read to ack. */
+  topLevelInput: boolean;
+};
+
+type ResourceResolver = ReturnType<typeof buildResourceRefResolver>;
+
+type BindingBase = Pick<StepBinding, 'nodeId' | 'group' | 'topLevelInput'>;
+
+const isComponentSection = (section: PipelineFlowNode['section']): section is 'input' | 'processor' | 'output' =>
+  section === 'input' || section === 'processor' || section === 'output';
+
+function bindResource(node: PipelineFlowNode, base: BindingBase): StepBinding | undefined {
+  return node.resourceKey && node.labelText
+    ? {
+        ...base,
+        path: `root.${node.resourceKey}`,
+        label: node.labelText,
+        role: 'resource',
+        resourceKey: node.resourceKey,
+      }
+    : undefined;
+}
+
+// A `resource: x` component runs the resource; it reports under the resource's label, not its own path.
+function bindResourceRef(own: StepBinding, node: PipelineFlowNode, resolve: ResourceResolver): StepBinding {
+  const resource = node.label === 'resource' && node.resourceRef ? resolve(node, node.resourceRef) : undefined;
+  if (!(resource?.resourceKey && node.resourceRef)) {
+    return own;
+  }
+  return {
+    ...own,
+    path: `root.${resource.resourceKey}`,
+    label: node.resourceRef,
+    resourceKey: resource.resourceKey,
+    resourceNodeId: resource.id,
+    sharedBy: resource.usedByCount ?? 1,
+  };
+}
+
+function bindNode(node: PipelineFlowNode, doc: Document, resolve: ResourceResolver): StepBinding | undefined {
+  if (!hasStepMetrics(node)) {
+    return;
+  }
+  const base: BindingBase = {
+    nodeId: node.id,
+    group: node.kind === 'group',
+    topLevelInput: node.section === 'input' && node.parentId === 'section-input',
+  };
+  if (node.section === 'resource') {
+    return bindResource(node, base);
+  }
+  const yamlPath = node.editTarget ? targetComponentPath(doc, node.editTarget) : node.structuralPath;
+  if (!(yamlPath && isComponentSection(node.section))) {
+    return;
+  }
+  const own: StepBinding = { ...base, role: node.section, path: metricPathOf(yamlPath), ...yamlLabel(doc, yamlPath) };
+  return bindResourceRef(own, node, resolve);
+}
+
+// The component's own `label:`, which Connect puts on its series.
+function yamlLabel(doc: Document, yamlPath: (string | number)[]): { label?: string } {
+  const label = doc.getIn([...yamlPath, 'label']);
+  return typeof label === 'string' && label ? { label } : {};
+}
+
+function parseConfig(yaml: string): Document | undefined {
+  let doc: Document | undefined;
+  try {
+    doc = parseDocument(yaml, { merge: true });
+  } catch {
+    // Unparseable YAML: no node binds.
+  }
+  return doc;
+}
+
+/** Each metrics-bearing node's binding, keyed by node id. */
+export function bindStepMetrics(yaml: string, nodes: PipelineFlowNode[]): Map<string, StepBinding> {
+  const bindings = new Map<string, StepBinding>();
+  const doc = parseConfig(yaml);
+  if (!doc) {
+    return bindings;
+  }
+  const resolve = buildResourceRefResolver(nodes.filter((n) => n.section === 'resource'));
+  for (const node of nodes) {
+    const binding = bindNode(node, doc, resolve);
+    if (binding) {
+      bindings.set(node.id, binding);
+    }
+  }
+  return bindings;
+}
+
+/** Whether a node carries metrics (its card gets a metrics footer). */
+export function hasStepMetrics(node: PipelineFlowNode): boolean {
+  if (node.kind === 'section' || node.label === 'none' || node.isCase) {
+    return false;
+  }
+  if (node.section === 'resource') {
+    return Boolean(node.resourceKey && node.labelText);
+  }
+  const target = node.editTarget;
+  return target ? target.kind !== 'switchCase' : node.structuralPath !== undefined;
+}
+
+// ── Snapshot ─────────────────────────────────────────────────────────────
+
+/** Per-second rates and latencies (ns) of one series over the window. */
+export type StepSeriesStats = {
+  received?: number;
+  sent?: number;
+  errors?: number;
+  batches?: number;
+  connectionFailed?: number;
+  connectionLost?: number;
+  cacheSuccess?: number;
+  cacheNotFound?: number;
+  rateLimited?: number;
+  latencySum?: number;
+  latencyCount?: number;
+  p50?: number;
+  p90?: number;
+  p99?: number;
+};
+
+type RateField = Exclude<keyof StepSeriesStats, 'p50' | 'p90' | 'p99'>;
+
+const RATE_FIELDS: Partial<Record<string, RateField>> = {
+  received: 'received',
+  sent: 'sent',
+  errors: 'errors',
+  batches: 'batches',
+  connection_failed: 'connectionFailed',
+  connection_lost: 'connectionLost',
+  cache_success: 'cacheSuccess',
+  cache_not_found: 'cacheNotFound',
+  rate_limited: 'rateLimited',
+  latency_sum: 'latencySum',
+  latency_count: 'latencyCount',
+};
+const RATE_KEYS = Object.values(RATE_FIELDS) as RateField[];
+const QUANTILE_KEYS = ['p50', 'p90', 'p99'] as const;
+
+export type StepEntry = { path: string; label: string; stats: StepSeriesStats };
+export type StepSnapshot = { entries: Map<string, StepEntry>; replicas?: number };
+
+/** An instant-query result, as the ObservabilityService returns it (NaN arrives as no value). */
+export type StepSample = { labels: Record<string, string>; value?: { value?: number } };
+
+const sampleValue = (sample: StepSample): number | undefined => {
+  const value = sample.value?.value;
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+};
+
+function entryFor(entries: Map<string, StepEntry>, labels: Record<string, string>): StepEntry | undefined {
+  const { path, label = '' } = labels;
+  if (!path) {
+    return;
+  }
+  const key = seriesKey(path, label);
+  let entry = entries.get(key);
+  if (!entry) {
+    entry = { path, label, stats: {} };
+    entries.set(key, entry);
+  }
+  return entry;
+}
+
+function addRate(entries: Map<string, StepEntry>, sample: StepSample) {
+  const field = RATE_FIELDS[sample.labels.metric];
+  const value = sampleValue(sample);
+  const entry = field && value !== undefined ? entryFor(entries, sample.labels) : undefined;
+  if (entry && field && value !== undefined) {
+    entry.stats[field] = (entry.stats[field] ?? 0) + value;
+  }
+}
+
+function addQuantile(entries: Map<string, StepEntry>, sample: StepSample) {
+  const percentile = QUANTILE_PERCENTILE[sample.labels.quantile];
+  const value = sampleValue(sample);
+  const entry = percentile && value !== undefined ? entryFor(entries, sample.labels) : undefined;
+  if (entry && percentile && value !== undefined) {
+    entry.stats[percentile] = Math.max(entry.stats[percentile] ?? 0, value);
+  }
+}
+
+/** Index the `connect_step_rates` and `connect_step_latency` results by series. */
+export function parseStepSnapshot(rates: readonly StepSample[], latency: readonly StepSample[]): StepSnapshot {
+  const entries = new Map<string, StepEntry>();
+  const replicasSample = rates.find((sample) => sample.labels.metric === 'replicas');
+  for (const sample of rates) {
+    addRate(entries, sample);
+  }
+  for (const sample of latency) {
+    addQuantile(entries, sample);
+  }
+  return { entries, replicas: replicasSample ? sampleValue(replicasSample) : undefined };
+}
+
+// ── Aggregation ──────────────────────────────────────────────────────────
+
+const sumDefined = (...values: (number | undefined)[]): number | undefined => {
+  const defined = values.filter((v): v is number => v !== undefined);
+  return defined.length > 0 ? defined.reduce((a, b) => a + b, 0) : undefined;
+};
+
+// Rates add up; a percentile across series is the slowest one.
+function mergeStats(list: StepSeriesStats[]): StepSeriesStats {
+  const merged: StepSeriesStats = {};
+  for (const key of RATE_KEYS) {
+    const value = sumDefined(...list.map((s) => s[key]));
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  for (const key of QUANTILE_KEYS) {
+    const values = list.map((s) => s[key]).filter((v): v is number => v !== undefined);
+    if (values.length > 0) {
+      merged[key] = Math.max(...values);
+    }
+  }
+  return merged;
+}
+
+/** Mean latency per batch (ns) from the summed rates of `_sum` and `_count`. */
+export function meanLatency(stats: StepSeriesStats): number | undefined {
+  return stats.latencyCount && stats.latencyCount > 0 && stats.latencySum !== undefined
+    ? stats.latencySum / stats.latencyCount
+    : undefined;
+}
+
+function latencyOf(stats: StepSeriesStats): Partial<Record<StepPercentile, number>> {
+  const latency: Partial<Record<StepPercentile, number>> = {};
+  for (const key of QUANTILE_KEYS) {
+    if (stats[key] !== undefined) {
+      latency[key] = stats[key];
+    }
+  }
+  const mean = meanLatency(stats);
+  if (mean !== undefined) {
+    latency.mean = mean;
+  }
+  return latency;
+}
+
+// Entries strictly under `path`, sorted by path.
+function descendantsOf(path: string, entries: StepEntry[]): StepEntry[] {
+  const prefix = `${path}.`;
+  return entries.filter((e) => e.path.startsWith(prefix));
+}
+
+// The inputs or outputs a wrapper (broker, fallback, read_until, …) holds: it reports nothing itself.
+function memberEntries(path: string, entries: StepEntry[]): StepEntry[] {
+  const prefix = `${path}.`;
+  return descendantsOf(path, entries).filter(
+    (e) =>
+      !e.path
+        .slice(prefix.length)
+        .split('.')
+        .some((segment) => SLOT_PROCESSOR_SEGMENTS.has(segment))
+  );
+}
+
+// A workflow branch's own processors, in order.
+function chainEntries(path: string, entries: StepEntry[]): StepEntry[] {
+  const prefix = `${path}.processors.`;
+  return entries
+    .filter((e) => e.path.startsWith(prefix) && NUMERIC_SEGMENT.test(e.path.slice(prefix.length)))
+    .sort((a, b) => Number(a.path.slice(prefix.length)) - Number(b.path.slice(prefix.length)));
+}
+
+// ── Per-node metrics ─────────────────────────────────────────────────────
+
+/** Where a node's numbers come from. */
+export type StepSource =
+  /** Its own series. */
+  | 'own'
+  /** Summed over the inputs or outputs it wraps. */
+  | 'members'
+  /** A workflow branch: its processors in sequence. */
+  | 'chain'
+  /** A resource used by several components; the numbers cover all of them. */
+  | 'shared'
+  | 'none';
+
+export type StepTier = 'none' | 'low' | 'high' | 'slowest';
+
+export type StepMetrics = {
+  nodeId: string;
+  binding: StepBinding;
+  source: StepSource;
+  /** Messages per second into and out of the step. */
+  rateIn?: number;
+  rateOut?: number;
+  /** Errors per second, including those of the steps a container holds. */
+  errors?: number;
+  /** Latency per batch (ns). */
+  latency: Partial<Record<StepPercentile, number>>;
+  /** Messages per batch. */
+  batchSize?: number;
+  cacheMisses?: number;
+  throttled?: number;
+  /** A container: it holds other steps, and its latency includes theirs. */
+  container: boolean;
+  /** How many steps with metrics a container holds. */
+  nested: number;
+  /** Can be the slowest step. */
+  candidate: boolean;
+  /** Approximate share of end-to-end latency, 0–1. */
+  share?: number;
+  tier: StepTier;
+  /** No messages and no errors in the window. */
+  idle: boolean;
+  /** Members (wrappers) or processors (workflow branches) the numbers cover. */
+  parts: StepEntry[];
+  /** Steps under this node that the canvas does not draw. */
+  hidden: StepEntry[];
+};
+
+type Resolved = { source: StepSource; stats?: StepSeriesStats; parts: StepEntry[]; claimed: string[] };
+
+function resolveOwn(binding: StepBinding, own: StepEntry | undefined): Resolved | undefined {
+  if (binding.resourceNodeId) {
+    const shared: StepSource = (binding.sharedBy ?? 1) > 1 ? 'shared' : 'own';
+    return {
+      source: own ? shared : 'none',
+      stats: own?.stats,
+      parts: [],
+      claimed: [],
+    };
+  }
+  if (own && !WORKFLOW_BRANCH_PATH.test(binding.path)) {
+    return { source: 'own', stats: own.stats, parts: [], claimed: [seriesKey(own.path, own.label)] };
+  }
+}
+
+function resolveChain(binding: StepBinding, entries: StepEntry[], own?: StepEntry): Resolved | undefined {
+  if (!WORKFLOW_BRANCH_PATH.test(binding.path)) {
+    return;
+  }
+  const parts = chainEntries(binding.path, entries);
+  if (parts.length === 0) {
+    return;
+  }
+  const stats = chainStats(parts, descendantsOf(binding.path, entries));
+  return { source: 'chain', stats, parts, claimed: own ? [seriesKey(own.path, own.label)] : [] };
+}
+
+// Steps in sequence: messages enter the first and leave the last, and their latencies add up.
+function chainStats(parts: StepEntry[], descendants: StepEntry[]): StepSeriesStats {
+  const sumOf = (pick: (s: StepSeriesStats) => number | undefined) => sumDefined(...parts.map((p) => pick(p.stats)));
+  const latencySum = sumOf(meanLatency);
+  return {
+    received: parts[0]?.stats.received,
+    sent: parts.at(-1)?.stats.sent,
+    errors: sumDefined(...descendants.map((e) => e.stats.errors)),
+    p50: sumOf((s) => s.p50),
+    p90: sumOf((s) => s.p90),
+    p99: sumOf((s) => s.p99),
+    latencySum,
+    latencyCount: latencySum === undefined ? undefined : 1,
+  };
+}
+
+function resolveBinding(binding: StepBinding, snapshot: StepSnapshot, entries: StepEntry[]): Resolved {
+  const own = snapshot.entries.get(seriesKey(binding.path, binding.label));
+  const direct = resolveOwn(binding, own) ?? resolveChain(binding, entries, own);
+  if (direct) {
+    return direct;
+  }
+  if (binding.role === 'input' || binding.role === 'output') {
+    const parts = memberEntries(binding.path, entries);
+    if (parts.length > 0) {
+      return {
+        source: 'members',
+        stats: mergeStats(parts.map((p) => p.stats)),
+        parts,
+        claimed: parts.map((p) => seriesKey(p.path, p.label)),
+      };
+    }
+  }
+  return { source: 'none', parts: [], claimed: [] };
+}
+
+// The component kind whose counters a binding reads.
+function counterKind(binding: StepBinding): 'input' | 'processor' | 'output' | 'cache' | 'rate_limit' {
+  switch (binding.resourceKey) {
+    case 'cache_resources':
+      return 'cache';
+    case 'rate_limit_resources':
+      return 'rate_limit';
+    case 'input_resources':
+      return 'input';
+    case 'output_resources':
+      return 'output';
+    case 'processor_resources':
+      return 'processor';
+    default:
+      return binding.role === 'resource' ? 'processor' : binding.role;
+  }
+}
+
+type FlowCounts = Pick<StepMetrics, 'rateIn' | 'rateOut' | 'errors' | 'cacheMisses' | 'throttled'>;
+
+function flowCounts(binding: StepBinding, s: StepSeriesStats): FlowCounts {
+  switch (counterKind(binding)) {
+    case 'input':
+      return { rateIn: s.received, rateOut: s.received, errors: sumDefined(s.connectionFailed, s.connectionLost) };
+    case 'output':
+      return { rateIn: s.sent, rateOut: s.sent, errors: sumDefined(s.errors, s.connectionFailed, s.connectionLost) };
+    case 'cache': {
+      const calls = sumDefined(s.cacheSuccess, s.cacheNotFound, s.errors);
+      return { rateIn: calls, rateOut: calls, errors: s.errors, cacheMisses: s.cacheNotFound };
+    }
+    case 'rate_limit':
+      return { rateIn: s.received, rateOut: s.received, errors: s.errors, throttled: s.rateLimited };
+    default:
+      return { rateIn: s.received, rateOut: s.sent, errors: s.errors };
+  }
+}
+
+function nodeMetrics(binding: StepBinding, snapshot: StepSnapshot, entries: StepEntry[]): StepMetrics & Resolved {
+  const resolved = resolveBinding(binding, snapshot, entries);
+  const stats = resolved.stats ?? {};
+  const counts = flowCounts(binding, stats);
+  // A processor holding processors (even one drawn as a leaf past the nesting limit) is a container.
+  const nestedEntries =
+    binding.role === 'processor' && resolved.source === 'own' ? descendantsOf(binding.path, entries) : [];
+  const container = binding.group || nestedEntries.length > 0;
+  const errors =
+    nestedEntries.length > 0 ? sumDefined(counts.errors, ...nestedEntries.map((e) => e.stats.errors)) : counts.errors;
+  const batchSize =
+    stats.batches && stats.batches > 0 && counts.rateIn !== undefined ? counts.rateIn / stats.batches : undefined;
+  return {
+    ...resolved,
+    ...counts,
+    nodeId: binding.nodeId,
+    binding,
+    errors,
+    latency: latencyOf(stats),
+    batchSize,
+    container,
+    nested: binding.role === 'processor' ? nestedEntries.length : resolved.parts.length,
+    candidate: isCandidate(binding, resolved.source, container),
+    tier: 'none',
+    idle: !(counts.rateIn || counts.rateOut || errors),
+    hidden: [],
+  };
+}
+
+// The slowest step is a processor or output that holds no other steps (REQ-2): a container's latency
+// includes its children's, and the input's is the whole pipeline's.
+function isCandidate(binding: StepBinding, source: StepSource, container: boolean): boolean {
+  if (container || binding.role === 'input' || binding.role === 'resource') {
+    return false;
+  }
+  return source === 'own' || (binding.role === 'output' && source === 'members');
+}
+
+// ── Model ────────────────────────────────────────────────────────────────
+
+export type StepMetricsModel = {
+  byNode: Map<string, StepMetrics>;
+  /** End-to-end latency (read to ack) of the top-level input, per percentile. */
+  endToEnd: Partial<Record<StepPercentile, number>>;
+  slowestNodeId?: string;
+  replicas?: number;
+  /** Highest message rate on any step, for scaling edge widths. */
+  maxRate: number;
+  /** Series no node accounts for and no node encloses. */
+  unplaced: StepEntry[];
+};
+
+// Low tier floor and high tier floor, as fractions of the slowest step's latency.
+const TIER_LOW = 0.05;
+const TIER_HIGH = 0.4;
+
+function tierFor(latency: number | undefined, slowest: number): StepTier {
+  if (latency === undefined || slowest <= 0) {
+    return 'none';
+  }
+  const relative = latency / slowest;
+  if (relative >= TIER_HIGH) {
+    return 'high';
+  }
+  return relative >= TIER_LOW ? 'low' : 'none';
+}
+
+// Hand each unclaimed series to the deepest node whose path encloses it.
+function assignHidden(metrics: StepMetrics[], unclaimed: StepEntry[]): StepEntry[] {
+  const byDepth = [...metrics].sort((a, b) => b.binding.path.length - a.binding.path.length);
+  const unplaced: StepEntry[] = [];
+  for (const entry of unclaimed) {
+    const owner = byDepth.find((m) => !m.binding.resourceNodeId && entry.path.startsWith(`${m.binding.path}.`));
+    if (owner) {
+      owner.hidden.push(entry);
+    } else {
+      unplaced.push(entry);
+    }
+  }
+  return unplaced;
+}
+
+function pickSlowest(metrics: StepMetrics[], percentile: StepPercentile): StepMetrics | undefined {
+  let slowest: StepMetrics | undefined;
+  for (const m of metrics) {
+    const latency = m.latency[percentile];
+    if (m.candidate && !m.idle && latency !== undefined && latency > (slowest?.latency[percentile] ?? 0)) {
+      slowest = m;
+    }
+  }
+  return slowest;
+}
+
+// Every binding's metrics, and the series they account for.
+function collectMetrics(bindings: Map<string, StepBinding>, snapshot: StepSnapshot, entries: StepEntry[]) {
+  const resolved = [...bindings.values()].map((binding) => nodeMetrics(binding, snapshot, entries));
+  const claimed = new Set(resolved.flatMap((r) => r.claimed));
+  const metrics: StepMetrics[] = resolved.map(({ claimed: _keys, ...m }) => m);
+  // Workflow branch rows are always zero; their processors carry the numbers.
+  const unclaimed = entries.filter(
+    (e) => !(claimed.has(seriesKey(e.path, e.label)) || isResourcePath(e.path) || WORKFLOW_BRANCH_PATH.test(e.path))
+  );
+  return { metrics, unclaimed };
+}
+
+// Set each step's share of end to end, and the latency tiers against the slowest step.
+function rankMetrics(
+  metrics: StepMetrics[],
+  total: number | undefined,
+  slowest: StepMetrics | undefined,
+  percentile: StepPercentile
+) {
+  const slowestLatency = slowest?.latency[percentile] ?? 0;
+  for (const m of metrics) {
+    const latency = m.latency[percentile];
+    if (total && total > 0 && latency !== undefined && !m.binding.topLevelInput && m.binding.role !== 'resource') {
+      m.share = Math.min(1, latency / total);
+    }
+    if (m.candidate) {
+      m.tier = m === slowest ? 'slowest' : tierFor(latency, slowestLatency);
+    }
+  }
+}
+
+/** Each bound node's metrics for `percentile`, plus the pipeline-wide figures. */
+export function buildStepMetricsModel(
+  bindings: Map<string, StepBinding>,
+  snapshot: StepSnapshot,
+  percentile: StepPercentile
+): StepMetricsModel {
+  const entries = [...snapshot.entries.values()].sort((a, b) => a.path.localeCompare(b.path));
+  const { metrics, unclaimed } = collectMetrics(bindings, snapshot, entries);
+  const unplaced = assignHidden(metrics, unclaimed);
+  const endToEnd = metrics.find((m) => m.binding.topLevelInput)?.latency ?? {};
+  const slowest = pickSlowest(metrics, percentile);
+  rankMetrics(metrics, endToEnd[percentile], slowest, percentile);
+  return {
+    byNode: new Map(metrics.map((m) => [m.nodeId, m])),
+    endToEnd,
+    slowestNodeId: slowest?.nodeId,
+    replicas: snapshot.replicas,
+    maxRate: Math.max(0, ...metrics.map((m) => Math.max(m.rateIn ?? 0, m.rateOut ?? 0))),
+    unplaced,
+  };
+}
+
+// ── Edges ────────────────────────────────────────────────────────────────
+
+const EDGE_MIN_W = 1.5;
+const EDGE_MAX_W = 7;
+
+/** Messages per second along a canvas edge: what its target takes in, else what its source sends. */
+export function edgeRate(source: string, target: string, model: StepMetricsModel): number | undefined {
+  const into = model.byNode.get(target);
+  // A fan-in hub (broker input) sums its members; each member's edge carries only its own share.
+  const intoHub = into?.binding.group && into.binding.role === 'input';
+  if (into && !intoHub && into.source !== 'shared' && into.rateIn !== undefined) {
+    return into.rateIn;
+  }
+  const from = model.byNode.get(source.endsWith('-merge') ? source.slice(0, -'-merge'.length) : source);
+  return from?.source === 'shared' ? undefined : from?.rateOut;
+}
+
+/** Stroke width for `rate`, log-scaled against the busiest step. */
+export function edgeWidth(rate: number | undefined, maxRate: number): number {
+  if (rate === undefined || rate <= 0 || maxRate <= 0) {
+    return EDGE_MIN_W;
+  }
+  return EDGE_MIN_W + ((EDGE_MAX_W - EDGE_MIN_W) * Math.log1p(rate)) / Math.log1p(maxRate);
+}
+
+// ── Throughput change ────────────────────────────────────────────────────
+
+// Below this relative difference, in and out count as equal (messages in flight at the window edges).
+const FLOW_CHANGE_TOLERANCE = 0.02;
+
+/** A processor that drops messages (out < in) or splits them (out > in). */
+export function flowChange(m: StepMetrics): { kind: 'drop' | 'split'; ratio: number } | undefined {
+  if (m.binding.role !== 'processor' || m.source !== 'own' || !m.rateIn || m.rateOut === undefined) {
+    return;
+  }
+  const ratio = m.rateOut / m.rateIn;
+  if (ratio < 1 - FLOW_CHANGE_TOLERANCE) {
+    return { kind: 'drop', ratio };
+  }
+  return ratio > 1 + FLOW_CHANGE_TOLERANCE ? { kind: 'split', ratio } : undefined;
+}
+
+// ── Window ───────────────────────────────────────────────────────────────
+
+/** Shortest window worth querying: rates need two scrapes, and production scrapes every minute. */
+export const MIN_STEP_WINDOW_S = 120;
+// Window lengths move in these steps so the query key holds still between polls.
+const WINDOW_QUANTUM_S = 30;
+
+/**
+ * The query window in seconds: the selected range, cut back to the last config update so numbers from
+ * an earlier config never land on today's steps.
+ */
+export function stepWindow(rangeMs: number, nowMs: number, sinceMs?: number): { seconds: number; clamped: boolean } {
+  const full = Math.round(rangeMs / 1000);
+  if (sinceMs === undefined || !Number.isFinite(sinceMs)) {
+    return { seconds: full, clamped: false };
+  }
+  const elapsed = Math.floor((nowMs - sinceMs) / 1000 / WINDOW_QUANTUM_S) * WINDOW_QUANTUM_S;
+  return elapsed < full ? { seconds: Math.max(elapsed, 0), clamped: true } : { seconds: full, clamped: false };
+}
+
+// ── Formatting ───────────────────────────────────────────────────────────
+
+const integerFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const compactFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** A per-second rate: `0/s`, `0.53/s`, `4.2/s`, `212/s`, `1,180/s`, `1.2M/s`. */
+export function formatRate(rate: number | undefined): string {
+  if (rate === undefined) {
+    return '—';
+  }
+  if (rate === 0) {
+    return '0/s';
+  }
+  if (rate < 0.01) {
+    return '<0.01/s';
+  }
+  if (rate < 10) {
+    return `${Number(rate.toPrecision(2))}/s`;
+  }
+  return `${rate < 100_000 ? integerFormat.format(rate) : compactFormat.format(rate)}/s`;
+}
+
+// Each unit up to (not including) `below` nanoseconds, with its precision.
+const LATENCY_SCALES = [
+  { below: 1000, divisor: 1, digits: 0, unit: 'ns' },
+  { below: 10_000, divisor: 1000, digits: 1, unit: 'µs' },
+  { below: 1_000_000, divisor: 1000, digits: 0, unit: 'µs' },
+  { below: 10_000_000, divisor: 1_000_000, digits: 2, unit: 'ms' },
+  { below: 1_000_000_000, divisor: 1_000_000, digits: 0, unit: 'ms' },
+  { below: Number.POSITIVE_INFINITY, divisor: 1_000_000_000, digits: 2, unit: 's' },
+] as const;
+
+/** A latency in nanoseconds: `850 ns`, `4.9 µs`, `300 µs`, `4.25 ms`, `186 ms`, `1.25 s`. */
+export function formatLatency(ns: number | undefined): string {
+  if (ns === undefined) {
+    return '—';
+  }
+  const scale = LATENCY_SCALES.find((s) => ns < s.below) ?? LATENCY_SCALES.at(-1);
+  return scale ? `${(ns / scale.divisor).toFixed(scale.digits)} ${scale.unit}` : '—';
+}
+
+/** An approximate share: `≈ 88%`, `< 1%`. */
+export function formatShare(share: number | undefined): string {
+  if (share === undefined) {
+    return '—';
+  }
+  const percent = share * 100;
+  return percent < 1 ? '< 1%' : `≈ ${Math.round(percent)}%`;
+}
+
+/** A window length: `15 min`, `2 h`, `90 s`. */
+export function formatWindow(seconds: number): string {
+  if (seconds < 120) {
+    return `${seconds} s`;
+  }
+  if (seconds < 7200) {
+    return `${Math.round(seconds / 60)} min`;
+  }
+  return `${Math.round(seconds / 3600)} h`;
+}
+
+/** The step's latency label for `percentile`: `p99 latency`, `Mean latency`. */
+export function percentileLabel(percentile: StepPercentile): string {
+  return percentile === 'mean' ? 'Mean' : percentile;
+}
+
+// ── Card summary ─────────────────────────────────────────────────────────
+
+/** What a canvas card's metrics footer shows. */
+export type StepCardSummary = {
+  primary: string;
+  secondary?: string;
+  /** A short note between the two: a drop/split ratio, a container's step count. */
+  chip?: string;
+  tone: 'default' | 'muted' | 'error';
+  /** Latency heat (latency mode) or `error` (errors mode). */
+  tint: StepTier | 'error';
+  /** Spoken and tooltip text: the numbers with their meaning. */
+  description: string;
+};
+
+const NO_DATA: StepCardSummary = {
+  primary: 'No data',
+  tone: 'muted',
+  tint: 'none',
+  description: 'No metrics for this step in the selected window.',
+};
+
+const percentText = (value: number): string => {
+  const percent = value * 100;
+  if (percent < 1) {
+    return '<1%';
+  }
+  return percent < 10 ? `${Number(percent.toPrecision(2))}%` : `${Math.round(percent)}%`;
+};
+
+function stepsChip(m: StepMetrics): string | undefined {
+  return m.container && m.nested > 0 ? `${m.nested} ${m.nested === 1 ? 'step' : 'steps'}` : undefined;
+}
+
+function latencySummary(m: StepMetrics, percentile: StepPercentile): StepCardSummary {
+  const latency = formatLatency(m.latency[percentile]);
+  const rate = formatRate(m.rateIn ?? m.rateOut);
+  const pct = percentileLabel(percentile);
+  if (m.binding.topLevelInput) {
+    return {
+      primary: `${latency} end to end`,
+      secondary: rate,
+      tone: 'default',
+      tint: 'none',
+      description: `${pct} end-to-end latency ${latency}, read to ack. ${rate} read.`,
+    };
+  }
+  if (m.idle) {
+    return {
+      primary: 'No traffic',
+      secondary: '0/s',
+      tone: 'muted',
+      tint: 'none',
+      description: 'No messages in the window.',
+    };
+  }
+  const share = m.share === undefined ? undefined : formatShare(m.share);
+  const chip = stepsChip(m);
+  return {
+    primary: share ? `${latency} · ${share}` : latency,
+    secondary: rate,
+    ...(chip ? { chip } : {}),
+    tone: 'default',
+    tint: m.tier,
+    description: [
+      `${pct} latency ${latency} per batch`,
+      share ? `${share} of end to end` : undefined,
+      chip ? `includes ${chip}` : undefined,
+      `${rate} in`,
+    ]
+      .filter(Boolean)
+      .join(', '),
+  };
+}
+
+// Two rates side by side: `12/s calls · 3/s misses`.
+function pairSummary(first: string, second: string, chip?: string, muted = false): StepCardSummary {
+  return {
+    primary: first,
+    secondary: second,
+    ...(chip ? { chip } : {}),
+    tone: muted ? 'muted' : 'default',
+    tint: 'none',
+    description: [first, second, chip].filter(Boolean).join(', '),
+  };
+}
+
+function changeChip(m: StepMetrics): string | undefined {
+  const change = flowChange(m);
+  if (!change) {
+    return;
+  }
+  return change.kind === 'drop' ? `${percentText(1 - change.ratio)} dropped` : `×${change.ratio.toFixed(1)} split`;
+}
+
+function throughputSummary(m: StepMetrics): StepCardSummary {
+  const kind = counterKind(m.binding);
+  if (kind === 'cache') {
+    return pairSummary(`${formatRate(m.rateIn)} calls`, `${formatRate(m.cacheMisses)} misses`);
+  }
+  if (kind === 'rate_limit') {
+    return pairSummary(`${formatRate(m.rateIn)} checks`, `${formatRate(m.throttled)} throttled`);
+  }
+  if (kind === 'input' || kind === 'output') {
+    const text = `${formatRate(m.rateOut)} ${kind === 'input' ? 'read' : 'written'}`;
+    const chip = stepsChip(m);
+    return { primary: text, ...(chip ? { chip } : {}), tone: 'default', tint: 'none', description: text };
+  }
+  return pairSummary(`${formatRate(m.rateIn)} in`, `${formatRate(m.rateOut)} out`, changeChip(m), m.idle);
+}
+
+function errorsSummary(m: StepMetrics): StepCardSummary {
+  const what = counterKind(m.binding) === 'input' ? 'connection errors' : 'errors';
+  if (m.errors === undefined) {
+    return { ...NO_DATA, primary: '—', description: `No ${what} reported.` };
+  }
+  if (m.errors === 0) {
+    return { primary: `No ${what}`, tone: 'muted', tint: 'none', description: `No ${what} in the window.` };
+  }
+  const rate = formatRate(m.errors);
+  const ofMessages = m.rateIn ? `${percentText(m.errors / m.rateIn)} of msgs` : undefined;
+  return {
+    primary: `${rate} ${what}`,
+    ...(ofMessages ? { secondary: ofMessages } : {}),
+    tone: 'error',
+    tint: 'error',
+    description: [`${rate} ${what}`, ofMessages, m.container ? 'including the steps it holds' : undefined]
+      .filter(Boolean)
+      .join(', '),
+  };
+}
+
+/** The footer a node's card shows in `mode`. */
+export function stepCardSummary(
+  m: StepMetrics | undefined,
+  mode: StepMetricsMode,
+  percentile: StepPercentile
+): StepCardSummary {
+  if (!m || m.source === 'none') {
+    return NO_DATA;
+  }
+  if (m.source === 'shared') {
+    return {
+      primary: 'Shared resource',
+      secondary: `${m.binding.sharedBy} uses`,
+      tone: 'muted',
+      tint: 'none',
+      description: `Runs the ${m.binding.label} resource, which ${m.binding.sharedBy} components share. Its card shows their combined numbers.`,
+    };
+  }
+  if (mode === 'throughput') {
+    return throughputSummary(m);
+  }
+  return mode === 'errors' ? errorsSummary(m) : latencySummary(m, percentile);
+}

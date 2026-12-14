@@ -86,6 +86,7 @@ import { PipelineStructureTree } from './pipeline-structure-tree';
 import { PipelineThroughputCard } from './pipeline-throughput-card';
 import { type SaveContext, type SaveIntent, unsavedChangesCopy } from './save-actions';
 import { ScrollShadow } from './scroll-shadow';
+import type { StepMetricsSource } from './step-metrics-panel';
 import { TemplateGalleryCta } from './template-cta';
 import { useDeprecationMarkers } from './use-deprecation-markers';
 import { useEditorAutosave } from './use-editor-autosave';
@@ -786,12 +787,21 @@ type LaneTab = {
 const isVisualEditorFeatureEnabled = (): boolean =>
   isFeatureFlagEnabled('enableRpcnVisualEditor') && isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded();
 
+// The page's search params: the serverless flag, and a shared link's step on the Visual tab.
+type PipelinePageSearch = { serverless?: string; view?: string; step?: string; stepLabel?: string };
+
 export default function PipelinePage() {
   const { pipelineId } = usePipelineMode();
   const isVisualEditorEnabled = isVisualEditorFeatureEnabled();
+  const search = useSearch({ strict: false }) as PipelinePageSearch;
+  const opensVisual = isVisualEditorEnabled && search.view === 'visual';
   // Keyed by pipeline id so each pipeline gets a fresh editor store.
   return (
-    <PipelineEditorProvider initialEditLane={isVisualEditorEnabled ? 'visual' : 'yaml'} key={pipelineId ?? 'create'}>
+    <PipelineEditorProvider
+      initialEditLane={isVisualEditorEnabled ? 'visual' : 'yaml'}
+      initialViewLane={opensVisual ? 'visual' : 'monitor'}
+      key={pipelineId ?? 'create'}
+    >
       <PipelinePageContent />
     </PipelineEditorProvider>
   );
@@ -802,11 +812,13 @@ type PipelineForm = UseFormReturn<PipelineFormValues>;
 /** Route and feature-flag inputs the page branches on. */
 function usePipelinePageConfig() {
   const { mode, pipelineId } = usePipelineMode();
-  const search = useSearch({ strict: false }) as { serverless?: string };
+  const search = useSearch({ strict: false }) as PipelinePageSearch;
   return {
     mode,
     pipelineId,
     isServerlessMode: search.serverless === 'true',
+    isStepMetricsEnabled: isFeatureFlagEnabled('enableRpcnStepMetrics'),
+    linkedStep: search.step ? { path: search.step, label: search.stepLabel } : undefined,
     isSlashMenuEnabled: isFeatureFlagEnabled('enableConnectSlashMenu'),
     isPipelineDiagramsEnabled: isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded(),
     isVisualEditorEnabled: isVisualEditorFeatureEnabled(),
@@ -1753,6 +1765,13 @@ function PipelineLaneTabs({ page, expanded, onToggleExpanded }: PageSectionProps
   );
 }
 
+// Per-step metrics for a deployed pipeline's Visual tab; a draft has never run, so it has none.
+function stepMetricsSourceOf({ config, server }: PipelinePageModel): StepMetricsSource | undefined {
+  return config.isStepMetricsEnabled && server.pipeline && !server.editingDraft
+    ? { pipeline: server.pipeline, initialStep: config.linkedStep }
+    : undefined;
+}
+
 function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
   const { config, editorState, server, saveSession, documentSession, actions, lanes } = page;
   const { mode } = config;
@@ -1798,6 +1817,7 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
             mode="view"
             onNavigateToYaml={lanes.goToYamlNode}
             onYamlChange={setYamlContent}
+            stepMetrics={stepMetricsSourceOf(page)}
             yamlContent={pipeline.configYaml}
           />
         ) : null}

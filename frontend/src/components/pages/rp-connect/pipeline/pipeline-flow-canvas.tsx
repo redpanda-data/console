@@ -26,6 +26,7 @@ import {
 import { useThemeAppearance } from 'hooks/use-theme-appearance';
 import {
   memo,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useCallback,
@@ -40,6 +41,7 @@ import { InvalidConfigNotice } from './invalid-config-notice';
 import type { FlowCardData } from './pipeline-flow-canvas-nodes';
 import { flowEdgeTypes, flowNodeTypes, sectionAccent } from './pipeline-flow-canvas-nodes';
 import { PipelineFlowSkeleton } from './pipeline-flow-skeleton';
+import type { CardStepMetrics } from './step-metrics-card';
 import { useResilientParse } from './use-resilient-parse';
 import { computeGraphLayout, type FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import { buildChildrenMap, type PipelineFlowNode } from '../utils/pipeline-flow-parser';
@@ -990,6 +992,8 @@ type CanvasCallbacks = {
   flashToken?: number;
   /** Node ids present on the previous render — anything new is "appearing". */
   previousIds: ReadonlySet<string>;
+  /** Metrics footers by node id. */
+  stepCards?: ReadonlyMap<string, CardStepMetrics>;
 };
 
 // Edit-mode fixes for a card's missing pieces: an empty section, a missing topic or SASL user.
@@ -1063,6 +1067,7 @@ function applyStatusMarks(data: FlowCardData, node: Node, cb: CanvasCallbacks): 
 
 export function injectNodeData(node: Node, cb: CanvasCallbacks): Node {
   const data = { ...node.data } as FlowCardData;
+  data.stepMetrics = cb.stepCards?.get(node.id);
   applyInteractionState(data, node, cb);
   applyStatusMarks(data, node, cb);
   wireConnectorActions(data, cb);
@@ -1102,8 +1107,8 @@ function LegendChipSwatch({ color }: { color: string }) {
 }
 
 // Explains the diagram vocabulary; only the kinds present in the current diagram are listed.
-function FlowLegend({ flags }: { flags: LegendFlags }) {
-  if (!(flags.condition || flags.error || flags.reference)) {
+function FlowLegend({ flags, extra }: { flags: LegendFlags; extra?: ReactNode }) {
+  if (!(flags.condition || flags.error || flags.reference || extra)) {
     return null;
   }
   return (
@@ -1131,6 +1136,7 @@ function FlowLegend({ flags }: { flags: LegendFlags }) {
           Uses resource
         </div>
       ) : null}
+      {extra}
     </div>
   );
 }
@@ -1145,6 +1151,8 @@ type DecorateEdgeOptions = {
   onSlotInsert?: (payload: FlowInsertPayload) => void;
   /** Click a routing-condition label to edit its case (`selectId`/`selectTarget` on the edge). */
   onSelectNode?: (nodeId: string, target: EditTarget, caseTarget?: EditTarget) => void;
+  /** Stroke width of a flow edge from the messages per second it carries (metrics on). */
+  edgeWidth?: (source: string, target: string) => number | undefined;
 };
 
 // Reference edges are context lines: never below the "faint" tier, highlighted when an endpoint is active.
@@ -1184,13 +1192,19 @@ function withLabelClick(edge: Edge, onSelectNode: DecorateEdgeOptions['onSelectN
   return { ...edge, data: { ...edge.data, onLabelClick: () => onSelectNode(selectId, selectTarget) } };
 }
 
+// A flow edge's stroke width from its rate; reference edges keep theirs.
+function withRateWidth(edge: Edge, { edgeWidth }: DecorateEdgeOptions): Edge {
+  const rateWidth = edgeWidth && !edge.id.startsWith('ref-') ? edgeWidth(edge.source, edge.target) : undefined;
+  return rateWidth === undefined ? edge : { ...edge, data: { ...edge.data, rateWidth } };
+}
+
 // Per-render edge styling: reference edges stay faint until an endpoint is active; a selection
 // emphasizes its own edges and dims the rest; graph edges get their insert (+) handler.
 export function decorateEdges(edges: Edge[], options: DecorateEdgeOptions): Edge[] {
   const { selectedScope, hoveredScope } = options;
   const activeScope = selectedScope ?? hoveredScope;
   return edges.map((edge) => {
-    const next = withLabelClick(withInsertHandler(edge, options), options.onSelectNode);
+    const next = withRateWidth(withLabelClick(withInsertHandler(edge, options), options.onSelectNode), options);
     if (next.id.startsWith('ref-')) {
       return decorateReferenceEdge(next, activeScope);
     }
@@ -1254,11 +1268,19 @@ type PipelineFlowCanvasProps = {
   onAddSasl?: (section: string, componentName: string) => void;
   /** Set or clear an input's stop condition (`read_until`) from its card's stop row. */
   onSetStopCondition?: (nodeId: string, draft: StopConditionDraft | null) => boolean;
+  /** Per-step metrics overlay (view mode): card footers, edge widths and their legend. */
+  stepMetrics?: CanvasStepMetrics;
+};
+
+export type CanvasStepMetrics = {
+  cards: ReadonlyMap<string, CardStepMetrics>;
+  edgeWidth?: (source: string, target: string) => number | undefined;
+  legend?: ReactNode;
 };
 
 // Layout-derived canvas geometry: the Dagre pass plus its pan extent, size and legend vocabulary.
-function layoutCanvasGraph(nodes: PipelineFlowNode[], editable: boolean) {
-  const layout = computeGraphLayout(nodes, editable);
+function layoutCanvasGraph(nodes: PipelineFlowNode[], editable: boolean, metricsRows: boolean) {
+  const layout = computeGraphLayout(nodes, editable, metricsRows);
 
   const margin = PAN_PADDING;
   const bounds = contentBounds(layout.rfNodes);
@@ -1296,7 +1318,7 @@ function tryCatchPairsOf(layoutEdges: Edge[]): Map<string, string> {
 }
 
 // Parses (debounced, holding the last good graph) and lays out the YAML, plus each node's scope.
-function useCanvasGraph(configYaml: string, editable: boolean) {
+function useCanvasGraph(configYaml: string, editable: boolean, metricsRows: boolean) {
   const debouncedYaml = useLeadingDebouncedValue(configYaml, PARSE_DEBOUNCE_MS);
   const { nodes, error, showingStale } = useResilientParse(debouncedYaml);
 
@@ -1321,8 +1343,9 @@ function useCanvasGraph(configYaml: string, editable: boolean) {
   );
 
   // Expensive layout memo: the full Dagre pass plus everything derived from its geometry (pan
-  // extent, legend). Keyed only on parsed nodes + edit mode, so decoration changes never re-run layout.
-  const layout = useMemo(() => layoutCanvasGraph(nodes, editable), [nodes, editable]);
+  // extent, legend). Keyed only on parsed nodes, edit mode and the metrics rows, so decoration changes
+  // never re-run layout.
+  const layout = useMemo(() => layoutCanvasGraph(nodes, editable, metricsRows), [nodes, editable, metricsRows]);
   const tryCatchPairs = useMemo(() => tryCatchPairsOf(layout.layoutEdges), [layout.layoutEdges]);
   return { ...layout, error, showingStale, scopeOf, tryCatchPairs };
 }
@@ -1386,6 +1409,7 @@ function useDecoratedNodes({
   unsavedNodeIds,
   flashNodeIds,
   flashToken,
+  stepCards,
 }: DecoratedNodesOptions): Node[] {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(new Set());
   const toggleCollapse = useCallback((nodeId: string) => {
@@ -1422,6 +1446,7 @@ function useDecoratedNodes({
       flashNodeIds,
       flashToken,
       previousIds: previousIdsRef.current,
+      stepCards,
     };
     return focusDimNodes(
       layoutNodes.map((node: Node) => injectNodeData(node, callbacks)),
@@ -1446,6 +1471,7 @@ function useDecoratedNodes({
     onSetStopCondition,
     showingStale,
     scopeOf,
+    stepCards,
   ]);
 
   // Record the committed node ids so the next render can tell which nodes are new.
@@ -1475,6 +1501,7 @@ export function PipelineFlowCanvas({
   onAddTopic,
   onAddSasl,
   onSetStopCondition,
+  stepMetrics,
 }: PipelineFlowCanvasProps) {
   // Hovering a node lights up its (otherwise faint) resource-reference edges.
   const [hoveredNodeId, setHoveredNodeId] = useState<string | undefined>();
@@ -1495,7 +1522,7 @@ export function PipelineFlowCanvas({
     contentHeight,
     legend,
     tryCatchPairs,
-  } = useCanvasGraph(configYaml, Boolean(onSlotInsert));
+  } = useCanvasGraph(configYaml, Boolean(onSlotInsert), stepMetrics !== undefined);
   const rfNodes = useDecoratedNodes({
     layoutNodes,
     scopeOf,
@@ -1512,6 +1539,7 @@ export function PipelineFlowCanvas({
     unsavedNodeIds,
     flashNodeIds,
     flashToken,
+    stepCards: stepMetrics?.cards,
   });
   const { measuredNodes, onNodesChange } = useMeasuredNodes(rfNodes);
 
@@ -1525,8 +1553,9 @@ export function PipelineFlowCanvas({
         onInsert,
         onSlotInsert,
         onSelectNode,
+        edgeWidth: stepMetrics?.edgeWidth,
       }),
-    [layoutEdges, scopeOf, selectedNodeId, hoveredNodeId, onInsert, onSlotInsert, onSelectNode]
+    [layoutEdges, scopeOf, selectedNodeId, hoveredNodeId, onInsert, onSlotInsert, onSelectNode, stepMetrics?.edgeWidth]
   );
 
   if (rfNodes.length === 0) {
@@ -1609,7 +1638,7 @@ export function PipelineFlowCanvas({
           <ZoomTool minZoom={minZoom} mode={zoomMode} setMode={setZoomMode} />
         </ReactFlow>
       </ReactFlowProvider>
-      <FlowLegend flags={legend} />
+      <FlowLegend extra={stepMetrics?.legend} flags={legend} />
     </div>
   );
 }

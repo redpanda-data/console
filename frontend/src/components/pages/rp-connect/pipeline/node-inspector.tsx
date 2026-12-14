@@ -139,6 +139,8 @@ type NodeInspectorProps = {
   stop?: { slot: StopSlot; effective: InputEndBehavior; isGroup?: boolean };
   /** Set or clear that stop condition; absent in read-only mode. */
   onSetStopCondition?: (draft: StopConditionDraft | null) => boolean;
+  /** Live metrics of the step (view mode), under the header. */
+  metricsSection?: ReactNode;
 };
 
 /** The inspector's pending-edit hooks, registered into the panel's `commitRef`. */
@@ -525,6 +527,7 @@ function ComponentInspector(props: ComponentInspectorProps) {
         />
       ) : null}
       {props.deprecations?.length ? <DeprecatedComponentBanner messages={props.deprecations} /> : null}
+      {props.metricsSection}
       {stop ? (
         <StopConditionSection
           effective={stop.effective}

@@ -1,0 +1,289 @@
+/**
+ * Copyright 2026 Redpanda Data, Inc.
+ *
+ * Use of this software is governed by the Business Source License
+ * included in the file https://github.com/redpanda-data/redpanda/blob/dev/licenses/bsl.md
+ *
+ * As of the Change Date specified in that file, in accordance with
+ * the Business Source License, use of this software will be governed
+ * by the Apache License, Version 2.0
+ */
+
+import { create } from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { createRouterTransport } from '@connectrpc/connect';
+import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
+import userEvent from '@testing-library/user-event';
+import type { ComponentList } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
+import {
+  DataPointSchema,
+  type ExecuteInstantQueryRequest,
+  ExecuteInstantQueryResponseSchema,
+  ExecuteRangeQueryResponseSchema,
+  InstantResultSchema,
+  ListQueriesResponseSchema,
+  QueryMetadataSchema,
+  TimeSeriesSchema,
+} from 'protogen/redpanda/api/dataplane/v1alpha3/observability_pb';
+import {
+  executeInstantQuery,
+  executeRangeQuery,
+  listQueries,
+} from 'protogen/redpanda/api/dataplane/v1alpha3/observability-ObservabilityService_connectquery';
+import type { ReactNode } from 'react';
+import { render, screen, waitFor, within } from 'test-utils';
+
+import type { CanvasStepMetrics } from './pipeline-flow-canvas';
+import { type StepMetricsSource, stepLink } from './step-metrics-panel';
+import { PipelineEditorProvider } from './use-pipeline-editor-store';
+import { VisualEditorPanel } from './visual-editor-panel';
+import type { StepBinding } from '../utils/step-metrics';
+
+// React Flow can't measure under Happy DOM: list each card's metrics footer and offer node selection.
+function MockPipelineFlowCanvas(props: {
+  stepMetrics?: CanvasStepMetrics;
+  onSelectNode?: (id: string, target: unknown) => void;
+}) {
+  return (
+    <div data-testid="flow-canvas">
+      {[...(props.stepMetrics?.cards ?? [])].map(([id, card]) => (
+        <div data-slowest={card.slowest ? 'yes' : 'no'} data-testid={`card-${id}`} key={id}>
+          {card.primary}
+          {card.secondary ? ` | ${card.secondary}` : ''}
+        </div>
+      ))}
+      {props.stepMetrics?.legend ? <div data-testid="legend">{props.stepMetrics.legend}</div> : null}
+      <button onClick={() => props.onSelectNode?.('proc-1', { kind: 'processor', index: 1 })} type="button">
+        select-proc1
+      </button>
+    </div>
+  );
+}
+
+rs.mock('./pipeline-flow-canvas', () => ({
+  PipelineFlowCanvas: MockPipelineFlowCanvas,
+}));
+
+function MockYamlEditor(props: { value?: string }) {
+  return <textarea data-testid="node-yaml" readOnly value={props.value || ''} />;
+}
+
+rs.mock('components/ui/yaml/yaml-editor', () => ({
+  ...rs.requireActual<typeof import('components/ui/yaml/yaml-editor')>('components/ui/yaml/yaml-editor'),
+  YamlEditor: MockYamlEditor,
+}));
+
+rs.mock('react-query/api/secret', () => ({
+  useListSecretsQuery: () => ({ data: { secrets: [] } }),
+}));
+
+// recharts ResponsiveContainer needs measured dimensions.
+function ResponsiveContainerStub({ children }: { children: ReactNode }) {
+  return <div>{children}</div>;
+}
+
+rs.mock('recharts', () => ({
+  ...rs.requireActual<typeof import('recharts')>('recharts'),
+  ResponsiveContainer: ResponsiveContainerStub,
+}));
+
+const YAML = `input:
+  generate:
+    mapping: root = {}
+pipeline:
+  processors:
+    - mapping: root = this
+    - label: enrich
+      mapping: root.n = 1
+output:
+  drop: {}
+`;
+
+const NOW = new Date(2026, 11, 14, 12, 0, 0).getTime();
+
+const STEP_QUERIES = ['connect_step_rates', 'connect_step_latency', 'connect_step_series'];
+
+type Row = { path: string; label?: string; received?: number; sent?: number; errors?: number; p99?: number };
+
+const ROWS: Row[] = [
+  { path: 'root.input', received: 50, p99: 900_000 },
+  { path: 'root.pipeline.processors.0', received: 50, sent: 50, errors: 0, p99: 20_000 },
+  { path: 'root.pipeline.processors.1', label: 'enrich', received: 50, sent: 50, errors: 5, p99: 380_000 },
+  { path: 'root.output', sent: 50, errors: 0, p99: 2000 },
+];
+
+const sample = (labels: Record<string, string>, value: number) =>
+  create(InstantResultSchema, { name: 'default', labels, value: create(DataPointSchema, { value }) });
+
+const seriesLabels = (row: Row) => ({ path: row.path, ...(row.label ? { label: row.label } : {}) });
+
+function instantResults(request: ExecuteInstantQueryRequest) {
+  if (request.queryName === 'connect_step_latency') {
+    return ROWS.flatMap((row) =>
+      row.p99 === undefined ? [] : [sample({ ...seriesLabels(row), quantile: '0.99' }, row.p99)]
+    );
+  }
+  const rates = ROWS.flatMap((row) =>
+    (['received', 'sent', 'errors'] as const).flatMap((metric) => {
+      const value = row[metric];
+      return value === undefined ? [] : [sample({ ...seriesLabels(row), metric }, value)];
+    })
+  );
+  return [sample({ metric: 'replicas' }, 2), ...rates];
+}
+
+function buildTransport(queryNames: string[]) {
+  const instant = rs.fn((request: ExecuteInstantQueryRequest) =>
+    create(ExecuteInstantQueryResponseSchema, { results: instantResults(request) })
+  );
+  const range = rs.fn(() =>
+    create(ExecuteRangeQueryResponseSchema, {
+      results: [
+        create(TimeSeriesSchema, {
+          name: 'default',
+          labels: { metric: 'latency', quantile: '0.99' },
+          values: [0, 1, 2].map((i) =>
+            create(DataPointSchema, { timestamp: timestampFromMs(NOW - (3 - i) * 60_000), value: 300_000 + i })
+          ),
+        }),
+      ],
+    })
+  );
+  const transport = createRouterTransport(({ rpc }) => {
+    rpc(listQueries, () =>
+      create(ListQueriesResponseSchema, {
+        queries: queryNames.map((name) => create(QueryMetadataSchema, { name, tags: { category: 'pipeline-steps' } })),
+      })
+    );
+    rpc(executeInstantQuery, instant);
+    rpc(executeRangeQuery, range);
+  });
+  return { transport, instant, range };
+}
+
+const deployed = (updatedMsAgo = 60 * 60 * 1000): StepMetricsSource['pipeline'] => ({
+  id: 'd0abcdefghijklmnopqr',
+  updateTime: timestampFromMs(NOW - updatedMsAgo),
+});
+
+function renderView({
+  queryNames = STEP_QUERIES,
+  source = { pipeline: deployed() },
+  onNavigateToYaml = rs.fn(),
+}: {
+  queryNames?: string[];
+  source?: StepMetricsSource;
+  onNavigateToYaml?: () => void;
+} = {}) {
+  const { transport, instant, range } = buildTransport(queryNames);
+  render(
+    <PipelineEditorProvider>
+      <VisualEditorPanel
+        componentList={{} as ComponentList}
+        components={[]}
+        mode="view"
+        onNavigateToYaml={onNavigateToYaml}
+        onYamlChange={rs.fn()}
+        stepMetrics={source}
+        yamlContent={YAML}
+      />
+    </PipelineEditorProvider>,
+    { transport }
+  );
+  return { instant, range, onNavigateToYaml };
+}
+
+describe('per-step metrics on the Visual tab', () => {
+  beforeEach(() => {
+    rs.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    rs.useRealTimers();
+  });
+
+  test('shows each step its own numbers, the end-to-end latency on the input, and the slowest step', async () => {
+    const { instant } = renderView();
+    expect(await screen.findByText('900 µs end to end | 50/s')).toHaveAttribute('data-testid', 'card-input-0');
+    expect(screen.getByTestId('card-proc-0')).toHaveTextContent('20 µs · ≈ 2% | 50/s');
+    expect(screen.getByTestId('card-proc-1')).toHaveTextContent('380 µs · ≈ 42% | 50/s');
+    expect(screen.getByTestId('card-proc-1')).toHaveAttribute('data-slowest', 'yes');
+    expect(screen.getByTestId('card-proc-0')).toHaveAttribute('data-slowest', 'no');
+    expect(screen.getByTestId('step-metrics-status')).toHaveTextContent('All 2 replicas');
+    // Both queries are scoped to the pipeline over the default 15 minutes.
+    expect(instant.mock.calls[0]?.[0].params?.filters).toEqual({ pipeline_id: 'd0abcdefghijklmnopqr', window: '900s' });
+  });
+
+  test('switches every card to errors, including the step that fails', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText('900 µs end to end | 50/s');
+    await user.click(screen.getByRole('button', { name: 'Errors' }));
+    expect(screen.getByTestId('card-proc-1')).toHaveTextContent('5/s errors | 10% of msgs');
+    expect(screen.getByTestId('card-proc-0')).toHaveTextContent('No errors');
+    expect(screen.getByTestId('card-proc-1')).toHaveAttribute('data-slowest', 'no');
+  });
+
+  test('shows the selected step its path, label, share and replicas', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText('900 µs end to end | 50/s');
+    await user.click(screen.getByText('select-proc1'));
+    const detail = await screen.findByTestId('step-metrics-detail');
+    expect(within(detail).getByTestId('step-metrics-path')).toHaveTextContent(
+      'root.pipeline.processors.1 · label enrich'
+    );
+    expect(within(detail).getByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
+    expect(within(detail).getByText('Replicas').nextSibling).toHaveTextContent('2');
+  });
+
+  test('charts the selected step by its own path and label, and opens it in YAML', async () => {
+    const user = userEvent.setup();
+    const { onNavigateToYaml, range } = renderView();
+    await screen.findByText('900 µs end to end | 50/s');
+    await user.click(screen.getByText('select-proc1'));
+    await waitFor(() => expect(range).toHaveBeenCalled());
+    expect(range.mock.calls[0]?.[0]).toMatchObject({
+      params: { filters: { path: 'root.pipeline.processors.1', label: 'enrich' } },
+    });
+    await user.click(screen.getByRole('button', { name: 'Show in YAML' }));
+    expect(onNavigateToYaml).toHaveBeenCalled();
+  });
+
+  test('links to a step by path and label', () => {
+    const binding = { path: 'root.pipeline.processors.1', label: 'enrich' } as StepBinding;
+    const link = new URL(stepLink(binding, 'https://cloud.example/pipelines/p1?serverless=true&stepLabel=old'));
+    expect(Object.fromEntries(link.searchParams)).toEqual({
+      serverless: 'true',
+      view: 'visual',
+      step: 'root.pipeline.processors.1',
+      stepLabel: 'enrich',
+    });
+    const unlabelled = new URL(stepLink({ path: 'root.output' } as StepBinding, link.toString()));
+    expect(unlabelled.searchParams.get('stepLabel')).toBeNull();
+  });
+
+  test('selects the step a shared link points at', async () => {
+    renderView({
+      source: { pipeline: deployed(), initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' } },
+    });
+    expect(await screen.findByTestId('step-metrics-path')).toHaveTextContent(
+      'root.pipeline.processors.1 · label enrich'
+    );
+  });
+
+  test('waits for two minutes of data after a config update', async () => {
+    const { instant } = renderView({ source: { pipeline: deployed(30_000) } });
+    expect(await screen.findByTestId('step-metrics-status')).toHaveTextContent('Collecting data');
+    expect(screen.getByTestId('card-proc-0')).toHaveTextContent('Collecting data…');
+    expect(instant).not.toHaveBeenCalled();
+  });
+
+  test('stays out of the way on a cluster without the per-step queries', async () => {
+    renderView({ queryNames: ['connect_pipeline_input_received'] });
+    await waitFor(() => expect(screen.getByTestId('flow-canvas')).toBeInTheDocument());
+    // Let the catalog answer before checking that nothing appeared.
+    await waitFor(() => expect(screen.queryByTestId('step-metrics-toolbar')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('card-proc-0')).not.toBeInTheDocument();
+  });
+});

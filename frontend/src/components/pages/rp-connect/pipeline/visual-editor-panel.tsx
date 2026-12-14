@@ -43,6 +43,13 @@ import { PipelineFlowCanvas } from './pipeline-flow-canvas';
 import { PipelineFlowSkeleton } from './pipeline-flow-skeleton';
 import { type PipelineProblem, PipelineProblemsPanel } from './pipeline-problems-panel';
 import { PipelineUnsavedPanel } from './pipeline-unsaved-panel';
+import {
+  StepMetricsInspectorSection,
+  type StepMetricsSource,
+  StepMetricsToolbar,
+  type StepMetricsView,
+  useStepMetricsView,
+} from './step-metrics-panel';
 import { TemplateGalleryCta } from './template-cta';
 import { usePipelineEditorStore } from './use-pipeline-editor-store';
 import { AddConnectorDialog } from '../onboarding/add-connector-dialog';
@@ -437,6 +444,8 @@ type VisualEditorPanelProps = {
   onNavigateToYaml?: (nodeId: string) => void;
   /** The pipeline config is still loading — the canvas shows a skeleton until it's ready. */
   isLoading?: boolean;
+  /** A deployed pipeline (view mode): show live per-step metrics on the canvas. */
+  stepMetrics?: StepMetricsSource;
 };
 
 type NodeRef = { id: string; target: EditTarget; caseTarget?: EditTarget };
@@ -1222,6 +1231,7 @@ type CanvasStageProps = Pick<
   entryPoints: SelectionEntryPoints;
   missingSecrets: string[];
   onAddSecrets: () => void;
+  metrics: StepMetricsView;
 };
 
 // The canvas with its floating overlays: history toolbar, problems/unsaved panels, template entry point.
@@ -1241,6 +1251,7 @@ function CanvasStage({
   entryPoints,
   missingSecrets,
   onAddSecrets,
+  metrics,
 }: CanvasStageProps) {
   const { selected, focus, selectAndReveal } = selection;
   const setStop = useSetStopCondition(yamlContent, overview.flowNodes, selection, onYamlChange);
@@ -1250,69 +1261,75 @@ function CanvasStage({
   );
 
   return (
-    <div className="relative min-w-0 flex-1">
-      {/* Don't mount the canvas pre-hydration — its parse debounce would briefly render a placeholder graph. */}
-      {isLoading ? (
-        <PipelineFlowSkeleton />
-      ) : (
-        <>
-          <PipelineFlowCanvas
-            configYaml={yamlContent}
-            deprecationsByNode={overview.deprecationsByNode}
-            flashNodeIds={history.flash.ids}
-            flashToken={history.flash.token}
-            focusNodeId={focus.id || undefined}
-            focusToken={focus.token}
-            lintErrorsByNode={overview.lintMessagesByNode}
-            onAddConnector={isEditing && onAddConnector ? handleAddConnectorSection : undefined}
-            onAddSasl={isEditing ? onAddSasl : undefined}
-            onAddTopic={isEditing ? onAddTopic : undefined}
-            onClearSelection={entryPoints.clearSelection}
-            onInsert={isEditing ? insert.handleSpineInsert : undefined}
-            onSelectNode={entryPoints.selectFromCanvas}
-            onSetStopCondition={isEditing ? setStop : undefined}
-            onSlotInsert={isEditing ? insert.handleSlotInsert : undefined}
-            selectedNodeId={selected?.id}
-            selectedTargetKind={selected?.target.kind}
-            unsavedNodeIds={overview.unsavedNodeIds}
-          />
-          <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
-            {isEditing ? <HistoryToolbar history={history} /> : null}
-            <PipelineEndChip
-              behavior={overview.pipelineEnd.behavior}
-              onSelectInput={entryPoints.jumpToNodeId}
-              rows={overview.pipelineEnd.rows}
-              status={overview.pipelineEnd.status}
+    <div className="flex min-w-0 flex-1 flex-col">
+      {metrics.shown ? (
+        <StepMetricsToolbar onSettingsChange={metrics.setSettings} settings={metrics.settings} state={metrics.state} />
+      ) : null}
+      <div className="relative min-h-0 flex-1">
+        {/* Don't mount the canvas pre-hydration — its parse debounce would briefly render a placeholder graph. */}
+        {isLoading ? (
+          <PipelineFlowSkeleton />
+        ) : (
+          <>
+            <PipelineFlowCanvas
+              configYaml={yamlContent}
+              deprecationsByNode={overview.deprecationsByNode}
+              flashNodeIds={history.flash.ids}
+              flashToken={history.flash.token}
+              focusNodeId={focus.id || undefined}
+              focusToken={focus.token}
+              lintErrorsByNode={overview.lintMessagesByNode}
+              onAddConnector={isEditing && onAddConnector ? handleAddConnectorSection : undefined}
+              onAddSasl={isEditing ? onAddSasl : undefined}
+              onAddTopic={isEditing ? onAddTopic : undefined}
+              onClearSelection={entryPoints.clearSelection}
+              onInsert={isEditing ? insert.handleSpineInsert : undefined}
+              onSelectNode={entryPoints.selectFromCanvas}
+              onSetStopCondition={isEditing ? setStop : undefined}
+              onSlotInsert={isEditing ? insert.handleSlotInsert : undefined}
+              selectedNodeId={selected?.id}
+              selectedTargetKind={selected?.target.kind}
+              stepMetrics={metrics.shown ? metrics.canvas : undefined}
+              unsavedNodeIds={overview.unsavedNodeIds}
             />
-          </div>
-          <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-2">
-            <PipelineProblemsPanel
-              deprecations={overview.deprecations}
-              missingSecrets={missingSecrets}
-              onAddSecrets={isEditing ? onAddSecrets : undefined}
-              onSelectProblem={(id, target, caseTarget) => selectAndReveal({ id, target, caseTarget })}
-              problems={overview.problems}
-            />
-            <PipelineUnsavedPanel nodes={overview.unsavedNodeList} onSelect={entryPoints.jumpToNodeId} />
-          </div>
-          {onBrowseTemplates ? (
-            <TemplateGalleryCta
-              className="right-auto bottom-6 left-1/2 w-80 max-w-[calc(100%-2rem)] -translate-x-1/2"
-              hint={
-                <>
-                  or press{' '}
-                  <Kbd size="xs" variant="filled">
-                    /
-                  </Kbd>{' '}
-                  to search nodes &amp; actions
-                </>
-              }
-              onBrowseTemplates={onBrowseTemplates}
-              show={isEditing && overview.offerTemplate}
-            />
-          ) : null}
-        </>
-      )}
+            <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
+              {isEditing ? <HistoryToolbar history={history} /> : null}
+              <PipelineEndChip
+                behavior={overview.pipelineEnd.behavior}
+                onSelectInput={entryPoints.jumpToNodeId}
+                rows={overview.pipelineEnd.rows}
+                status={overview.pipelineEnd.status}
+              />
+            </div>
+            <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-2">
+              <PipelineProblemsPanel
+                deprecations={overview.deprecations}
+                missingSecrets={missingSecrets}
+                onAddSecrets={isEditing ? onAddSecrets : undefined}
+                onSelectProblem={(id, target, caseTarget) => selectAndReveal({ id, target, caseTarget })}
+                problems={overview.problems}
+              />
+              <PipelineUnsavedPanel nodes={overview.unsavedNodeList} onSelect={entryPoints.jumpToNodeId} />
+            </div>
+            {onBrowseTemplates ? (
+              <TemplateGalleryCta
+                className="right-auto bottom-6 left-1/2 w-80 max-w-[calc(100%-2rem)] -translate-x-1/2"
+                hint={
+                  <>
+                    or press{' '}
+                    <Kbd size="xs" variant="filled">
+                      /
+                    </Kbd>{' '}
+                    to search nodes &amp; actions
+                  </>
+                }
+                onBrowseTemplates={onBrowseTemplates}
+                show={isEditing && overview.offerTemplate}
+              />
+            ) : null}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -1325,6 +1342,7 @@ type InspectorRailProps = Pick<VisualEditorPanelProps, 'yamlContent' | 'onYamlCh
   insert: NodeInsert;
   entryPoints: SelectionEntryPoints;
   stageDelete: (target: EditTarget) => void;
+  metrics: StepMetricsView;
 };
 
 // Inspector rail. Animate its width (not a transform) so the canvas and its right-anchored
@@ -1341,6 +1359,7 @@ function InspectorRail({
   insert,
   entryPoints,
   stageDelete,
+  metrics,
 }: InspectorRailProps) {
   const { commitRef, commitPending, selectNode, selectAndReveal } = selection;
   const selected = useLiveSelection(selection, yamlContent, overview.flowNodes);
@@ -1366,6 +1385,13 @@ function InspectorRail({
               components={components}
               deprecations={overview.deprecationsByNode.get(selected.id)}
               lintHints={overview.lintByNode.get(selected.id)}
+              metricsSection={
+                <StepMetricsInspectorSection
+                  nodeId={selected.id}
+                  onShowInYaml={entryPoints.openSelectedInYaml}
+                  view={metrics}
+                />
+              }
               nodeId={selected.id}
               onAddTopic={isEditing ? onAddTopic : undefined}
               onApply={onYamlChange}
@@ -1442,6 +1468,33 @@ const DeleteNodeDialog = ({ deletion }: { deletion: PendingDelete }) => {
   );
 };
 
+// The ways into the selection, and the metrics view (whose shared links select a step through them).
+function useEntryPointsAndMetrics({
+  overview,
+  selection,
+  onNavigateToYaml,
+  stepMetrics,
+  isEditing,
+  yamlContent,
+}: {
+  overview: ReturnType<typeof useFlowOverview>;
+  selection: ReturnType<typeof useInspectorSelection>;
+  onNavigateToYaml?: VisualEditorPanelProps['onNavigateToYaml'];
+  stepMetrics?: StepMetricsSource;
+  isEditing: boolean;
+  yamlContent: string;
+}) {
+  const entryPoints = useSelectionEntryPoints(overview.flowNodes, selection, onNavigateToYaml);
+  const metrics = useStepMetricsView({
+    source: stepMetrics,
+    enabled: !isEditing,
+    yaml: yamlContent,
+    nodes: overview.flowNodes,
+    onSelectNode: entryPoints.jumpToNodeId,
+  });
+  return { entryPoints, metrics };
+}
+
 /**
  * The Visual lane: a pannable canvas laying the pipeline out as a left→right flow. In edit mode,
  * contextual actions (add input/output, insert steps, per-node edit/remove) mutate the canonical YAML.
@@ -1459,6 +1512,7 @@ export function VisualEditorPanel({
   onBrowseTemplates,
   onNavigateToYaml,
   isLoading,
+  stepMetrics,
 }: VisualEditorPanelProps) {
   const isEditing = mode !== 'view';
   const selection = useInspectorSelection(yamlContent, onYamlChange);
@@ -1480,7 +1534,14 @@ export function VisualEditorPanel({
     stageDelete: deletion.setPendingDelete,
     dialogOpen: insert.pendingInsert !== null || deletion.pendingDelete !== null || secrets.isSecretsDialogOpen,
   });
-  const entryPoints = useSelectionEntryPoints(overview.flowNodes, selection, onNavigateToYaml);
+  const { entryPoints, metrics } = useEntryPointsAndMetrics({
+    overview,
+    selection,
+    onNavigateToYaml,
+    stepMetrics,
+    isEditing,
+    yamlContent,
+  });
 
   return (
     // reducedMotion="user": the global prefers-reduced-motion CSS can't reach JS-driven motion animations.
@@ -1492,6 +1553,7 @@ export function VisualEditorPanel({
           insert={insert}
           isEditing={isEditing}
           isLoading={isLoading}
+          metrics={metrics}
           missingSecrets={secrets.missingSecrets}
           onAddConnector={onAddConnector}
           onAddSasl={onAddSasl}
@@ -1510,6 +1572,7 @@ export function VisualEditorPanel({
           history={history}
           insert={insert}
           isEditing={isEditing}
+          metrics={metrics}
           onAddTopic={onAddTopic}
           onYamlChange={onYamlChange}
           overview={overview}

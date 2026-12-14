@@ -39,6 +39,7 @@ import { motion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { pluralize, pluralizeWithNumber } from 'utils/string';
 
+import { type CardStepMetrics, SlowestStepBadge, StepMetricsRow, stepMetricsBorder } from './step-metrics-card';
 import { StopRow } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { InputEndBehavior } from '../utils/input-end-behavior';
@@ -246,6 +247,8 @@ export type FlowCardData = {
   endBehavior?: InputEndBehavior;
   /** Set or clear the stop condition (wired by the canvas in edit mode). */
   onSetStopCondition?: (draft: StopConditionDraft | null) => boolean;
+  /** Per-step metrics footer (view mode, metrics on). */
+  stepMetrics?: CardStepMetrics;
 };
 
 // An input's stop row, on cards and broker/sequence markers that can take a stop condition.
@@ -478,6 +481,7 @@ const ComponentCard = ({ data }: { data: FlowCardData }) => {
     <div
       className={cn(
         'cursor-pointer overflow-hidden rounded-lg border border-border bg-card shadow-sm transition-shadow hover:shadow-md',
+        stepMetricsBorder(data.stepMetrics),
         cardRing(data)
       )}
     >
@@ -512,6 +516,7 @@ const ComponentCard = ({ data }: { data: FlowCardData }) => {
       ) : null}
       <MetaRows data={data} />
       <InputStopRow data={data} />
+      <StepMetricsRow metrics={data.stepMetrics} />
     </div>
   );
 };
@@ -524,6 +529,7 @@ const FlowCardNode = ({ data }: { data: FlowCardData }) => {
   return (
     <div className={cn('group relative', data.appeared && APPEAR_ANIM)} ref={ref} style={{ width: FLOW_CARD_WIDTH }}>
       <NodeHandles />
+      <SlowestStepBadge show={data.stepMetrics?.slowest} />
       {card}
       {data.flash ? <FlashPulse token={data.flashToken} /> : null}
     </div>
@@ -710,6 +716,7 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
       <div
         className={cn(
           'flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm transition-shadow hover:shadow-md',
+          stepMetricsBorder(data.stepMetrics),
           cardRing(data)
         )}
       >
@@ -736,6 +743,7 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
           <UnsavedDot show={data.unsaved} />
         </div>
         <InputStopRow data={data} isGroup />
+        <StepMetricsRow metrics={data.stepMetrics} />
         {/* "Add case / Add input" footer row. Edit mode only. */}
         {data.addAction && data.onAddChild ? (
           <button
@@ -829,6 +837,8 @@ type FlowGraphEdgeData = {
   labelT?: number;
   /** A faint, decorative "ghost" edge — drawn lighter. */
   ghost?: boolean;
+  /** Stroke width from the messages per second it carries (metrics on). */
+  rateWidth?: number;
 };
 
 type FlowPoint = { x: number; y: number };
@@ -925,7 +935,7 @@ function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, tar
     d
   );
   const tone: LinkTone = d?.tone ?? 'muted';
-  const width = d?.emphasized ? 4 : 3;
+  const width = (d?.rateWidth ?? 3) + (d?.emphasized ? 1 : 0);
   return (
     <>
       <BaseEdge

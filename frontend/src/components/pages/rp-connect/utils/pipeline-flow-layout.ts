@@ -27,6 +27,7 @@ import {
   type PipelineFlowNode,
   sectionChildren,
 } from './pipeline-flow-parser';
+import { hasStepMetrics } from './step-metrics';
 import type { EditTarget } from './yaml';
 
 // ============================================================================
@@ -80,6 +81,11 @@ const FLOW_META_BLOCK_PAD = 12;
 const FLOW_CONDITION_ROW_H = 30;
 // An input's stop-condition row (StopRow), at the foot of its card or its broker/sequence marker.
 export const FLOW_STOP_ROW_H = 30;
+/** The per-step metrics footer (view mode, metrics on); the node components must match this. */
+export const FLOW_METRICS_ROW_H = 30;
+
+const metricsRowHeight = (node: PipelineFlowNode, metricsRows: boolean): number =>
+  metricsRows && hasStepMetrics(node) ? FLOW_METRICS_ROW_H : 0;
 
 // Label badge and meta block are separately-padded rows; sum individually to track the rendered card.
 function labelAndMetaRowsHeight(node: PipelineFlowNode, dims: FlowDims): number {
@@ -243,10 +249,18 @@ type GraphCtx = {
   dims: FlowDims;
   // Node-based add affordances are only emitted in edit mode; on-edge "+" slots are view-safe already.
   editable: boolean;
+  // Cards carry a metrics footer.
+  metricsRows: boolean;
 };
 
 function addGraphCard(ctx: GraphCtx, node: PipelineFlowNode): string {
-  ctx.gnodes.push({ id: node.id, kind: 'card', node, w: ctx.dims.cardW, h: leafCardHeight(node, ctx.dims) });
+  ctx.gnodes.push({
+    id: node.id,
+    kind: 'card',
+    node,
+    w: ctx.dims.cardW,
+    h: leafCardHeight(node, ctx.dims) + metricsRowHeight(node, ctx.metricsRows),
+  });
   return node.id;
 }
 // In-card add affordance: "Add case" for a switch, "Add <input/output>" for a broker/sequence/parallel.
@@ -281,7 +295,8 @@ function addGraphSplit(
       GRAPH_SPLIT_H +
       (node.caseEditTarget ? FLOW_CONDITION_ROW_H : 0) +
       (hasStopSlot(node) ? FLOW_STOP_ROW_H : 0) +
-      (footerAdd ? GRAPH_SPLIT_FOOTER_H : 0),
+      (footerAdd ? GRAPH_SPLIT_FOOTER_H : 0) +
+      metricsRowHeight(node, ctx.metricsRows),
     childCount: ctx.childrenOf(node.id).length,
     ...(footerAdd ? { footerAdd } : {}),
   });
@@ -612,7 +627,7 @@ function emitSequence(steps: PipelineFlowNode[], ctx: GraphCtx, topLevel = false
   return chain.entry !== undefined && chain.exit !== undefined ? { entry: chain.entry, exit: chain.exit } : null;
 }
 
-function buildPipelineGraph(nodes: PipelineFlowNode[], editable: boolean): GraphCtx {
+function buildPipelineGraph(nodes: PipelineFlowNode[], editable: boolean, metricsRows: boolean): GraphCtx {
   const childrenMap = buildChildrenMap(nodes);
   const ctx: GraphCtx = {
     gnodes: [],
@@ -621,6 +636,7 @@ function buildPipelineGraph(nodes: PipelineFlowNode[], editable: boolean): Graph
     childrenOf: (id) => childrenMap.get(id) ?? [],
     dims: FULL_DIMS,
     editable,
+    metricsRows,
   };
   emitSequence(mainFlowSequence(nodes), ctx, true);
   // Resources are not in the Dagre graph — they're laid out below the flow (see placeResourceDependencies).
@@ -684,7 +700,8 @@ type ResourcePlacement = { resource: PipelineFlowNode; x: number; h: number };
 function placeResources(
   resources: PipelineFlowNode[],
   desiredX: Map<string, number>,
-  startX: number
+  startX: number,
+  metricsRows: boolean
 ): ResourcePlacement[] {
   const ordered = [
     ...resources
@@ -696,7 +713,11 @@ function placeResources(
   let cursor = startX;
   for (const resource of ordered) {
     const x = Math.max(desiredX.get(resource.id) ?? cursor, cursor);
-    placements.push({ resource, x, h: leafCardHeight(resource, FULL_DIMS) });
+    placements.push({
+      resource,
+      x,
+      h: leafCardHeight(resource, FULL_DIMS) + metricsRowHeight(resource, metricsRows),
+    });
     cursor = x + FULL_DIMS.cardW + RESOURCE_GAP;
   }
   return placements;
@@ -767,7 +788,8 @@ function placeResourceDependencies(
   rfNodes: Node[],
   rfEdges: Edge[],
   boxes: Map<string, NodeBox>,
-  bounds: { minX: number; maxX: number; maxY: number }
+  bounds: { minX: number; maxX: number; maxY: number },
+  metricsRows: boolean
 ): { right: number; bottom: number } {
   const resources = sectionChildren(nodes, buildChildrenMap(nodes), 'resource');
   if (resources.length === 0) {
@@ -775,7 +797,7 @@ function placeResourceDependencies(
   }
   const { refs, desiredX } = collectResourceRefs(nodes, buildResourceRefResolver(resources), boxes);
   const lanes: CableLanes = { busTop: bounds.maxY + RES_BUS_GAP, laneY: bounds.maxY + RES_BUS_GAP + RES_ROW_GAP };
-  const placements = placeResources(resources, desiredX, bounds.minX);
+  const placements = placeResources(resources, desiredX, bounds.minX, metricsRows);
   rfNodes.push(...placements.map((p) => resourceCardNode(p, lanes.laneY)));
   rfEdges.push(...resourceCables(refs, placements, boxes, lanes));
   return {
@@ -993,14 +1015,15 @@ function graphRfEdge(ge: GraphEdgeSpec, g: LaidOutGraph): Edge {
 
 export function computeGraphLayout(
   nodes: PipelineFlowNode[],
-  editable = false
+  editable = false,
+  metricsRows = false
 ): {
   rfNodes: Node[];
   rfEdges: Edge[];
   width: number;
   height: number;
 } {
-  const ctx = buildPipelineGraph(nodes, editable);
+  const ctx = buildPipelineGraph(nodes, editable, metricsRows);
   const g = layoutGraph(ctx);
   const { rfNodes, centerById, extent } = placeFlowNodes(ctx, g);
   const rfEdges = ctx.gedges.map((ge) => graphRfEdge(ge, g));
@@ -1010,6 +1033,6 @@ export function computeGraphLayout(
     maxX: Math.max(extent.maxX, inserts.maxX),
     maxY: Math.max(extent.maxY, inserts.maxY),
   };
-  const { right, bottom } = placeResourceDependencies(nodes, rfNodes, rfEdges, centerById, bounds);
+  const { right, bottom } = placeResourceDependencies(nodes, rfNodes, rfEdges, centerById, bounds, metricsRows);
   return { rfNodes, rfEdges, width: Math.max(right, bounds.maxX) - bounds.minX, height: Math.max(bottom, bounds.maxY) };
 }

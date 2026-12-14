@@ -16,6 +16,7 @@ import { useEffect } from 'react';
 import { render, screen, waitFor } from 'test-utils';
 
 import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import type { CardStepMetrics } from './step-metrics-card';
 
 // The merge/join node's tooltip title; matched loosely so wording tweaks don't break the test.
 const JOIN_NAME_RE = /branches reconverge/i;
@@ -127,6 +128,23 @@ describe('the PipelineFlowCanvas — placeholder cards', () => {
   });
 });
 
+const METRICS_PIPELINE = `input:
+  generate:
+    mapping: 'root = {}'
+pipeline:
+  processors:
+    - mapping: root = this
+output:
+  drop: {}`;
+
+const metricsCard = (primary: string, extra: Partial<CardStepMetrics> = {}): CardStepMetrics => ({
+  primary,
+  tone: 'default',
+  tint: 'none',
+  description: `${primary} described`,
+  ...extra,
+});
+
 // Reports each element only once, so nothing re-measures a node after a rebuild: its handle bounds
 // have to survive on their own.
 class MeasureOnceResizeObserver {
@@ -161,6 +179,24 @@ describe('the PipelineFlowCanvas — measured nodes', () => {
       restore();
     }
     rs.stubGlobal('ResizeObserver', ResizeObserverMock);
+  });
+
+  it('widens each edge by the messages per second it carries', async () => {
+    const { container } = render(
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{
+          cards: new Map([['proc-0', metricsCard('380 µs')]]),
+          edgeWidth: (source) => (source === 'input-0' ? 6.5 : 2),
+        }}
+      />
+    );
+    await waitFor(() => {
+      const widths = [...container.querySelectorAll<SVGPathElement>('.react-flow__edge-path')].map((path) =>
+        Number.parseFloat(path.style.strokeWidth)
+      );
+      expect(widths).toEqual(expect.arrayContaining([6.5, 2]));
+    });
   });
 
   it('keeps its edges when a re-render rebuilds the node objects', async () => {
@@ -423,5 +459,37 @@ output:
     (await screen.findByRole('button', { name: STOP_BUTTON_RE })).focus();
     await user.keyboard('{z>}');
     expect(paneCursor()).toBe('zoom-in');
+  });
+});
+
+describe('the PipelineFlowCanvas — per-step metrics', () => {
+  it('gives each card its metrics footer, badges the slowest step, and widens edges by rate', async () => {
+    render(
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{
+          cards: new Map([
+            ['input-0', metricsCard('900 µs end to end', { secondary: '50/s' })],
+            ['proc-0', metricsCard('380 µs · ≈ 42%', { tint: 'slowest', slowest: true })],
+            ['output-0', metricsCard('2.0 µs · < 1%')],
+          ]),
+          legend: <span>Line width = messages per second</span>,
+        }}
+      />
+    );
+    const rows = await screen.findAllByTestId('step-metrics-row');
+    expect(rows.map((row) => row.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('900 µs end to end'), expect.stringContaining('380 µs · ≈ 42%')])
+    );
+    expect(screen.getByText('Slowest step')).toBeInTheDocument();
+    // The footer's meaning is spoken, not only shown.
+    expect(screen.getByText('380 µs · ≈ 42% described')).toHaveClass('sr-only');
+    expect(screen.getByText('Line width = messages per second')).toBeInTheDocument();
+  });
+
+  it('draws no footers without metrics', async () => {
+    render(<PipelineFlowCanvas configYaml={METRICS_PIPELINE} />);
+    await screen.findByText('generate');
+    expect(screen.queryByTestId('step-metrics-row')).not.toBeInTheDocument();
   });
 });
