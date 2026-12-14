@@ -9,14 +9,14 @@
  * by the Apache License, Version 2.0
  */
 
-import { beforeEach, describe, expect, rs, test } from '@rstest/core';
+import { describe, expect, test } from '@rstest/core';
+import { HttpResponse, http } from 'msw';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
-import type { SchemaRegistrySubject, SchemaVersion } from 'state/rest-interfaces';
+import type { SchemaRegistrySubject, SchemaRegistrySubjectDetails, SchemaVersion } from 'state/rest-interfaces';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
-const { guidUsages } = rs.hoisted(() => ({
-  guidUsages: { data: undefined as SchemaVersion[] | undefined, isError: false },
-}));
+import SchemaList from './schema-list';
+import { schemaTestUrl, setupSchemaTestServer } from './schema-registry.test-utils';
 
 const GUID = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
 
@@ -25,27 +25,25 @@ const SUBJECTS: SchemaRegistrySubject[] = [
   { name: `events-${GUID}-value`, isSoftDeleted: false },
 ];
 
-rs.mock('react-query/api/schema-registry', () => {
-  const actual = rs.requireActual<typeof import('react-query/api/schema-registry')>('react-query/api/schema-registry');
-  const idle = { data: undefined, isLoading: false, isError: false };
-  return {
-    ...actual,
-    useListSchemasQuery: () => ({ data: SUBJECTS, isLoading: false, isError: false, refetch: rs.fn() }),
-    useSchemaRegistryContextsQuery: () => ({ data: [] }),
-    useSchemaModeQuery: () => ({ data: 'READWRITE', refetch: rs.fn() }),
-    useSchemaCompatibilityQuery: () => ({ data: 'BACKWARD', refetch: rs.fn() }),
-    useSchemaDetailsByNameQuery: () => ({}),
-    useSchemaUsagesByIdQuery: () => idle,
-    useSchemaUsagesByGuidQuery: (guid: string | null) => (guid === null ? idle : { ...guidUsages, isLoading: false }),
-  };
-});
-
-rs.mock('state/backend-api', () => {
-  const actual = rs.requireActual<typeof import('state/backend-api')>('state/backend-api');
-  return { ...actual, api: { ...actual.api, refreshSchemaTypes: rs.fn() } };
-});
-
-import SchemaList from './schema-list';
+const server = setupSchemaTestServer(
+  http.get(`${schemaTestUrl}/subjects`, () => HttpResponse.json(SUBJECTS)),
+  http.get(`${schemaTestUrl}/contexts`, () => HttpResponse.json([])),
+  http.get(`${schemaTestUrl}/mode`, () => HttpResponse.json({ mode: 'READWRITE' })),
+  http.get(`${schemaTestUrl}/config`, () => HttpResponse.json({ compatibility: 'BACKWARD' })),
+  http.get(`${schemaTestUrl}/subjects/:subject/versions/all`, ({ params }) => {
+    const details: SchemaRegistrySubjectDetails = {
+      name: String(params.subject),
+      type: 'AVRO',
+      compatibility: 'BACKWARD',
+      mode: 'READWRITE',
+      latestActiveVersion: 1,
+      versions: [{ version: 1, isSoftDeleted: false }],
+      schemas: [],
+    };
+    return HttpResponse.json(details);
+  })
+);
+const guidUsagesUrl = `${schemaTestUrl}/schemas/guids/${GUID}/versions`;
 
 function renderList(search: string) {
   const query = `?q=${encodeURIComponent(search)}`;
@@ -60,13 +58,9 @@ function renderList(search: string) {
 const subjectLinks = () => screen.queryAllByTestId('schema-registry-table-name').map((link) => link.textContent);
 
 describe('the SchemaList GUID search', () => {
-  beforeEach(() => {
-    guidUsages.data = undefined;
-    guidUsages.isError = false;
-  });
-
   test('lists the subjects that use the schema and the subjects named like the GUID', async () => {
-    guidUsages.data = [{ subject: 'orders-value', version: 1 }];
+    const usages: SchemaVersion[] = [{ subject: 'orders-value', version: 1 }];
+    server.use(http.get(guidUsagesUrl, () => HttpResponse.json(usages)));
 
     renderList(GUID);
 
@@ -75,13 +69,13 @@ describe('the SchemaList GUID search', () => {
   });
 
   test('says that the lookup failed and keeps the name matches', async () => {
-    guidUsages.isError = true;
+    server.use(http.get(guidUsagesUrl, () => new HttpResponse(null, { status: 503 })));
 
     renderList(GUID);
 
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(`Failed to look up the subjects that use schema GUID ${GUID}`)
     );
-    expect(subjectLinks()).toEqual([`events-${GUID}-value`]);
+    await waitFor(() => expect(subjectLinks()).toEqual([`events-${GUID}-value`]));
   });
 });
