@@ -9,10 +9,10 @@
  * by the Apache License, Version 2.0
  */
 
-import { type Document, isSeq, parseDocument } from 'yaml';
+import { type Document, isMap, isSeq, parseDocument } from 'yaml';
 
 import { buildResourceRefResolver, type PipelineFlowNode } from './pipeline-flow-parser';
-import { mixQuantiles, type QuantileSource, type Quantiles } from './step-quantiles';
+import { joinedMean, joinQuantiles, mixQuantiles, type QuantileSource, type Quantiles } from './step-quantiles';
 import { targetComponentPath } from './yaml';
 
 // ============================================================================
@@ -101,6 +101,10 @@ export type StepBinding = {
   topLevelInput: boolean;
   /** An output broker that writes every message to each of its outputs. */
   fanOut?: StepFanOut;
+  /** A switch output with `continue` cases, which can write one message to several outputs. */
+  overlaps?: boolean;
+  /** A fallback output, which moves a batch that fails on one output on to the next. */
+  fallback?: boolean;
 };
 
 /** A fan-out broker's writers (outputs × copies), written to at once or in turn. */
@@ -162,7 +166,7 @@ function bindNode(node: PipelineFlowNode, doc: Document, resolve: ResourceResolv
     role: node.section,
     path: metricPathOf(yamlPath),
     ...yamlLabel(doc, yamlPath),
-    ...(node.section === 'output' ? fanOutOf(doc, yamlPath) : {}),
+    ...(node.section === 'output' ? outputShapeOf(doc, yamlPath) : {}),
   };
   return bindResourceRef(own, node, resolve);
 }
@@ -184,6 +188,18 @@ function fanOutOf(doc: Document, yamlPath: (string | number)[]): { fanOut?: Step
   const writers = (isSeq(outputs) ? outputs.items.length : 0) * copies;
   const sequential = typeof pattern === 'string' ? FAN_OUT_SEQUENTIAL[pattern] : undefined;
   return sequential !== undefined && writers > 1 ? { fanOut: { writers, copies, sequential } } : {};
+}
+
+// A switch output case with `continue: true` passes the messages it matches on to the next cases.
+function overlapsOf(doc: Document, yamlPath: (string | number)[]): { overlaps?: true } {
+  const cases = doc.getIn([...yamlPath, 'switch', 'cases']);
+  const overlaps = isSeq(cases) && cases.items.some((item) => isMap(item) && item.get('continue') === true);
+  return overlaps ? { overlaps } : {};
+}
+
+function outputShapeOf(doc: Document, yamlPath: (string | number)[]): Partial<StepBinding> {
+  const fallback = isSeq(doc.getIn([...yamlPath, 'fallback']));
+  return { ...fanOutOf(doc, yamlPath), ...overlapsOf(doc, yamlPath), ...(fallback ? { fallback } : {}) };
 }
 
 // The component's own `label:`, which Connect puts on its series.
@@ -271,7 +287,13 @@ const RATE_FIELDS: Partial<Record<string, RateField>> = {
 const RATE_KEYS = Object.values(RATE_FIELDS) as RateField[];
 const QUANTILE_KEYS = ['p50', 'p90', 'p99'] as const;
 
-export type StepEntry = { path: string; label: string; stats: StepSeriesStats };
+export type StepEntry = {
+  path: string;
+  label: string;
+  stats: StepSeriesStats;
+  /** Latency percentiles per replica, with the batches each handled. */
+  pods?: Map<string, QuantileSource>;
+};
 export type StepSnapshot = { entries: Map<string, StepEntry>; replicas?: number };
 
 /** An instant-query result, as the ObservabilityService returns it (NaN arrives as no value). */
@@ -315,7 +337,7 @@ function getOrSet<K, V>(map: Map<K, V>, key: K, create: () => V): V {
   return value;
 }
 
-// A series' latency per replica (and per label, mid rollout), with the batches each handled.
+// A series' latency per replica, with the batches each handled.
 type LatencySources = Map<string, { labels: Record<string, string>; parts: Map<string, QuantileSource> }>;
 
 function recordLatency(source: QuantileSource, labels: Partial<Record<string, string>>, value: number) {
@@ -335,7 +357,7 @@ function addLatency(sources: LatencySources, sample: StepSample) {
   }
   const series = getOrSet(sources, seriesKey(path, label), () => ({ labels: sample.labels, parts: new Map() }));
   recordLatency(
-    getOrSet(series.parts, `${pod}\u0000${label}`, () => ({ quantiles: {} })),
+    getOrSet(series.parts, pod, () => ({ quantiles: {} })),
     sample.labels,
     value
   );
@@ -351,6 +373,7 @@ function addLatencies(entries: Map<string, StepEntry>, latency: readonly StepSam
     const entry = entryFor(entries, labels);
     if (entry) {
       Object.assign(entry.stats, mixQuantiles([...parts.values()]));
+      entry.pods = parts;
     }
   }
 }
@@ -496,14 +519,54 @@ export type StepCombine =
   /** A fan-out written in turn: every writer, added up. */
   | 'sequential';
 
-// Latency percentiles and mean (ns), and the batches per second they cover.
-type Latency = { quantiles: Quantiles; mean?: number; weight?: number };
+/**
+ * Which latencies are estimated, because Connect doesn't time the node as a whole: its percentiles
+ * (the mean of steps in sequence still adds up exactly), or every figure.
+ */
+export type StepEstimate = 'percentiles' | 'all';
 
-const latencyPartOf = (stats: StepSeriesStats): Latency => ({
-  quantiles: quantilesOf(stats),
-  mean: meanLatency(stats),
-  weight: stats.latencyCount,
+/**
+ * Why: steps added up (a workflow branch), writes joined (a fan-out), a batch split across cases that
+ * continue, or failed writes, which Connect doesn't time (a fallback).
+ */
+export type StepEstimateCause = 'steps' | 'writes' | 'cases' | 'retries';
+
+export type StepEstimateInfo = { level: StepEstimate; causes: StepEstimateCause[] };
+
+// Latency per replica, the mean (ns), the batches per second it covers, and what is estimated.
+type Latency = { pods: Map<string, QuantileSource>; mean?: number; weight?: number; estimated?: StepEstimateInfo };
+
+const SINGLE_POD = '';
+
+// A series' replicas; without per-replica batch counts (an older query), they share its count evenly.
+function podsOf({ stats, pods }: StepEntry): Map<string, QuantileSource> {
+  const known = pods ?? new Map<string, QuantileSource>([[SINGLE_POD, { quantiles: quantilesOf(stats) }]]);
+  const counted = [...known.values()].every((source) => source.weight !== undefined);
+  if (counted || stats.latencyCount === undefined) {
+    return known;
+  }
+  const each = stats.latencyCount / known.size;
+  return new Map([...known].map(([pod, source]) => [pod, { ...source, weight: source.weight ?? each }]));
+}
+
+const latencyPartOf = (entry: StepEntry): Latency => ({
+  pods: podsOf(entry),
+  mean: meanLatency(entry.stats),
+  weight: entry.stats.latencyCount,
 });
+
+const overallOf = (latency: Latency): Quantiles => mixQuantiles([...latency.pods.values()]);
+
+// What every replica reports for each part: a batch stays on one replica.
+function byPod(parts: Latency[]): Map<string, QuantileSource[]> {
+  const pods = new Map<string, QuantileSource[]>();
+  for (const part of parts) {
+    for (const [pod, source] of part.pods) {
+      getOrSet(pods, pod, () => []).push(source);
+    }
+  }
+  return pods;
+}
 
 function mixedMean(parts: Latency[]): number | undefined {
   const known = parts.filter((p) => p.mean !== undefined);
@@ -513,40 +576,82 @@ function mixedMean(parts: Latency[]): number | undefined {
 
 const definedOf = (values: (number | undefined)[]): number[] => values.filter((v): v is number => v !== undefined);
 
-// Per percentile (and the mean), the slowest writer or all writers added up; `copies` repeats each.
-// Each part's series counts all its copies' writes, so the broker's batches are a part's over `copies`.
-function fanOutLatency(parts: Latency[], sequential: boolean, copies: number): Latency {
-  const combine = (values: (number | undefined)[]): number | undefined => {
-    const defined = definedOf(values);
-    if (defined.length === 0) {
-      return;
-    }
-    return sequential ? copies * defined.reduce((a, b) => a + b, 0) : Math.max(...defined);
-  };
-  const quantiles: Quantiles = {};
-  for (const key of QUANTILE_KEYS) {
-    const value = combine(parts.map((p) => p.quantiles[key]));
-    if (value !== undefined) {
-      quantiles[key] = value;
-    }
+const maxDefined = (values: (number | undefined)[]): number | undefined => {
+  const defined = definedOf(values);
+  return defined.length > 0 ? Math.max(...defined) : undefined;
+};
+
+function mergeEstimates(...estimates: (StepEstimateInfo | undefined)[]): StepEstimateInfo | undefined {
+  const known = estimates.filter((e): e is StepEstimateInfo => e !== undefined);
+  if (known.length === 0) {
+    return;
   }
-  const weights = definedOf(parts.map((p) => p.weight));
   return {
-    quantiles,
-    mean: combine(parts.map((p) => p.mean)),
-    weight: weights.length > 0 ? Math.max(...weights) / copies : undefined,
+    level: known.some((e) => e.level === 'all') ? 'all' : 'percentiles',
+    causes: [...new Set(known.flatMap((e) => e.causes))],
   };
 }
 
-function combineLatency(parts: Latency[], combine: StepCombine, copies = 1): Latency {
-  if (combine === 'mixture') {
-    return {
-      quantiles: mixQuantiles(parts),
-      mean: mixedMean(parts),
-      weight: sumDefined(...parts.map((p) => p.weight)),
-    };
+function mixLatency(parts: Latency[]): Latency {
+  const pods = new Map(
+    [...byPod(parts)].map(([pod, sources]) => [
+      pod,
+      { quantiles: mixQuantiles(sources), weight: sumDefined(...sources.map((s) => s.weight)) },
+    ])
+  );
+  return {
+    pods,
+    mean: mixedMean(parts),
+    weight: sumDefined(...parts.map((p) => p.weight)),
+    estimated: mergeEstimates(...parts.map((p) => p.estimated)),
+  };
+}
+
+const repeated = <T>(list: T[], times: number): T[] =>
+  list.flatMap((item) => Array.from({ length: times }, () => item));
+
+const perCopy = (weight: number | undefined, copies: number): number | undefined =>
+  weight === undefined ? undefined : weight / copies;
+
+// Each batch meets every part, `copies` times over: one after another they add up, at once the
+// slowest counts. Percentiles join each replica's, as independent latencies. A part's series counts
+// all its copies' writes, so the batches are a part's over `copies`.
+function joinLatency(parts: Latency[], sequential: boolean, copies: number, cause: StepEstimateCause): Latency {
+  const join = sequential ? 'sum' : 'max';
+  const pods = new Map(
+    [...byPod(parts)].map(([pod, sources]) => [
+      pod,
+      {
+        quantiles: joinQuantiles(
+          repeated(sources, copies).map((s) => s.quantiles),
+          join
+        ),
+        weight: perCopy(maxDefined(sources.map((s) => s.weight)), copies),
+      },
+    ])
+  );
+  const overall = parts.map((p) => ({ quantiles: overallOf(p), mean: p.mean }));
+  return {
+    pods,
+    mean: joinedMean(repeated(overall, copies), join),
+    weight: perCopy(maxDefined(parts.map((p) => p.weight)), copies),
+    estimated: mergeEstimates(
+      { level: sequential ? 'percentiles' : 'all', causes: [cause] },
+      ...parts.map((p) => p.estimated)
+    ),
+  };
+}
+
+function combineLatency(
+  parts: Latency[],
+  combine: StepCombine,
+  copies = 1,
+  cause: StepEstimateCause = 'writes'
+): Latency {
+  if (parts.length === 1 && copies === 1) {
+    return parts[0] as Latency;
   }
-  return fanOutLatency(parts, combine === 'sequential', copies);
+  return combine === 'mixture' ? mixLatency(parts) : joinLatency(parts, combine === 'sequential', copies, cause);
 }
 
 const combineOf = (fanOut: StepFanOut | undefined): StepCombine => {
@@ -558,6 +663,9 @@ const combineOf = (fanOut: StepFanOut | undefined): StepCombine => {
 
 type MemberContext = {
   fanOuts: ReadonlyMap<string, StepFanOut>;
+  /** Switch outputs whose cases can each write the same message. */
+  overlapping: ReadonlySet<string>;
+  fallbacks: ReadonlySet<string>;
   /** Paths of every input and output on the canvas, shallowest first. */
   wrappers: readonly string[];
 };
@@ -570,10 +678,28 @@ function wrapperLatency(path: string, members: StepEntry[], ctx: MemberContext):
     groups.set(via, [...(groups.get(via) ?? []), member]);
   }
   const parts = [...groups].map(([via, list]) =>
-    list.length === 1 && list[0]?.path === via ? latencyPartOf(list[0].stats) : wrapperLatency(via, list, ctx)
+    list.length === 1 && list[0]?.path === via ? latencyPartOf(list[0]) : wrapperLatency(via, list, ctx)
   );
   const fanOut = ctx.fanOuts.get(path);
-  return combineLatency(parts, combineOf(fanOut), fanOut?.copies);
+  const latency = combineLatency(parts, combineOf(fanOut), fanOut?.copies);
+  const cause = unmeasuredWait(path, groups, ctx);
+  return cause
+    ? { ...latency, estimated: mergeEstimates(latency.estimated, { level: 'all', causes: [cause] }) }
+    : latency;
+}
+
+// Time no member reports: a batch a switch splits across cases waits for all of them, and a batch a
+// fallback moves on spent a failed write first (Connect times only writes that succeed).
+function unmeasuredWait(
+  path: string,
+  groups: Map<string, StepEntry[]>,
+  ctx: MemberContext
+): StepEstimateCause | undefined {
+  if (ctx.overlapping.has(path)) {
+    return 'cases';
+  }
+  const tried = [...groups.values()].slice(0, -1).flat();
+  return ctx.fallbacks.has(path) && tried.some((e) => (e.stats.errors ?? 0) > 0) ? 'retries' : undefined;
 }
 
 function latencyOf(stats: StepSeriesStats): Partial<Record<StepPercentile, number>> {
@@ -666,6 +792,8 @@ export type StepMetrics = {
   fanOutCounted?: boolean;
   /** How the latency of several members combines into this wrapper's. */
   combine?: StepCombine;
+  /** Latency figures estimated from the steps it holds, which Connect doesn't time as a whole. */
+  estimated?: StepEstimateInfo;
   /** Steps under this node that the canvas does not draw. */
   hidden: StepEntry[];
 };
@@ -677,6 +805,7 @@ type Resolved = {
   claimed: string[];
   fanOutCounted?: boolean;
   combine?: StepCombine;
+  estimated?: StepEstimateInfo;
 };
 
 function resolveOwn(binding: StepBinding, own: StepEntry | undefined): Resolved | undefined {
@@ -702,21 +831,19 @@ function resolveChain(binding: StepBinding, entries: StepEntry[], own?: StepEntr
   if (parts.length === 0) {
     return;
   }
-  const stats = chainStats(parts, descendantsOf(binding.path, entries));
-  return { source: 'chain', stats, parts, claimed: own ? [seriesKey(own.path, own.label)] : [] };
-}
-
-// Steps in sequence: messages enter the first and leave the last, and their latencies add up.
-function chainStats(parts: StepEntry[], descendants: StepEntry[]): StepSeriesStats {
-  const sumOf = (pick: (s: StepSeriesStats) => number | undefined) => sumDefined(...parts.map((p) => pick(p.stats)));
+  const latency = combineLatency(parts.map(latencyPartOf), 'sequential', 1, 'steps');
   return {
-    received: parts[0]?.stats.received,
-    sent: parts.at(-1)?.stats.sent,
-    errors: sumDefined(...descendants.map((e) => e.stats.errors)),
-    p50: sumOf((s) => s.p50),
-    p90: sumOf((s) => s.p90),
-    p99: sumOf((s) => s.p99),
-    mean: sumOf(meanLatency),
+    source: 'chain',
+    stats: {
+      received: parts[0]?.stats.received,
+      sent: parts.at(-1)?.stats.sent,
+      errors: sumDefined(...descendantsOf(binding.path, entries).map((e) => e.stats.errors)),
+      ...overallOf(latency),
+      mean: latency.mean,
+    },
+    parts,
+    claimed: own ? [seriesKey(own.path, own.label)] : [],
+    ...(parts.length > 1 ? { estimated: latency.estimated } : {}),
   };
 }
 
@@ -731,13 +858,14 @@ function resolveMembers(binding: StepBinding, entries: StepEntry[], ctx: MemberC
     source: 'members',
     stats: {
       ...sumRates(parts.map((p, i) => weighFlow(p.stats, weights[i] ?? 1))),
-      ...latency.quantiles,
+      ...overallOf(latency),
       mean: latency.mean,
     },
     parts,
     claimed: parts.map((p) => seriesKey(p.path, p.label)),
     ...(weights.some((w) => w < 1) ? { fanOutCounted: true } : {}),
     ...(parts.length > 1 ? { combine: combineOf(ctx.fanOuts.get(binding.path)) } : {}),
+    ...(latency.estimated ? { estimated: latency.estimated } : {}),
   };
 }
 
@@ -924,6 +1052,8 @@ function collectMetrics(bindings: Map<string, StepBinding>, snapshot: StepSnapsh
   const list = [...bindings.values()];
   const ctx: MemberContext = {
     fanOuts: new Map(list.flatMap((b) => (b.fanOut ? [[b.path, b.fanOut] as const] : []))),
+    overlapping: new Set(list.flatMap((b) => (b.overlaps ? [b.path] : []))),
+    fallbacks: new Set(list.flatMap((b) => (b.fallback ? [b.path] : []))),
     wrappers: [...new Set(list.filter((b) => b.role === 'input' || b.role === 'output').map((b) => b.path))].sort(
       (a, b) => a.length - b.length
     ),
@@ -936,6 +1066,41 @@ function collectMetrics(bindings: Map<string, StepBinding>, snapshot: StepSnapsh
     (e) => !(claimed.has(seriesKey(e.path, e.label)) || isResourcePath(e.path) || WORKFLOW_BRANCH_PATH.test(e.path))
   );
   return { metrics, unclaimed };
+}
+
+// Before the top-level output: the last of its own processors, else the pipeline's, else the input's.
+const OUTPUT_FEEDERS = ['root.output.processors', 'root.pipeline.processors', 'root.input.processors'];
+
+function lastProcessor(prefix: string, metrics: StepMetrics[]): StepMetrics | undefined {
+  let last: StepMetrics | undefined;
+  let lastIndex = -1;
+  for (const m of metrics) {
+    const rest = m.binding.path.startsWith(`${prefix}.`) ? m.binding.path.slice(prefix.length + 1) : '';
+    if (NUMERIC_SEGMENT.test(rest) && Number(rest) > lastIndex) {
+      last = m;
+      lastIndex = Number(rest);
+    }
+  }
+  return last;
+}
+
+// An output that wraps others reports only what they write; what it takes in is what the step before it sends.
+function setOutputIntake(metrics: StepMetrics[]) {
+  const output = metrics.find((m) => m.binding.path === 'root.output' && m.source === 'members');
+  if (!output) {
+    return;
+  }
+  const feeder =
+    OUTPUT_FEEDERS.map((prefix) => lastProcessor(prefix, metrics)).find(Boolean) ??
+    metrics.find((m) => m.binding.topLevelInput);
+  if (feeder && feeder.source !== 'shared' && feeder.source !== 'none' && feeder.rateOut !== undefined) {
+    output.rateIn = feeder.rateOut;
+  }
+}
+
+/** Whether a node's latency at `percentile` is estimated from the steps it holds. */
+export function isEstimated(m: StepMetrics, percentile: StepPercentile): boolean {
+  return m.estimated?.level === 'all' || (m.estimated?.level === 'percentiles' && percentile !== 'mean');
 }
 
 // The slowest step, unless even it is a negligible part of the end to end.
@@ -974,6 +1139,7 @@ export function buildStepMetricsModel(
   const entries = [...snapshot.entries.values()].sort((a, b) => a.path.localeCompare(b.path));
   const { metrics, unclaimed } = collectMetrics(bindings, snapshot, entries);
   const unplaced = assignHidden(metrics, unclaimed);
+  setOutputIntake(metrics);
   const input = metrics.find((m) => m.binding.topLevelInput);
   const endToEnd = input?.latency ?? {};
   setReach(metrics, input?.rateIn);
@@ -1019,9 +1185,14 @@ export function edgeWidth(rate: number | undefined, maxRate: number): number {
 // Below this relative difference, in and out count as equal (messages in flight at the window edges).
 const FLOW_CHANGE_TOLERANCE = 0.02;
 
-/** A processor that drops messages (out < in) or splits them (out > in). */
+/**
+ * A processor that drops messages (out < in) or splits them (out > in), or an output that writes
+ * fewer than it takes in (no case matches) or more (cases that `continue`).
+ */
 export function flowChange(m: StepMetrics): { kind: 'drop' | 'split'; ratio: number } | undefined {
-  if (m.binding.role !== 'processor' || m.source !== 'own' || !m.rateIn || m.rateOut === undefined) {
+  const counted =
+    (m.binding.role === 'processor' && m.source === 'own') || (m.binding.role === 'output' && m.source === 'members');
+  if (!(counted && m.rateIn) || m.rateOut === undefined) {
     return;
   }
   const ratio = m.rateOut / m.rateIn;
@@ -1186,7 +1357,8 @@ function latencySummary(m: StepMetrics, percentile: StepPercentile): StepCardSum
   if (unranked) {
     return unranked;
   }
-  const latency = formatLatency(m.latency[percentile]);
+  const estimated = isEstimated(m, percentile);
+  const latency = `${estimated ? '≈ ' : ''}${formatLatency(m.latency[percentile])}`;
   const rate = formatRate(m.rateIn ?? m.rateOut);
   const pct = percentileLabel(percentile);
   const share = m.share === undefined ? undefined : formatShare(m.share);
@@ -1200,6 +1372,7 @@ function latencySummary(m: StepMetrics, percentile: StepPercentile): StepCardSum
     tint: m.tier,
     description: [
       `${pct} latency ${latency} per batch`,
+      estimated ? 'estimated from the steps it holds' : undefined,
       share ? `${share} of end to end` : undefined,
       chip ? `includes ${chip}` : undefined,
       `${rate} in`,
@@ -1229,6 +1402,17 @@ function changeChip(m: StepMetrics): string | undefined {
   return change.kind === 'drop' ? `${percentText(1 - change.ratio)} dropped` : `×${change.ratio.toFixed(1)} split`;
 }
 
+// An input reads, an output writes; an output that writes a different number than it takes in shows both.
+function endpointSummary(m: StepMetrics, kind: 'input' | 'output'): StepCardSummary {
+  const change = changeChip(m);
+  if (kind === 'output' && change) {
+    return pairSummary(`${formatRate(m.rateIn)} in`, `${formatRate(m.rateOut)} written`, change);
+  }
+  const text = `${formatRate(m.rateOut)} ${kind === 'input' ? 'read' : 'written'}`;
+  const chip = stepsChip(m);
+  return { primary: text, ...(chip ? { chip } : {}), tone: 'default', tint: 'none', description: text };
+}
+
 function throughputSummary(m: StepMetrics): StepCardSummary {
   const kind = counterKind(m.binding);
   if (kind === 'cache') {
@@ -1238,9 +1422,7 @@ function throughputSummary(m: StepMetrics): StepCardSummary {
     return pairSummary(`${formatRate(m.rateIn)} checks`, `${formatRate(m.throttled)} throttled`);
   }
   if (kind === 'input' || kind === 'output') {
-    const text = `${formatRate(m.rateOut)} ${kind === 'input' ? 'read' : 'written'}`;
-    const chip = stepsChip(m);
-    return { primary: text, ...(chip ? { chip } : {}), tone: 'default', tint: 'none', description: text };
+    return endpointSummary(m, kind);
   }
   return pairSummary(`${formatRate(m.rateIn)} in`, `${formatRate(m.rateOut)} out`, changeChip(m), m.idle);
 }

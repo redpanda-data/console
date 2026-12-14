@@ -43,10 +43,12 @@ import type { PipelineFlowNode } from '../utils/pipeline-flow-parser';
 import {
   edgeRate,
   edgeWidth,
+  flowChange,
   formatLatency,
   formatRate,
   formatShare,
   formatWindow,
+  isEstimated,
   MIN_STEP_WINDOW_S,
   percentileLabel,
   STEP_PERCENTILES,
@@ -54,6 +56,7 @@ import {
   type StepCardSummary,
   type StepCombine,
   type StepEntry,
+  type StepEstimateCause,
   type StepMetrics,
   type StepMetricsMode,
   type StepMetricsModel,
@@ -321,14 +324,23 @@ function kindOf(binding: StepBinding): 'input' | 'processor' | 'output' | 'cache
   return binding.role === 'resource' ? 'processor' : binding.role;
 }
 
+const LATENCY_CELLS: { label: string; percentile: StepPercentile }[] = [
+  { label: 'p50', percentile: 'p50' },
+  { label: 'p90', percentile: 'p90' },
+  { label: 'p99', percentile: 'p99' },
+  { label: 'Mean', percentile: 'mean' },
+];
+
 function latencyCells(m: StepMetrics): StatCell[] {
-  return [
-    { label: 'p50', value: formatLatency(m.latency.p50) },
-    { label: 'p90', value: formatLatency(m.latency.p90) },
-    { label: 'p99', value: formatLatency(m.latency.p99) },
-    { label: 'Mean', value: formatLatency(m.latency.mean) },
-  ];
+  return LATENCY_CELLS.map(({ label, percentile }) => {
+    const value = formatLatency(m.latency[percentile]);
+    return { label, value: isEstimated(m, percentile) && value !== '—' ? `≈ ${value}` : value };
+  });
 }
+
+// An output that writes a different number of messages than it takes in shows both.
+const intakeCells = (m: StepMetrics): StatCell[] =>
+  m.binding.role === 'output' && flowChange(m) ? [{ label: 'In', value: formatRate(m.rateIn) }] : [];
 
 function errorCell(m: StepMetrics, label = 'Errors'): StatCell {
   return { label, value: formatRate(m.errors), ...(m.errors ? { tone: 'error' as const } : {}) };
@@ -349,6 +361,7 @@ function statCells(m: StepMetrics, replicas: number | undefined): StatCell[] {
       ];
     case 'output':
       return [
+        ...intakeCells(m),
         { label: 'Written', value: formatRate(m.rateOut) },
         errorCell(m),
         { label: 'Batch size', value: batch },
@@ -583,8 +596,8 @@ function HiddenSteps({ m, percentile }: { m: StepMetrics; percentile: StepPercen
 }
 
 const COMBINE_NOTES: Record<StepCombine, string> = {
-  mixture: 'its latency mixes theirs by the batches each handles',
-  parallel: 'it writes to them at once, so its latency is the slowest one’s',
+  mixture: 'each batch goes to one of them, so its latency mixes theirs by the batches each handles',
+  parallel: 'it writes to them at once, so its latency is the slowest write’s',
   sequential: 'it writes to them in turn, so its latency adds theirs up',
 };
 
@@ -595,10 +608,46 @@ function membersNote(m: StepMetrics): string {
   if (m.fanOutCounted) {
     clauses.push('a message a broker writes to several outputs counts once');
   }
-  if (m.combine) {
+  if (m.binding.fallback) {
+    clauses.push('each batch is written by the first that succeeds, so its latency mixes theirs');
+  } else if (m.combine && !m.binding.overlaps) {
     clauses.push(COMBINE_NOTES[m.combine]);
   }
   return `${clauses.join('; ')}.`;
+}
+
+// What an output that wraps others takes in, where it differs from what it writes.
+function intakeNote(m: StepMetrics): string | undefined {
+  const change = m.binding.role === 'output' ? flowChange(m) : undefined;
+  if (!change) {
+    return;
+  }
+  if (change.kind === 'split') {
+    return 'In counts what the step before it sends. It writes more: cases with continue write a message once each.';
+  }
+  const isSwitch = m.parts.some((p) => p.path.startsWith(`${m.binding.path}.switch.`));
+  return `In counts what the step before it sends. It writes fewer: messages that ${isSwitch ? 'match no case, or ' : ''}fail to write.`;
+}
+
+const ESTIMATE_NOTES: Record<StepEstimateCause, string> = {
+  steps:
+    'Connect doesn’t time a workflow branch, so its mean adds up its steps’ means, and its percentiles (≈) are estimated from theirs, taken as independent, replica by replica.',
+  writes:
+    'Connect doesn’t time a fan-out broker as a whole, so latency through one (≈) is estimated from its writes’, taken as independent, replica by replica.',
+  cases:
+    'Cases with continue split a batch across outputs, and it waits for all of them, so its latency (≈) is estimated from its writes’.',
+  retries:
+    'A batch that fails on one output moves on to the next, and Connect only times writes that succeed, so its latency (≈) leaves out the failed attempts.',
+};
+
+// Why the selected step's latency is estimated; a sum of writes still has an exact mean.
+function estimateNotes(m: StepMetrics): string[] {
+  const causes = m.estimated?.causes ?? [];
+  return causes.map((cause) =>
+    cause === 'writes' && m.estimated?.level === 'percentiles'
+      ? 'Connect doesn’t time a fan-out broker as a whole, so the mean through one adds up its writes’ means, and the percentiles (≈) are estimated from theirs, taken as independent, replica by replica.'
+      : ESTIMATE_NOTES[cause]
+  );
 }
 
 // What the selected step's numbers cover, where that is not obvious.
@@ -609,7 +658,9 @@ function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetr
       `The ${m.binding.label} resource runs in ${m.binding.sharedBy} places; these numbers cover all of them.`,
     ],
     [m.source === 'members', membersNote(m)],
-    [m.source === 'chain', 'Latency adds up the latencies of its steps, so it is approximate.'],
+    [m.source === 'chain' && !m.estimated, 'Its latency is its one step’s.'],
+    ...estimateNotes(m).map((note): [boolean, string] => [true, note]),
+    [Boolean(intakeNote(m)), intakeNote(m) ?? ''],
     [
       m.container && m.source === 'own',
       `Its latency includes the ${plural(m.nested, 'step')} it holds, so it is never marked the slowest step.`,

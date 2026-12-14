@@ -24,12 +24,14 @@ import {
   metricPathOf,
   parseStepSeries,
   parseStepSnapshot,
+  type StepMetrics,
   type StepPercentile,
   type StepSample,
   stepCardSummary,
   stepWindow,
   yamlPathOfMetric,
 } from './step-metrics';
+import { joinQuantiles } from './step-quantiles';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────
 
@@ -106,6 +108,8 @@ function modelFor(yaml: string, series: Series[], percentile: StepPercentile = '
   const { rates, latency } = samples(series, replicas);
   return { nodes, bindings, model: buildStepMetricsModel(bindings, parseStepSnapshot(rates, latency), percentile) };
 }
+
+const ESTIMATE_MARK = /^≈ /;
 
 const nodeIdAt = (nodes: ReturnType<typeof parsePipelineFlowTree>['nodes'], yamlPathJson: string): string => {
   const node = nodes.find((n) => n.editTarget?.kind === 'path' && JSON.stringify(n.editTarget.path) === yamlPathJson);
@@ -561,7 +565,10 @@ output:
     );
     const branch = model.byNode.get('proc-0-wf-b');
     expect(branch).toMatchObject({ source: 'chain', rateIn: 20, rateOut: 10, errors: 3, container: true });
-    expect(branch?.latency.p99).toBe(4000);
+    // Connect doesn't time the branch: its steps' latencies join as independent ones, in sequence.
+    expect(branch?.estimated).toEqual({ level: 'percentiles', causes: ['steps'] });
+    expect(branch?.latency.p99).toBeCloseTo(joinQuantiles([{ p99: 1000 }, { p99: 3000 }], 'sum').p99 ?? 0);
+    expect(stepCardSummary(branch, 'latency', 'p99').primary).toMatch(ESTIMATE_MARK);
     expect(model.byNode.get('proc-0')).toMatchObject({ container: true, candidate: false });
     expect(model.unplaced).toEqual([]);
   });
@@ -666,6 +673,8 @@ output:
     const { model } = modelFor(WRAPPERS, WRAPPER_SERIES);
     const fallback = model.byNode.get('output-fallback');
     expect(fallback).toMatchObject({ source: 'members', rateOut: 40, errors: 5, container: true, candidate: false });
+    // Its first output fails some writes, and Connect doesn't time those before the batch moves on.
+    expect(fallback?.estimated).toEqual({ level: 'all', causes: ['retries'] });
     expect(model.byNode.get('output-fallback-0')).toMatchObject({ candidate: true, tier: 'slowest' });
   });
 
@@ -773,24 +782,138 @@ output:
     expect(roundRobin).toMatchObject({ rateOut: 20, combine: 'mixture' });
     expect(roundRobin?.latency.p99).toBeCloseTo(48.89 * MS, -4);
     expect(roundRobin?.latency.mean).toBeCloseTo(15.5 * MS);
-    // Fan out: written at once, so as slow as its slowest writer.
+    expect(roundRobin?.estimated).toBeUndefined();
+    // Fan out: written at once, so it waits for the slower of two independent writes.
     const fanOut = model.byNode.get('output-switch-0');
-    expect(fanOut).toMatchObject({ rateOut: 20, combine: 'parallel' });
-    expect(fanOut?.latency.p99).toBe(roundRobin?.latency.p99);
-    expect(fanOut?.latency.mean).toBe(roundRobin?.latency.mean);
+    expect(fanOut).toMatchObject({ rateOut: 20, combine: 'parallel', estimated: { level: 'all', causes: ['writes'] } });
+    expect(fanOut?.latency.p99).toBeCloseTo(roundRobin?.latency.p99 ?? 0, -4);
+    // The leaf write often outlasts a fast round-robin write, so waiting for both costs more on average.
+    expect(fanOut?.latency.mean).toBeGreaterThan(roundRobin?.latency.mean ?? 0);
   });
 
   it('adds up the writes of a sequential fan-out, copies included, and counts each message once', () => {
     const { model } = modelFor(PATTERNS, PATTERN_SERIES);
     const sequential = model.byNode.get('output-switch-1');
     expect(sequential).toMatchObject({ rateOut: 8, combine: 'sequential', fanOutCounted: true });
-    expect(sequential?.latency.p99).toBe(2 * (2 + 4) * MS);
+    // Every batch is written to both outputs, twice over: four writes in a row.
+    const writes = [{ p99: 2 * MS }, { p99: 4 * MS }];
+    expect(sequential?.latency.p99).toBeCloseTo(joinQuantiles([...writes, ...writes], 'sum').p99 ?? 0, -3);
     expect(sequential?.latency.mean).toBe(2 * (1 + 3) * MS);
-    // A fail-fast fan-out over three copies of one output.
-    expect(model.byNode.get('output-switch-2')).toMatchObject({ rateOut: 5, fanOutCounted: true });
-    expect(model.byNode.get('output-switch-2')?.latency.p99).toBe(9 * MS);
+    expect(sequential?.estimated).toEqual({ level: 'percentiles', causes: ['writes'] });
     // The switch sends each message down one case: 20 + 8 + 5.
     expect(model.byNode.get('output-switch')).toMatchObject({ rateOut: 33, combine: 'mixture' });
+  });
+
+  it('waits for the slowest copy of a fail-fast fan-out', () => {
+    const { model } = modelFor(PATTERNS, PATTERN_SERIES);
+    // Three copies of one output: the slowest of three writes.
+    const thrice = model.byNode.get('output-switch-2');
+    expect(thrice).toMatchObject({ rateOut: 5, fanOutCounted: true });
+    const writes = Array.from({ length: 3 }, () => ({ p99: 9 * MS }));
+    expect(thrice?.latency.p99).toBeCloseTo(joinQuantiles(writes, 'max').p99 ?? 0, -3);
+    expect(thrice?.latency.p99).toBeGreaterThan(9 * MS);
+  });
+});
+
+describe('buildStepMetricsModel replicas in sequence', () => {
+  const CHAIN = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - workflow:
+        branches:
+          b:
+            processors:
+              - mapping: root = 2
+              - mapping: root = 3
+output:
+  drop: {}
+`;
+  const MS = 1_000_000;
+  const SLOW = { p50: 10 * MS, p90: 11 * MS, p99: 12 * MS };
+  const FAST = { p50: MS, p90: 1.1 * MS, p99: 1.2 * MS };
+  const step = (index: number) => `root.pipeline.processors.0.workflow.branches.b.processors.${index}`;
+  // Replica a is slow at both steps and handles 60% of batches; replica b is fast at both.
+  const latency: StepSample[] = [0, 1].flatMap((index) =>
+    (
+      [
+        ['a', SLOW, 6],
+        ['b', FAST, 4],
+      ] as const
+    ).flatMap(([pod, quantiles, count]) => [
+      { labels: { path: step(index), pod, metric: 'latency_count' }, value: { value: count } },
+      ...QUANTILES.map(([quantile, key]) => ({
+        labels: { path: step(index), pod, quantile },
+        value: { value: quantiles[key] },
+      })),
+    ])
+  );
+
+  it('adds up the steps a batch meets on its own replica', () => {
+    const { nodes } = parsePipelineFlowTree(CHAIN);
+    const rates = [0, 1].map((index) => ({ labels: { path: step(index), metric: 'received' }, value: { value: 10 } }));
+    const model = buildStepMetricsModel(bindStepMetrics(CHAIN, nodes), parseStepSnapshot(rates, latency), 'p50');
+    const branch = model.byNode.get('proc-0-wf-b');
+    // Batches on replica a meet two slow steps: the median batch takes about 20 ms. Mixing the
+    // replicas first would pair slow with fast steps and put the median near 11 ms.
+    expect(branch?.latency.p50).toBeGreaterThan(18 * MS);
+    expect(branch?.latency.p99).toBeLessThan(2 * SLOW.p99);
+  });
+});
+
+describe('buildStepMetricsModel output intake', () => {
+  const yamlFor = (cases: string) => `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - mapping: root = this
+output:
+  switch:
+    cases:${cases}
+`;
+  const OVERLAPPING = yamlFor(`
+      - check: this.a
+        continue: true
+        output: { drop: {} }
+      - output: { drop: {} }`);
+  const EXCLUSIVE = yamlFor(`
+      - check: this.a
+        output: { drop: {} }
+      - check: this.b
+        output: { drop: {} }`);
+  const feed: Series[] = [
+    { path: 'root.input', received: 30 },
+    { path: 'root.pipeline.processors.0', received: 30, sent: 30 },
+  ];
+
+  it('takes in what the step before it sends, and writes a message once per case that continues', () => {
+    const { model } = modelFor(OVERLAPPING, [
+      ...feed,
+      { path: 'root.output.switch.cases.0.output', sent: 12, p99: 1000 },
+      { path: 'root.output.switch.cases.1.output', sent: 30, p99: 2000 },
+    ]);
+    const output = model.byNode.get('output-switch');
+    expect(output).toMatchObject({ rateIn: 30, rateOut: 42, estimated: { level: 'all', causes: ['cases'] } });
+    expect(flowChange(output as StepMetrics)).toMatchObject({ kind: 'split' });
+    expect(stepCardSummary(output, 'throughput', 'p99')).toMatchObject({
+      primary: '30/s in',
+      secondary: '42/s written',
+      chip: '×1.4 split',
+    });
+  });
+
+  it('shows what a switch drops when no case matches', () => {
+    const { model } = modelFor(EXCLUSIVE, [
+      ...feed,
+      { path: 'root.output.switch.cases.0.output', sent: 12 },
+      { path: 'root.output.switch.cases.1.output', sent: 9 },
+    ]);
+    const output = model.byNode.get('output-switch');
+    expect(output).toMatchObject({ rateIn: 30, rateOut: 21 });
+    expect(output?.estimated).toBeUndefined();
+    expect(stepCardSummary(output, 'throughput', 'p99').chip).toBe('30% dropped');
   });
 });
 
