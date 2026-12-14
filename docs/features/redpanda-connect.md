@@ -135,7 +135,7 @@ Console's messages start with "the Redpanda Operator's pipeline API":
     --set enterprise.licenseSecretRef.name=redpanda-license \
     --set enterprise.licenseSecretRef.key=license \
     --set connectController.image.repository=docker.redpanda.com/redpandadata/connect \
-    --set connectController.image.tag=4.121.0
+    --set connectController.image.tag=4.123.0
   ```
 
   The `connectController.image` settings make pipelines run the Connect version the pipeline API's
@@ -438,7 +438,7 @@ cannot tell whether the cluster needs them, and empty paths would break clusters
 ### Components and templates
 
 The component catalog, the editor's schema and linting come from the pipeline API, and follow the Connect
-version the operator deploys by default (4.121 on the operator branch; a test there fails if the two drift
+version the operator deploys by default (4.123 on the operator branch; a test there fails if the two drift
 apart). That is the full component set, including enterprise components such as
 the CDC inputs, which run on the license the operator passes to pipeline pods, except the components that
 run programs or read the pod's files (see [Security](#security)). A template is offered only when the
