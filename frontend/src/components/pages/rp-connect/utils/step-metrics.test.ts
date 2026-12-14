@@ -958,22 +958,27 @@ describe('steps that run at the same time (PRD Q2)', () => {
 
   it('names the branches in the same workflow tier, and none for a branch alone in its tier', () => {
     const yaml = workflowYaml('\n        order: [ [ a, b ], [ c ] ]');
-    expect(bindingAt(yaml, branch('a'))?.alongside).toEqual({ names: ['b'], when: 'always' });
+    expect(bindingAt(yaml, branch('a'))?.alongside).toEqual({ self: 'a', names: ['b'], when: 'always' });
     expect(bindingAt(yaml, branch('c'))?.alongside).toBeUndefined();
   });
 
   it('says branches Connect orders by their mappings run together unless one needs another', () => {
-    expect(bindingAt(workflowYaml(''), branch('b'))?.alongside).toEqual({ names: ['a', 'c'], when: 'unlessDependent' });
+    expect(bindingAt(workflowYaml(''), branch('b'))?.alongside).toEqual({
+      self: 'b',
+      names: ['a', 'c'],
+      when: 'unlessDependent',
+    });
   });
 
   it('names the other writes of a fan-out broker, numbering outputs of the same type', () => {
     expect(bindingAt(brokerYaml(''), 'root.output.broker.outputs.0')?.alongside).toEqual({
+      self: 'primary',
       names: ['drop #2', 'drop #3'],
       when: 'always',
     });
     expect(
       bindingAt(brokerYaml('\n    pattern: fan_out_fail_fast'), 'root.output.broker.outputs.1')?.alongside
-    ).toEqual({ names: ['primary', 'drop #3'], when: 'always' });
+    ).toEqual({ self: 'drop #2', names: ['primary', 'drop #3'], when: 'always' });
   });
 
   it('names no siblings for brokers that write one output at a time', () => {
@@ -999,9 +1004,9 @@ output:
       - output: { drop: {} }
 `;
     const at = (i: number) => bindingAt(yaml, `root.output.switch.cases.${i}.output`)?.alongside;
-    expect(at(0)).toEqual({ names: ['primary', 'drop'], when: 'whenMatched' });
-    expect(at(1)).toEqual({ names: ['audit'], when: 'whenMatched' });
-    expect(at(2)).toEqual({ names: ['audit'], when: 'whenMatched' });
+    expect(at(0)).toEqual({ self: 'audit', names: ['primary', 'drop'], when: 'whenMatched' });
+    expect(at(1)).toEqual({ self: 'primary', names: ['audit'], when: 'whenMatched' });
+    expect(at(2)).toEqual({ self: 'drop', names: ['audit'], when: 'whenMatched' });
   });
 });
 
@@ -1048,6 +1053,40 @@ describe('shares that overlap (PRD Q2)', () => {
     ]);
     const inA = metricsAt(model, 'root.pipeline.processors.0.workflow.branches.a.processors.0') as StepMetrics;
     expect(shareOverlapNotes(inA, model)[0]).toBe('Part of branch a’s ≈ 30%, which includes this step’s time.');
+    // A branch selects its workflow, so the workflow says which of its branches run together.
+    expect(shareOverlapNotes(metricsAt(model, 'root.pipeline.processors.0') as StepMetrics, model)).toEqual([
+      'Inside it, a and b run at the same time, so their shares overlap: only the slowest adds to its time.',
+      SHARE_RULE,
+    ]);
+  });
+
+  it('says which switch cases write a message at the same time, once per pair of cases', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  switch:
+    cases:
+      - continue: true
+        output: { label: x, drop: {} }
+      - continue: true
+        output: { label: y, drop: {} }
+      - output: { label: z, drop: {} }
+`;
+    const { model } = modelFor(yaml, [
+      { path: 'root.input', received: 10, p99: 1_000_000 },
+      { path: 'root.output.switch.cases.0.output', label: 'x', sent: 10, p99: 1000 },
+      { path: 'root.output.switch.cases.1.output', label: 'y', sent: 10, p99: 2000 },
+      { path: 'root.output.switch.cases.2.output', label: 'z', sent: 10, p99: 3000 },
+    ]);
+    expect(shareOverlapNotes(metricsAt(model, 'root.output') as StepMetrics, model)).toEqual([
+      'Inside it, x writes at the same time as y and z for messages that match more than one case, so their shares can overlap.',
+      'Inside it, y writes at the same time as x and z for messages that match more than one case, so their shares can overlap.',
+      SHARE_RULE,
+    ]);
+    expect(shareOverlapNotes(metricsAt(model, 'root.output.switch.cases.2.output') as StepMetrics, model)[1]).toBe(
+      'Writes at the same time as x and y for messages that match more than one case, so their shares can overlap.'
+    );
   });
 });
 

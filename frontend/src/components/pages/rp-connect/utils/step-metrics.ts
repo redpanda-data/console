@@ -119,9 +119,9 @@ export type StepFanOut = { writers: number; copies: number; sequential: boolean 
 /**
  * Steps that run at the same time as a step. `always`: one workflow `order` tier, or a fan-out's writes.
  * `unlessDependent`: workflow branches Connect orders by their mappings. `whenMatched`: switch output
- * cases one message can match together, through `continue`.
+ * cases one message can match together, through `continue`. `self` names the step the same way.
  */
-export type StepAlongside = { names: string[]; when: 'always' | 'unlessDependent' | 'whenMatched' };
+export type StepAlongside = { self: string; names: string[]; when: 'always' | 'unlessDependent' | 'whenMatched' };
 
 type ResourceResolver = ReturnType<typeof buildResourceRefResolver>;
 
@@ -245,8 +245,16 @@ function memberNames(doc: Document, listPath: YamlPath, count: number, suffix: Y
 const stringsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
-const alongsideFrom = (names: string[], when: StepAlongside['when']): StepAlongside | undefined =>
-  names.length > 0 ? { names, when } : undefined;
+// The others among `names` that run with `self`, if any.
+function alongsideFrom(
+  self: string,
+  names: string[],
+  when: StepAlongside['when'],
+  keep: (i: number) => boolean = () => true
+): StepAlongside | undefined {
+  const others = names.filter((name, i) => name !== self && keep(i));
+  return others.length > 0 ? { self, names: others, when } : undefined;
+}
 
 // Every branch of a workflow: its own, then the branch resources it pulls in.
 function workflowBranchNames(doc: Document, workflowPath: YamlPath): string[] {
@@ -268,16 +276,9 @@ function workflowAlongside(doc: Document, yamlPath: YamlPath): StepAlongside | u
   const order = doc.getIn([...workflowPath, 'order']);
   const tiers: unknown[] = isSeq(order) ? order.toJSON() : [];
   if (tiers.length > 0) {
-    const tier = stringsOf(tiers.find((t) => stringsOf(t).includes(name)));
-    return alongsideFrom(
-      tier.filter((n) => n !== name),
-      'always'
-    );
+    return alongsideFrom(name, stringsOf(tiers.find((t) => stringsOf(t).includes(name))), 'always');
   }
-  return alongsideFrom(
-    workflowBranchNames(doc, workflowPath).filter((n) => n !== name),
-    'unlessDependent'
-  );
+  return alongsideFrom(name, workflowBranchNames(doc, workflowPath), 'unlessDependent');
 }
 
 const AT_ONCE_PATTERNS: ReadonlySet<unknown> = new Set(['fan_out', 'fan_out_fail_fast']);
@@ -293,8 +294,8 @@ function brokerAlongside(doc: Document, yamlPath: YamlPath): StepAlongside | und
   if (!(isSeq(outputs) && AT_ONCE_PATTERNS.has(doc.getIn([...yamlPath.slice(0, -2), 'pattern']) ?? 'fan_out'))) {
     return;
   }
-  const names = memberNames(doc, listPath, outputs.items.length).filter((_, i) => i !== index);
-  return names.length > 0 ? { names, when: 'always' } : undefined;
+  const names = memberNames(doc, listPath, outputs.items.length);
+  return alongsideFrom(names[index] ?? 'output', names, 'always');
 }
 
 // A switch output case with `continue` hands what it matches on: later cases can write it at the same time.
@@ -309,10 +310,10 @@ function switchAlongside(doc: Document, yamlPath: YamlPath): StepAlongside | und
     return;
   }
   const continues = cases.items.map((item) => isMap(item) && item.get('continue') === true);
-  const names = memberNames(doc, listPath, cases.items.length, ['output']).filter(
-    (_, i) => (i < index && continues[i]) || (i > index && continues[index])
+  const names = memberNames(doc, listPath, cases.items.length, ['output']);
+  return alongsideFrom(names[index] ?? 'output', names, 'whenMatched', (i) =>
+    Boolean((i < index && continues[i]) || (i > index && continues[index]))
   );
-  return names.length > 0 ? { names, when: 'whenMatched' } : undefined;
 }
 
 function alongsideOf(doc: Document, yamlPath: YamlPath): { alongside?: StepAlongside } {
@@ -1283,17 +1284,56 @@ function nameList(names: string[]): string {
   return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : (shown[0] ?? '');
 }
 
+// The step's own view: what runs at the same time as it.
 const ALONGSIDE_NOTES: Record<StepAlongside['when'], (names: string) => string> = {
   always: (names) => `Runs at the same time as ${names}, so their shares overlap: only the slowest adds to end to end.`,
   unlessDependent: (names) =>
     `Runs at the same time as ${names} unless one needs another’s result, so their shares can overlap.`,
   whenMatched: (names) =>
-    `A message that also matches ${names} is written to both at once, so their shares can overlap.`,
+    `Writes at the same time as ${names} for messages that match more than one case, so their shares can overlap.`,
 };
+
+// A container's view: which of the steps it holds run at the same time.
+const HELD_ALONGSIDE_NOTES: Record<StepAlongside['when'], (a: StepAlongside) => string> = {
+  always: (a) =>
+    `Inside it, ${nameList([a.self, ...a.names])} run at the same time, so their shares overlap: only the slowest adds to its time.`,
+  unlessDependent: (a) =>
+    `Inside it, ${nameList([a.self, ...a.names])} run at the same time unless one needs another’s result, so their shares can overlap.`,
+  whenMatched: (a) =>
+    `Inside it, ${a.self} writes at the same time as ${nameList(a.names)} for messages that match more than one case, so their shares can overlap.`,
+};
+
+const pairKey = (a: string, b: string): string => JSON.stringify(a < b ? [a, b] : [b, a]);
+
+// The pairs of steps a group says run together: all of them, or only with `self` for switch cases.
+function pairsOf(group: StepAlongside): string[] {
+  const members = [group.self, ...group.names];
+  return group.when === 'whenMatched'
+    ? group.names.map((name) => pairKey(group.self, name))
+    : members.flatMap((a, i) => members.slice(i + 1).map((b) => pairKey(a, b)));
+}
+
+// One note per group of held steps that run together, skipping groups earlier notes already cover.
+function heldAlongsideNotes(m: StepMetrics, model: StepMetricsModel): string[] {
+  const groups = [...model.byNode.values()]
+    .flatMap((c) => (c.within === m.nodeId && c.binding.alongside ? [c.binding.alongside] : []))
+    .sort((a, b) => b.names.length - a.names.length);
+  const covered = new Set<string>();
+  return groups.flatMap((group) => {
+    const pairs = pairsOf(group);
+    if (pairs.every((pair) => covered.has(pair))) {
+      return [];
+    }
+    for (const pair of pairs) {
+      covered.add(pair);
+    }
+    return [HELD_ALONGSIDE_NOTES[group.when](group)];
+  });
+}
 
 /**
  * How a step's share overlaps others' (PRD Q2). A share is always the step's own time over end to end,
- * never split: these say which container's share includes it and which steps run at the same time.
+ * never split: these say which container's share includes it, and which steps run at the same time.
  */
 export function shareOverlapNotes(m: StepMetrics, model: StepMetricsModel): string[] {
   if (m.share === undefined) {
@@ -1306,6 +1346,7 @@ export function shareOverlapNotes(m: StepMetrics, model: StepMetricsModel): stri
       ? undefined
       : `Part of ${stepName(holder.binding)}’s ${formatShare(holder.share)}, which includes this step’s time.`,
     alongside ? ALONGSIDE_NOTES[alongside.when](nameList(alongside.names)) : undefined,
+    ...(m.container ? heldAlongsideNotes(m, model) : []),
     'A share is the step’s own time over end to end, never split with steps that nest or run at once, so shares needn’t add up to 100%.',
   ].filter((note): note is string => note !== undefined);
 }
