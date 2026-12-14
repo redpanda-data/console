@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { type Document, isMap, isSeq, parseDocument } from 'yaml';
+import { type Document, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 
 import { buildResourceRefResolver, type PipelineFlowNode } from './pipeline-flow-parser';
 import { joinedMean, joinQuantiles, mixQuantiles, type QuantileSource, type Quantiles } from './step-quantiles';
@@ -105,10 +105,23 @@ export type StepBinding = {
   overlaps?: boolean;
   /** A fallback output, which moves a batch that fails on one output on to the next. */
   fallback?: boolean;
+  /** The component type, as the canvas draws it. */
+  component?: string;
+  /** Where a `resource:` reference sits in the config; its `path` is the resource's. */
+  place?: string;
+  /** Sibling steps that can run at the same time as this one, so their shares overlap. */
+  alongside?: StepAlongside;
 };
 
 /** A fan-out broker's writers (outputs × copies), written to at once or in turn. */
 export type StepFanOut = { writers: number; copies: number; sequential: boolean };
+
+/**
+ * Steps that run at the same time as a step. `always`: one workflow `order` tier, or a fan-out's writes.
+ * `unlessDependent`: workflow branches Connect orders by their mappings. `whenMatched`: switch output
+ * cases one message can match together, through `continue`.
+ */
+export type StepAlongside = { names: string[]; when: 'always' | 'unlessDependent' | 'whenMatched' };
 
 type ResourceResolver = ReturnType<typeof buildResourceRefResolver>;
 
@@ -137,6 +150,7 @@ function bindResourceRef(own: StepBinding, node: PipelineFlowNode, resolve: Reso
   }
   return {
     ...own,
+    place: own.path,
     path: `root.${resource.resourceKey}`,
     label: node.resourceRef,
     resourceKey: resource.resourceKey,
@@ -165,8 +179,10 @@ function bindNode(node: PipelineFlowNode, doc: Document, resolve: ResourceResolv
     ...base,
     role: node.section,
     path: metricPathOf(yamlPath),
+    component: node.label,
     ...yamlLabel(doc, yamlPath),
     ...(node.section === 'output' ? outputShapeOf(doc, yamlPath) : {}),
+    ...alongsideOf(doc, yamlPath),
   };
   return bindResourceRef(own, node, resolve);
 }
@@ -200,6 +216,109 @@ function overlapsOf(doc: Document, yamlPath: (string | number)[]): { overlaps?: 
 function outputShapeOf(doc: Document, yamlPath: (string | number)[]): Partial<StepBinding> {
   const fallback = isSeq(doc.getIn([...yamlPath, 'fallback']));
   return { ...fanOutOf(doc, yamlPath), ...overlapsOf(doc, yamlPath), ...(fallback ? { fallback } : {}) };
+}
+
+// ── Steps that run at once (PRD Q2) ──────────────────────────────────────
+
+type YamlPath = (string | number)[];
+
+const NON_TYPE_KEYS: ReadonlySet<string> = new Set(['label', 'processors']);
+
+// A component's name for prose: its label, else its type.
+function componentNameAt(doc: Document, yamlPath: YamlPath): string {
+  const node = doc.getIn(yamlPath, true);
+  if (!isMap(node)) {
+    return 'output';
+  }
+  const label = node.get('label');
+  const keys = node.items.map((pair) => (isScalar(pair.key) ? pair.key.value : pair.key));
+  const type = keys.find((key): key is string => typeof key === 'string' && !NON_TYPE_KEYS.has(key));
+  return typeof label === 'string' && label ? label : (type ?? 'output');
+}
+
+// The names of a list's components, numbered where two share one.
+function memberNames(doc: Document, listPath: YamlPath, count: number, suffix: YamlPath = []): string[] {
+  const names = Array.from({ length: count }, (_, i) => componentNameAt(doc, [...listPath, i, ...suffix]));
+  return names.map((name, i) => (names.filter((n) => n === name).length > 1 ? `${name} #${i + 1}` : name));
+}
+
+const stringsOf = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+
+const alongsideFrom = (names: string[], when: StepAlongside['when']): StepAlongside | undefined =>
+  names.length > 0 ? { names, when } : undefined;
+
+// Every branch of a workflow: its own, then the branch resources it pulls in.
+function workflowBranchNames(doc: Document, workflowPath: YamlPath): string[] {
+  const branches = doc.getIn([...workflowPath, 'branches']);
+  const resources = doc.getIn([...workflowPath, 'branch_resources']);
+  return [
+    ...(isMap(branches) ? Object.keys(branches.toJSON()) : []),
+    ...(isSeq(resources) ? stringsOf(resources.toJSON()) : []),
+  ];
+}
+
+// Connect runs a workflow's branches tier by tier: from `order`, else from their mappings' dependencies.
+function workflowAlongside(doc: Document, yamlPath: YamlPath): StepAlongside | undefined {
+  const name = yamlPath.at(-1);
+  if (yamlPath.at(-3) !== 'workflow' || yamlPath.at(-2) !== 'branches' || typeof name !== 'string') {
+    return;
+  }
+  const workflowPath = yamlPath.slice(0, -2);
+  const order = doc.getIn([...workflowPath, 'order']);
+  const tiers: unknown[] = isSeq(order) ? order.toJSON() : [];
+  if (tiers.length > 0) {
+    const tier = stringsOf(tiers.find((t) => stringsOf(t).includes(name)));
+    return alongsideFrom(
+      tier.filter((n) => n !== name),
+      'always'
+    );
+  }
+  return alongsideFrom(
+    workflowBranchNames(doc, workflowPath).filter((n) => n !== name),
+    'unlessDependent'
+  );
+}
+
+const AT_ONCE_PATTERNS: ReadonlySet<unknown> = new Set(['fan_out', 'fan_out_fail_fast']);
+
+// A fan-out output broker writes each batch to all its outputs at once.
+function brokerAlongside(doc: Document, yamlPath: YamlPath): StepAlongside | undefined {
+  const index = yamlPath.at(-1);
+  if (yamlPath.at(-3) !== 'broker' || yamlPath.at(-2) !== 'outputs' || typeof index !== 'number') {
+    return;
+  }
+  const listPath = yamlPath.slice(0, -1);
+  const outputs = doc.getIn(listPath);
+  if (!(isSeq(outputs) && AT_ONCE_PATTERNS.has(doc.getIn([...yamlPath.slice(0, -2), 'pattern']) ?? 'fan_out'))) {
+    return;
+  }
+  const names = memberNames(doc, listPath, outputs.items.length).filter((_, i) => i !== index);
+  return names.length > 0 ? { names, when: 'always' } : undefined;
+}
+
+// A switch output case with `continue` hands what it matches on: later cases can write it at the same time.
+function switchAlongside(doc: Document, yamlPath: YamlPath): StepAlongside | undefined {
+  const index = yamlPath.at(-2);
+  if (yamlPath.at(-1) !== 'output' || yamlPath.at(-3) !== 'cases' || typeof index !== 'number') {
+    return;
+  }
+  const listPath = yamlPath.slice(0, -2);
+  const cases = doc.getIn(listPath);
+  if (!(yamlPath.at(-4) === 'switch' && isSeq(cases))) {
+    return;
+  }
+  const continues = cases.items.map((item) => isMap(item) && item.get('continue') === true);
+  const names = memberNames(doc, listPath, cases.items.length, ['output']).filter(
+    (_, i) => (i < index && continues[i]) || (i > index && continues[index])
+  );
+  return names.length > 0 ? { names, when: 'whenMatched' } : undefined;
+}
+
+function alongsideOf(doc: Document, yamlPath: YamlPath): { alongside?: StepAlongside } {
+  const alongside =
+    workflowAlongside(doc, yamlPath) ?? brokerAlongside(doc, yamlPath) ?? switchAlongside(doc, yamlPath);
+  return alongside ? { alongside } : {};
 }
 
 // The component's own `label:`, which Connect puts on its series.
@@ -779,8 +898,10 @@ export type StepMetrics = {
   nested: number;
   /** Can be the slowest step. */
   candidate: boolean;
-  /** Approximate share of end-to-end latency, 0–1. */
+  /** Approximate share of end-to-end latency, 0–1: the step's own time, never split with steps it overlaps. */
   share?: number;
+  /** The innermost container holding this step, whose share includes this one's. */
+  within?: string;
   /** The fraction of the input's messages the step handles, 0–1. */
   reach?: number;
   tier: StepTier;
@@ -1128,6 +1249,65 @@ function rankMetrics(
       m.tier = m === slowest ? 'slowest' : tierFor(latency, slowestLatency);
     }
   }
+  setWithin(metrics);
+}
+
+// Each step with a share gets the innermost container whose share includes it.
+function setWithin(metrics: StepMetrics[]) {
+  const containers = metrics
+    .filter((m) => m.container && m.share !== undefined)
+    .sort((a, b) => b.binding.path.length - a.binding.path.length);
+  for (const m of metrics) {
+    const place = m.binding.place ?? m.binding.path;
+    const holder = containers.find((c) => c !== m && place.startsWith(`${c.binding.path}.`));
+    if (holder && m.share !== undefined) {
+      m.within = holder.nodeId;
+    }
+  }
+}
+
+const WORKFLOW_BRANCH_NAME = /\.workflow\.branches\.([^.]+)$/;
+
+/** A step's name for prose: its label, its workflow branch's name, or "the <type>". */
+export function stepName(binding: StepBinding): string {
+  const branch = WORKFLOW_BRANCH_NAME.exec(binding.path)?.[1];
+  if (binding.label) {
+    return binding.label;
+  }
+  return branch ? `branch ${branch}` : `the ${binding.component ?? 'step'}`;
+}
+
+// "a", "a and b", "a, b and c", "a, b and 3 more".
+function nameList(names: string[]): string {
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : (shown[0] ?? '');
+}
+
+const ALONGSIDE_NOTES: Record<StepAlongside['when'], (names: string) => string> = {
+  always: (names) => `Runs at the same time as ${names}, so their shares overlap: only the slowest adds to end to end.`,
+  unlessDependent: (names) =>
+    `Runs at the same time as ${names} unless one needs another’s result, so their shares can overlap.`,
+  whenMatched: (names) =>
+    `A message that also matches ${names} is written to both at once, so their shares can overlap.`,
+};
+
+/**
+ * How a step's share overlaps others' (PRD Q2). A share is always the step's own time over end to end,
+ * never split: these say which container's share includes it and which steps run at the same time.
+ */
+export function shareOverlapNotes(m: StepMetrics, model: StepMetricsModel): string[] {
+  if (m.share === undefined) {
+    return [];
+  }
+  const holder = m.within ? model.byNode.get(m.within) : undefined;
+  const { alongside } = m.binding;
+  return [
+    holder?.share === undefined
+      ? undefined
+      : `Part of ${stepName(holder.binding)}’s ${formatShare(holder.share)}, which includes this step’s time.`,
+    alongside ? ALONGSIDE_NOTES[alongside.when](nameList(alongside.names)) : undefined,
+    'A share is the step’s own time over end to end, never split with steps that nest or run at once, so shares needn’t add up to 100%.',
+  ].filter((note): note is string => note !== undefined);
 }
 
 /** Each bound node's metrics for `percentile`, plus the pipeline-wide figures. */

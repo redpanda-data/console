@@ -62,6 +62,7 @@ import {
   type StepMetricsModel,
   type StepPercentile,
   type StepSeriesPoint,
+  shareOverlapNotes,
   stepCardSummary,
   stepWeight,
 } from '../utils/step-metrics';
@@ -237,6 +238,7 @@ export function StepMetricsLegend({ mode }: { mode: StepMetricsMode }) {
             <Swatch color="var(--color-destructive)" strength={16} />
             Slowest step
           </div>
+          <div>≈ % = share of end to end; nested and parallel steps overlap</div>
         </>
       ) : null}
       {mode === 'errors' ? (
@@ -663,16 +665,13 @@ function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetr
     [Boolean(intakeNote(m)), intakeNote(m) ?? ''],
     [
       m.container && m.source === 'own',
-      `Its latency includes the ${plural(m.nested, 'step')} it holds, so it is never marked the slowest step.`,
+      `Its latency and share include the ${plural(m.nested, 'step')} it holds, so it is never marked the slowest step.`,
     ],
     [
       m.share !== undefined && stepWeight(m, settings.percentile) < 1,
       `It handles ${formatShare(m.reach)} of messages, so it counts for less of the end-to-end ${percentileLabel(settings.percentile)}.`,
     ],
-    [
-      m.share !== undefined,
-      'Shares are approximate and overlap: containers include their steps and parallel branches run at once, so they do not add up to 100%.',
-    ],
+    ...shareOverlapNotes(m, model).map((note): [boolean, string] => [true, note]),
     [
       (model.replicas ?? 1) > 1 && settings.percentile !== 'mean',
       `Percentiles combine all ${model.replicas} replicas by the batches each handled; rates add them up.`,

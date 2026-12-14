@@ -235,6 +235,11 @@ describe('per-step metrics on the Visual tab', () => {
     );
     expect(within(detail).getByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
     expect(within(detail).getByText('Replicas').nextSibling).toHaveTextContent('2');
+    expect(
+      within(detail).getByText(
+        'A share is the step’s own time over end to end, never split with steps that nest or run at once, so shares needn’t add up to 100%.'
+      )
+    ).toBeInTheDocument();
   });
 
   test('charts the selected step by its own path and label, and opens it in YAML', async () => {

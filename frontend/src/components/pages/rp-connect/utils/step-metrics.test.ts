@@ -27,6 +27,7 @@ import {
   type StepMetrics,
   type StepPercentile,
   type StepSample,
+  shareOverlapNotes,
   stepCardSummary,
   stepWindow,
   yamlPathOfMetric,
@@ -914,6 +915,139 @@ output:
     expect(output).toMatchObject({ rateIn: 30, rateOut: 21 });
     expect(output?.estimated).toBeUndefined();
     expect(stepCardSummary(output, 'throughput', 'p99').chip).toBe('30% dropped');
+  });
+});
+
+const bindingAt = (yaml: string, path: string) =>
+  [...bindStepMetrics(yaml, parsePipelineFlowTree(yaml).nodes).values()].find((b) => b.path === path);
+
+const metricsAt = (model: ReturnType<typeof modelFor>['model'], path: string) =>
+  [...model.byNode.values()].find((m) => m.binding.path === path);
+
+const SHARE_RULE =
+  'A share is the step’s own time over end to end, never split with steps that nest or run at once, so shares needn’t add up to 100%.';
+
+const workflowYaml = (order: string) => `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - workflow:${order}
+        branches:
+          a: { processors: [ { mapping: root = this } ] }
+          b: { processors: [ { mapping: root = this } ] }
+          c: { processors: [ { mapping: root = this } ] }
+output:
+  drop: {}
+`;
+
+const brokerYaml = (pattern: string) => `
+input:
+  generate: { mapping: root = 1 }
+output:
+  broker:${pattern}
+    outputs:
+      - label: primary
+        drop: {}
+      - drop: {}
+      - drop: {}
+`;
+
+describe('steps that run at the same time (PRD Q2)', () => {
+  const branch = (name: string) => `root.pipeline.processors.0.workflow.branches.${name}`;
+
+  it('names the branches in the same workflow tier, and none for a branch alone in its tier', () => {
+    const yaml = workflowYaml('\n        order: [ [ a, b ], [ c ] ]');
+    expect(bindingAt(yaml, branch('a'))?.alongside).toEqual({ names: ['b'], when: 'always' });
+    expect(bindingAt(yaml, branch('c'))?.alongside).toBeUndefined();
+  });
+
+  it('says branches Connect orders by their mappings run together unless one needs another', () => {
+    expect(bindingAt(workflowYaml(''), branch('b'))?.alongside).toEqual({ names: ['a', 'c'], when: 'unlessDependent' });
+  });
+
+  it('names the other writes of a fan-out broker, numbering outputs of the same type', () => {
+    expect(bindingAt(brokerYaml(''), 'root.output.broker.outputs.0')?.alongside).toEqual({
+      names: ['drop #2', 'drop #3'],
+      when: 'always',
+    });
+    expect(
+      bindingAt(brokerYaml('\n    pattern: fan_out_fail_fast'), 'root.output.broker.outputs.1')?.alongside
+    ).toEqual({ names: ['primary', 'drop #3'], when: 'always' });
+  });
+
+  it('names no siblings for brokers that write one output at a time', () => {
+    for (const pattern of ['round_robin', 'greedy', 'fan_out_sequential']) {
+      expect(
+        bindingAt(brokerYaml(`\n    pattern: ${pattern}`), 'root.output.broker.outputs.0')?.alongside
+      ).toBeUndefined();
+    }
+  });
+
+  it('names the switch cases a continue case shares messages with', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  switch:
+    cases:
+      - check: 'true'
+        continue: true
+        output: { label: audit, drop: {} }
+      - check: this.a
+        output: { label: primary, drop: {} }
+      - output: { drop: {} }
+`;
+    const at = (i: number) => bindingAt(yaml, `root.output.switch.cases.${i}.output`)?.alongside;
+    expect(at(0)).toEqual({ names: ['primary', 'drop'], when: 'whenMatched' });
+    expect(at(1)).toEqual({ names: ['audit'], when: 'whenMatched' });
+    expect(at(2)).toEqual({ names: ['audit'], when: 'whenMatched' });
+  });
+});
+
+describe('shares that overlap (PRD Q2)', () => {
+  it('places each step inside the innermost container whose share includes it', () => {
+    const { model } = modelFor(PROBE, PROBE_SERIES);
+    const guarded = metricsAt(model, 'root.pipeline.processors.1');
+    expect(metricsAt(model, 'root.pipeline.processors.1.try.0')?.within).toBe(guarded?.nodeId);
+    expect(metricsAt(model, 'root.pipeline.processors.1.try.2.branch.processors.0')?.within).toBe(
+      metricsAt(model, 'root.pipeline.processors.1.try.2')?.nodeId
+    );
+    expect(metricsAt(model, 'root.pipeline.processors.0')?.within).toBeUndefined();
+  });
+
+  it('says which container a step is part of, and keeps every share whole', () => {
+    const { model } = modelFor(PROBE, PROBE_SERIES);
+    const inTry = metricsAt(model, 'root.pipeline.processors.1.try.0') as StepMetrics;
+    const inBranch = metricsAt(model, 'root.pipeline.processors.1.try.2.branch.processors.0') as StepMetrics;
+    expect(shareOverlapNotes(inTry, model)).toEqual([
+      'Part of guarded’s ≈ 67%, which includes this step’s time.',
+      SHARE_RULE,
+    ]);
+    expect(shareOverlapNotes(inBranch, model)[0]).toBe('Part of the branch’s ≈ 44%, which includes this step’s time.');
+    expect(shareOverlapNotes(metricsAt(model, 'root.pipeline.processors.0') as StepMetrics, model)).toEqual([
+      SHARE_RULE,
+    ]);
+    expect(shareOverlapNotes(metricsAt(model, 'root.input') as StepMetrics, model)).toEqual([]);
+  });
+
+  it('says which workflow branches run at the same time, with their own full shares', () => {
+    const { model } = modelFor(workflowYaml('\n        order: [ [ a, b ], [ c ] ]'), [
+      { path: 'root.input', received: 10, p99: 1_000_000 },
+      { path: 'root.pipeline.processors.0', received: 10, sent: 10, p99: 500_000 },
+      { path: 'root.pipeline.processors.0.workflow.branches.a.processors.0', received: 10, sent: 10, p99: 300_000 },
+      { path: 'root.pipeline.processors.0.workflow.branches.b.processors.0', received: 10, sent: 10, p99: 400_000 },
+      { path: 'root.pipeline.processors.0.workflow.branches.c.processors.0', received: 10, sent: 10, p99: 100_000 },
+    ]);
+    const a = metricsAt(model, 'root.pipeline.processors.0.workflow.branches.a') as StepMetrics;
+    expect(a.share).toBeCloseTo(0.3);
+    expect(shareOverlapNotes(a, model)).toEqual([
+      'Part of the workflow’s ≈ 50%, which includes this step’s time.',
+      'Runs at the same time as b, so their shares overlap: only the slowest adds to end to end.',
+      SHARE_RULE,
+    ]);
+    const inA = metricsAt(model, 'root.pipeline.processors.0.workflow.branches.a.processors.0') as StepMetrics;
+    expect(shareOverlapNotes(inA, model)[0]).toBe('Part of branch a’s ≈ 30%, which includes this step’s time.');
   });
 });
 
