@@ -19,6 +19,8 @@ export const FEATURE_FLAGS = {
   // Embedded only: self-hosted Console shows cluster fencing wherever the cluster supports it.
   enableClusterFencing: false,
   enableServerlessEgressGateway: false,
+  // Embedded only: the pipeline egress picker on BYOC, which lists the cluster network's egress connections.
+  enableEgressConnections: false,
   // Standalone only: from the next page load, shows the header's theme switch and defaults the theme to
   // the OS preference (theme-init.ts). Embedded Console follows the Cloud UI host.
   enableDarkMode: false,

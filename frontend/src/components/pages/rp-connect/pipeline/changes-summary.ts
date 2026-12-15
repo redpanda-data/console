@@ -11,6 +11,7 @@
 
 import { Pipeline_State } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 
+import { egressTargetsLabel } from './egress-gateways';
 import { changedNodeIds } from '../utils/pipeline-diff';
 import { type PipelineFlowNode, parsePipelineFlowTree, sectionLabel } from '../utils/pipeline-flow-parser';
 
@@ -87,6 +88,7 @@ const SETTINGS_FIELDS: { key: SettingsFieldKey; label: string }[] = [
   { key: 'description', label: 'Description' },
   { key: 'computeUnits', label: 'Compute units' },
   { key: 'tags', label: 'Tags' },
+  // Labelled by egressTargetsLabel, which depends on the cluster.
   { key: 'egressGatewayIds', label: 'Egress gateways' },
 ];
 
@@ -140,7 +142,7 @@ export function summarizeSettingsChanges(
     const from = formatSettingValue(key, saved ?? {}, gatewayNames);
     const to = formatSettingValue(key, current, gatewayNames);
     if (from !== to) {
-      changes.push({ key, label, from, to });
+      changes.push({ key, label: key === 'egressGatewayIds' ? egressTargetsLabel() : label, from, to });
     }
   }
   return changes;

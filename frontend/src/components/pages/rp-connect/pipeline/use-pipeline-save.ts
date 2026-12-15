@@ -208,7 +208,7 @@ function buildUpdateRequest(id: string, current: Pipeline | undefined, write: Pi
         serviceAccount: account.serviceAccount ?? current?.serviceAccount,
         // Asserted so the server refuses the write if the draft was started meanwhile.
         draft: write.draft ? true : undefined,
-        // Only the picker sets egress; elsewhere (BYOC) the backend owns the refs, and unset leaves them alone.
+        // Only the picker sets egress; without it the backend owns the refs, and unset leaves them alone.
         egress: isEgressGatewayPickerEnabled()
           ? egressWrite(write.egressGatewayIds, storedEgressGatewayIds(current))
           : undefined,
