@@ -56,13 +56,19 @@ type ConnectorLogState = {
 };
 const EMPTY_CONNECTOR_LOGS: ConnectorLogState = { messages: [], isComplete: false };
 
+function stopConnectorLogSearch(searchRef: React.RefObject<MessageSearch | null>) {
+  const search = searchRef.current;
+  searchRef.current = null;
+  search?.stopSearch();
+}
+
 // Stops the running log search and starts a fresh one for `connectorName`.
 function restartConnectorLogSearch(
   searchRef: React.RefObject<MessageSearch | null>,
   connectorName: string,
   setLogState: React.Dispatch<React.SetStateAction<ConnectorLogState>>
 ) {
-  searchRef.current?.stopSearch();
+  stopConnectorLogSearch(searchRef);
   const search = createMessageSearch();
   searchRef.current = search;
   executeMessageSearch(search, LOGS_TOPIC_NAME, connectorName)
@@ -71,7 +77,9 @@ function restartConnectorLogSearch(
       console.error('error loading connector logs', error);
     })
     .finally(() => {
-      setLogState({ messages: [...search.messages], isComplete: true });
+      if (searchRef.current === search) {
+        setLogState({ messages: [...search.messages], isComplete: true });
+      }
     });
 }
 
@@ -81,11 +89,17 @@ function useConnectorLogs(connectorName: string): ConnectorLogs {
   const searchRef = useRef<MessageSearch | null>(null);
 
   useEffect(() => {
-    queueMicrotask(() => setLogState(EMPTY_CONNECTOR_LOGS));
+    let active = true;
+    queueMicrotask(() => {
+      if (active) {
+        setLogState(EMPTY_CONNECTOR_LOGS);
+      }
+    });
     restartConnectorLogSearch(searchRef, connectorName, setLogState);
     return () => {
       // `refresh` may have replaced the search this run started, so stop whichever is current.
-      searchRef.current?.stopSearch();
+      active = false;
+      stopConnectorLogSearch(searchRef);
     };
   }, [connectorName]);
 
@@ -100,6 +114,7 @@ function useConnectorLogs(connectorName: string): ConnectorLogs {
   }, []);
 
   const loadLargeMessage = async (partitionID: number, offset: number) => {
+    const owner = searchRef.current;
     const search = createMessageSearch();
     const searchReq: MessageSearchRequest = {
       filterInterpreterCode: '',
@@ -107,13 +122,16 @@ function useConnectorLogs(connectorName: string): ConnectorLogs {
       partitionId: partitionID,
       startOffset: offset,
       startTimestamp: 0,
-      topicName: searchRef.current?.searchRequest?.topicName ?? LOGS_TOPIC_NAME,
+      topicName: owner?.searchRequest?.topicName ?? LOGS_TOPIC_NAME,
       includeRawPayload: true,
       ignoreSizeLimit: true,
       keyDeserializer: PayloadEncoding.UNSPECIFIED,
       valueDeserializer: PayloadEncoding.UNSPECIFIED,
     };
     const result = await search.startSearch(searchReq);
+    if (owner !== searchRef.current) {
+      return;
+    }
 
     if (isPresent(result) && result.length === 1) {
       setLogState((prev) => {

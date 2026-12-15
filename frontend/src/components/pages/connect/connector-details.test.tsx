@@ -8,7 +8,7 @@ import type { Topic, TopicMessage } from '../../../state/rest-interfaces';
 import { act, render, screen } from '../../../test-utils';
 import type { ClusterConnectorInfo, ClusterConnectors } from '../../../types/kafka-connect';
 
-/** Every log search the page started, in order; each stays open until stopped, like the real stream. */
+/** Stopped searches can settle after the next search has started. */
 const { logSearches } = rs.hoisted(() => ({ logSearches: [] as FakeLogSearch[] }));
 
 rs.mock('../../../state/backend-api', () => ({
@@ -19,14 +19,14 @@ rs.mock('../../../state/backend-api', () => ({
 type FakeLogSearch = ReturnType<typeof createFakeLogSearch>;
 
 function createFakeLogSearch() {
+  const { promise, resolve } = Promise.withResolvers<TopicMessage[]>();
   const search = {
+    finish: () => resolve([]),
     messages: [] as TopicMessage[],
     searchRequest: null as MessageSearchRequest | null,
     startSearch: rs.fn((request: MessageSearchRequest) => {
       search.searchRequest = request;
-      return new Promise<TopicMessage[]>(() => {
-        // stays open until stopped
-      });
+      return promise;
     }),
     stopSearch: rs.fn(),
   };
@@ -142,4 +142,17 @@ test('refreshing the logs stops the running search and starts a new one', async 
   expect(logSearches.at(-1)).not.toBe(firstSearch);
   expect(firstSearch?.stopSearch).toHaveBeenCalledWith();
   expect(lastLogFilter()).toBe('return key == "example";');
+});
+
+test('a stopped log search cannot mark its replacement complete', async () => {
+  const user = userEvent.setup();
+  await openExampleLogs(user);
+  await user.click(screen.getByRole('button', { name: 'Refresh logs' }));
+  const [stopped, current] = logSearches;
+
+  await act(() => stopped.finish());
+  expect(screen.queryByText('No messages')).not.toBeInTheDocument();
+
+  await act(() => current.finish());
+  expect(await screen.findByText('No messages')).toBeInTheDocument();
 });
