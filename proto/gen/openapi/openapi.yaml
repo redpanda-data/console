@@ -959,6 +959,39 @@ components:
           title: Name of newly-created user
           type: string
       type: object
+    CutoverPhase:
+      description: |-
+        Phase of a cutover, reported in `CutoverStatus.phase`. A cutover reports
+        exactly one phase at a time and advances through them in the order
+        listed. A link failover runs as a cutover, so these are the phases of a
+        link failover.
+
+         - CUTOVER_PHASE_FINISH_TASKS: Stopping the metadata sync tasks on every broker for good, before
+        any topic is converted.
+         - CUTOVER_PHASE_FAIL_OVER_TOPICS: Failing over active and paused shadow topics.
+      enum:
+        - CUTOVER_PHASE_FINISH_TASKS
+        - CUTOVER_PHASE_FAIL_OVER_TOPICS
+      type: string
+    CutoverStatus:
+      description: |-
+        Progress of a cutover: the fixed sequence of phases that moves a shadow
+        link off its source cluster. A link failover runs as a cutover, so this
+        message reports the progress of a failover. Every field is meaningful
+        whenever this message is present.
+      properties:
+        phase:
+          $ref: '#/components/schemas/CutoverPhase'
+        phase_started_at:
+          description: |-
+            Time at which the cutover entered the phase reported in `phase`. It
+            stays unchanged while the link is faulted and restarts when the
+            cutover resumes. While the phase is running, compare its age with the
+            `shadow_link_failover_timeout` cluster property to see how close the
+            phase is to faulting.
+          format: date-time
+          type: string
+      type: object
     DeleteACLsRequest.Filter:
       properties:
         host:
@@ -4106,11 +4139,17 @@ components:
       properties:
         configurations:
           $ref: '#/components/schemas/ShadowLinkConfigurations'
+        cutover:
+          $ref: '#/components/schemas/CutoverStatus'
         name:
           title: Return name, configuration, and overall state
           type: string
         state:
           $ref: '#/components/schemas/ShadowLinkState'
+        status_reason:
+          description: Why the link failover faulted.
+          nullable: true
+          type: string
         synced_shadow_topic_properties:
           items:
             type: string
