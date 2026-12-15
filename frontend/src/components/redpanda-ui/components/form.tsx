@@ -168,7 +168,6 @@ function FormLabel({
   );
 }
 
-// Composes the field's ARIA + id props onto a single control (via `render` prop or child element).
 function FormControl({ render, children, ...props }: useRender.ComponentProps<'div'>) {
   const { error, formItemId, formDescriptionId, formMessageId } = useFormField();
   const element = render ?? (React.isValidElement(children) ? children : <div>{children}</div>);
@@ -186,7 +185,6 @@ function FormControl({ render, children, ...props }: useRender.ComponentProps<'d
   });
 }
 
-// Rendered as <div> (not <p>) so block-level children don't trip validateDOMNesting.
 function FormDescription({ className, ...props }: React.ComponentProps<'div'>) {
   const { formDescriptionId } = useFormField();
 

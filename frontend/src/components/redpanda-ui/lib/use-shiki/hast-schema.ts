@@ -3,8 +3,6 @@
 import type { Element, ElementContent } from 'hast';
 import { z } from 'zod';
 
-// Prerender caches are JSON, not trusted TypeScript values. Renderer metadata
-// (source positions and parser data) is irrelevant to cached visual markup.
 const scalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const propertyListItem = z.union([z.string(), z.number()]);
 const property = z.union([scalar, z.array(propertyListItem)]);

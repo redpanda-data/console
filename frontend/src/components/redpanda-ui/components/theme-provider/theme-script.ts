@@ -17,16 +17,16 @@ export interface ThemeInit {
 export const isTheme = (value: unknown): value is Theme => value === 'dark' || value === 'light' || value === 'system';
 
 /** Safari in private mode throws on `localStorage`, and a theme is not worth an exception. */
-export const readStored = (storageKey: string): Theme | null => {
+export const readStored = (storageKey: string) => {
   try {
     const stored = localStorage.getItem(storageKey);
-    return isTheme(stored) ? stored : null;
+    return (isTheme(stored) ? stored : null) satisfies Theme | null;
   } catch {
     return null;
   }
 };
 
-export const readSystemTheme = (): ResolvedTheme => (window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light');
+export const readSystemTheme = () => (window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light');
 
 /**
  * The three things "being in a theme" means, in one place:
@@ -36,7 +36,7 @@ export const readSystemTheme = (): ResolvedTheme => (window.matchMedia(DARK_QUER
  *    class-based `dark:`. It goes when theme.css's `.dark` selector does, not before.
  *  - `color-scheme` — what the *browser* keys on: scrollbars, native controls, the overscroll canvas.
  */
-export const applyTheme = (resolved: ResolvedTheme): void => {
+export const applyTheme = (resolved: ResolvedTheme) => {
   const root = document.documentElement;
   root.dataset['theme'] = resolved;
   root.classList.toggle('dark', resolved === 'dark');
@@ -48,10 +48,7 @@ export const applyTheme = (resolved: ResolvedTheme): void => {
  * only apply in its mount effect, a paint too late: the page shows the light ground and then flips.
  * Server-rendered apps have no such entry point — use `<ThemeScript />`.
  */
-export const initTheme = ({
-  storageKey = DEFAULT_STORAGE_KEY,
-  defaultTheme = 'system',
-}: ThemeInit = {}): ResolvedTheme => {
+export const initTheme = ({ storageKey = DEFAULT_STORAGE_KEY, defaultTheme = 'system' }: ThemeInit = {}) => {
   const stored = readStored(storageKey) ?? defaultTheme;
   const resolved = stored === 'system' ? readSystemTheme() : stored;
   applyTheme(resolved);
@@ -59,7 +56,7 @@ export const initTheme = ({
 };
 
 /** JSON for an inline script, with HTML and JavaScript line separators escaped. */
-export const inlineScriptString = (value: string): string =>
+export const inlineScriptString = (value: string) =>
   JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
 
 /**
@@ -67,9 +64,8 @@ export const inlineScriptString = (value: string): string =>
  * after the paint this exists to beat; hand-minified, being a string no bundler sees. Pass the provider's
  * own arguments, or the two disagree for one paint.
  */
-export const themeScript = ({ storageKey = DEFAULT_STORAGE_KEY, defaultTheme = 'system' }: ThemeInit = {}): string =>
+export const themeScript = ({ storageKey = DEFAULT_STORAGE_KEY, defaultTheme = 'system' }: ThemeInit = {}) =>
   '(function(){try{' +
-  // `s` then `t`, not `getItem() || default`: a corrupt value has to fall back as the provider does.
   `var s=localStorage.getItem(${inlineScriptString(storageKey)}),` +
   `t=s==="dark"||s==="light"||s==="system"?s:${inlineScriptString(defaultTheme)},` +
   `r=t==="system"?(matchMedia(${inlineScriptString(DARK_QUERY)}).matches?"dark":"light"):t,` +

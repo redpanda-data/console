@@ -58,12 +58,12 @@ export function isJSONValue(value: unknown): value is JSONValue {
 }
 
 /** Decode untrusted editor input before allowing it into typed form state. */
-export function parseJSONValue(source: string): JSONValue {
+export function parseJSONValue(source: string) {
   return validateJSONValue(JSON.parse(source));
 }
 
 /** Validate already-parsed data without lossy JSON.stringify coercions. */
-export function validateJSONValue(value: unknown): JSONValue {
+export function validateJSONValue(value: unknown) {
   const result = jsonValueSchema.safeParse(value);
   if (!result.success) {
     throw new TypeError(`Invalid JSON value: ${result.error.message}`);
@@ -75,7 +75,7 @@ export interface JSONObject {
   [key: string]: JSONValue;
 }
 
-export function updateValueAtPath(obj: JSONValue, path: string[], value: JSONValue): JSONValue {
+export function updateValueAtPath(obj: JSONValue, path: string[], value: JSONValue) {
   if (path.length === 0) {
     return value;
   }
@@ -94,7 +94,7 @@ export function updateValueAtPath(obj: JSONValue, path: string[], value: JSONVal
   return mutableObj;
 }
 
-function updateArray(array: JSONValue[], path: string[], value: JSONValue): JSONValue[] {
+function updateArray(array: JSONValue[], path: string[], value: JSONValue) {
   const [index, ...restPath] = path;
   const arrayIndex = Number(index);
 
@@ -127,7 +127,7 @@ function updateArray(array: JSONValue[], path: string[], value: JSONValue): JSON
   return newArray;
 }
 
-function updateObject(obj: JSONObject, path: string[], value: JSONValue): JSONObject {
+function updateObject(obj: JSONObject, path: string[], value: JSONValue) {
   const [key, ...restPath] = path;
 
   if (typeof key !== 'string') {

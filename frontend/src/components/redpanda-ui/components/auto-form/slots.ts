@@ -13,7 +13,7 @@ export type AutoFormSlotDescriptor = {
 export const EMPTY_AUTO_FORM_SLOTS: readonly AutoFormSlotDescriptor[] = [];
 
 /** Validate against all root fields, not a mode/step projection that may legitimately hide an anchor. */
-export function validateAutoFormSlots(slots: readonly AutoFormSlotDescriptor[], fields: readonly ParsedField[]): void {
+export function validateAutoFormSlots(slots: readonly AutoFormSlotDescriptor[], fields: readonly ParsedField[]) {
   requireUniqueItemIds(slots);
   const fieldKeys = new Set(fields.map((field) => field.key));
   for (const slot of slots) {
@@ -33,11 +33,7 @@ export function validateAutoFormSlots(slots: readonly AutoFormSlotDescriptor[], 
   }
 }
 
-export function indexAutoFormSlots(slots: readonly AutoFormSlotDescriptor[]): {
-  start: AutoFormSlotDescriptor[];
-  before: Map<string, AutoFormSlotDescriptor[]>;
-  after: Map<string, AutoFormSlotDescriptor[]>;
-} {
+export function indexAutoFormSlots(slots: readonly AutoFormSlotDescriptor[]) {
   const start: AutoFormSlotDescriptor[] = [];
   const before = new Map<string, AutoFormSlotDescriptor[]>();
   const after = new Map<string, AutoFormSlotDescriptor[]>();
@@ -51,5 +47,9 @@ export function indexAutoFormSlots(slots: readonly AutoFormSlotDescriptor[]): {
       map.set(slot.field, entries);
     }
   }
-  return { start, before, after };
+  return { start, before, after } satisfies {
+    start: AutoFormSlotDescriptor[];
+    before: Map<string, AutoFormSlotDescriptor[]>;
+    after: Map<string, AutoFormSlotDescriptor[]>;
+  };
 }

@@ -7,8 +7,8 @@ export const commandVariants = cva(
   {
     variants: {
       variant: {
-        elevated: 'border !border-input shadow-md',
-        standalone: 'rounded-lg border !border-input shadow-md',
+        elevated: 'border border-input! shadow-md',
+        standalone: 'rounded-lg border border-input! shadow-md',
         minimal: '',
         dialog:
           '**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:size-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:size-5',
@@ -22,7 +22,6 @@ export const commandVariants = cva(
     },
     defaultVariants: {
       variant: 'elevated',
-      // Width-less by default so embedded popovers size to their container (like stock shadcn).
       size: 'full',
     },
   }

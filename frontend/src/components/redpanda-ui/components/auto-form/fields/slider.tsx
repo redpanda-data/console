@@ -8,8 +8,6 @@ import { getFieldUiConfig } from '../ui-config';
 import { normalizeNumberValue, parseNumericProp, resolveNumericStep } from './field-values';
 import { useFieldTestIds } from './use-field-test-ids';
 
-// Track + companion numeric input bound to the same value: the track for
-// coarse drags, the input for precise entry below a drag's resolution.
 function SliderFieldComponent({ error, field, id, inputProps }: AutoFormFieldProps) {
   const testIds = useFieldTestIds(id);
   const min = parseNumericProp(inputProps.min) ?? 0;
@@ -18,8 +16,6 @@ function SliderFieldComponent({ error, field, id, inputProps }: AutoFormFieldPro
   const step = resolveNumericStep(inputProps, value);
   const clamped = Math.min(max, Math.max(min, value));
 
-  // Seed form state with `min` on mount when value is undefined/null: otherwise
-  // the track shows at min but the number input reads empty and value stays unset.
   const hasSeededRef = React.useRef(false);
   React.useEffect(() => {
     if (hasSeededRef.current) {

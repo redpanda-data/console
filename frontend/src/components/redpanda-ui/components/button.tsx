@@ -13,28 +13,27 @@ import { buttonVariants } from './button/variants';
 
 export type ButtonVariants = VariantProps<typeof buttonVariants>;
 
-/** Base UI can't introspect a component `render`, so force `false` only for a known non-button
- * intrinsic and otherwise defer to it. */
 function resolveNativeButton(
   explicit: boolean | undefined,
   render: ButtonPrimitive.Props['render'],
   as: ElementType | undefined
-): boolean | undefined {
+) {
   if (explicit !== undefined) {
     return explicit;
   }
+  // WARNING: Base UI cannot inspect a custom render component; infer non-button behavior only for known intrinsics.
   if (render !== undefined) {
     const isNonButtonIntrinsic =
       typeof render === 'object' && 'type' in render && typeof render.type === 'string' && render.type !== 'button';
     return isNonButtonIntrinsic ? false : undefined;
   }
-  if (as !== undefined) {
-    return as === 'button' ? undefined : false;
+  if (as === undefined) {
+    return;
   }
-  return undefined;
+  return as === 'button' ? undefined : false;
 }
 
-function renderButtonChildren(children: React.ReactNode, icon: React.ReactNode, isLoading: boolean): React.ReactNode {
+function renderButtonChildren(children: React.ReactNode, icon: React.ReactNode, isLoading: boolean) {
   const content = hasSlotContent(icon) ? (
     <>
       {children}
@@ -94,7 +93,6 @@ function Button({
   const isDisabled = disabled === true ? disabled : isLoading;
   const renderedChildren = renderButtonChildren(children, icon, isLoading);
 
-  // `as`/`to`/`href` map onto Base UI's `render`: anchors take `href`, router links take `to`.
   const AsElement = as;
   const asElementProps = AsElement === 'a' ? { href: href ?? to } : { to };
   const resolvedRender = render ?? (AsElement === undefined ? undefined : <AsElement {...asElementProps} />);

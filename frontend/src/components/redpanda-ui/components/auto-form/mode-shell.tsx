@@ -13,7 +13,7 @@ import { buildAutoFormTestId } from './test-ids';
 import type { AutoFormMode, AutoFormSummaryContext } from './types';
 import { safeStringify } from './utils/serialization';
 
-function getModeLabel(mode: AutoFormMode): string {
+function getModeLabel(mode: AutoFormMode) {
   if (mode === 'json') {
     return 'JSON';
   }
@@ -137,11 +137,8 @@ function FormPanel<T extends Record<string, unknown>>({
   const payloadText = safeStringify(payload);
 
   return (
-    // A container, so the summary sits beside the form only when the form's own space allows it, not
-    // whenever the viewport is past `lg`: in a panel or a docs preview it would squeeze the labels.
     <div className="@container/auto-form">
       <div className="grid gap-6 @4xl/auto-form:grid-cols-[minmax(0,1fr)_minmax(360px,520px)] @4xl/auto-form:items-start @4xl/auto-form:gap-10">
-        {/* formSpacing.form drives the column rhythm to match the <Form> primitive's internal spacing. */}
         <div className={clsx('min-w-0 @4xl/auto-form:pr-2', formSpacing.form)}>{children}</div>
         <aside
           className="min-w-0 @4xl/auto-form:sticky @4xl/auto-form:top-6 @4xl/auto-form:self-start"

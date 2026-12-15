@@ -89,18 +89,15 @@ interface PayloadValidationResult {
   success: boolean;
 }
 
-function validatePayloadValues(
-  provider: SchemaProvider<RuntimeFormValues>,
-  values: RuntimeFormValues
-): PayloadValidationResult {
+function validatePayloadValues(provider: SchemaProvider<RuntimeFormValues>, values: RuntimeFormValues) {
   try {
     const validation = provider.validateSchema(values);
     if (isPromiseLike(validation) || !isValidationSuccess(validation)) {
-      return { bestEffort: true, data: undefined, success: false };
+      return { bestEffort: true, data: undefined, success: false } satisfies PayloadValidationResult;
     }
-    return { bestEffort: false, data: validation.data, success: true };
+    return { bestEffort: false, data: validation.data, success: true } satisfies PayloadValidationResult;
   } catch {
-    return { bestEffort: true, data: undefined, success: false };
+    return { bestEffort: true, data: undefined, success: false } satisfies PayloadValidationResult;
   }
 }
 
@@ -108,14 +105,14 @@ function buildCustomPayload<T extends RuntimeFormValues>(
   builder: AutoFormRuntimeProviderProps<T>['payloadBuilder'],
   values: RuntimeFormValues,
   context: AutoFormPayloadBuilderContext<T>
-): { failed: boolean; payload: unknown } {
+) {
   if (builder === undefined) {
-    return { failed: false, payload: undefined };
+    return { failed: false, payload: undefined } satisfies { failed: boolean; payload: unknown };
   }
   try {
-    return { failed: false, payload: builder(values, context) };
+    return { failed: false, payload: builder(values, context) } satisfies { failed: boolean; payload: unknown };
   } catch {
-    return { failed: true, payload: undefined };
+    return { failed: true, payload: undefined } satisfies { failed: boolean; payload: unknown };
   }
 }
 
@@ -131,7 +128,7 @@ function createPayloadState<T extends RuntimeFormValues>({
   payloadSchema: AutoFormRuntimeProviderProps<T>['payloadSchema'];
   provider: SchemaProvider<RuntimeFormValues>;
   values: RuntimeFormValues;
-}): { bestEffort: boolean; payload: unknown } {
+}) {
   const validation = validatePayloadValues(provider, values);
   const customPayload = buildCustomPayload(payloadBuilder, values, context);
   let bestEffort = validation.bestEffort || customPayload.failed;
@@ -153,11 +150,9 @@ function createPayloadState<T extends RuntimeFormValues>({
     bestEffort = true;
   }
 
-  return { bestEffort, payload };
+  return { bestEffort, payload } satisfies { bestEffort: boolean; payload: unknown };
 }
 
-// useDeferredValue so expensive payload computation (validation, proto conversion,
-// payloadBuilder) doesn't block typing on large forms.
 function AutoFormPayloadController<T extends Record<string, unknown>>({
   watchedValues,
   methods,
@@ -240,24 +235,40 @@ export function AutoFormRuntimeProvider<T extends Record<string, unknown>>({
 
   const prevValuesRef = React.useRef<Record<string, unknown>>(watchedValues);
   const [fieldChangeErrors, setFieldChangeErrors] = React.useState<Record<string, string>>({});
+  const fieldChangeGenerationsRef = React.useRef<Record<string, number>>({});
+  const mountedRef = React.useRef(false);
 
   React.useEffect(() => {
-    // Only fires for root-level keys; nested changes surface as onFieldChange("address", ...) when the parent ref changes.
+    mountedRef.current = true;
+    const cleanup = () => {
+      mountedRef.current = false;
+    };
+    // WARNING: Only fires for root-level keys; nested changes surface as onFieldChange("address", ...) when the parent ref changes.
     if (onFieldChange === undefined) {
-      return;
+      return cleanup;
     }
     const prev = prevValuesRef.current;
     for (const key of Object.keys(watchedValues)) {
-      if (watchedValues[key] !== prev[key]) {
-        Promise.resolve()
-          .then(() => onFieldChange(key, watchedValues[key], methods))
-          .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : 'A field update callback failed.';
-            setFieldChangeErrors((current) => ({ ...current, [key]: message }));
-          });
+      if (watchedValues[key] === prev[key]) {
+        continue;
       }
+      const generation = (fieldChangeGenerationsRef.current[key] ?? 0) + 1;
+      fieldChangeGenerationsRef.current[key] = generation;
+      Promise.resolve()
+        .then(() => onFieldChange(key, watchedValues[key], methods))
+        .catch((error: unknown) => {
+          if (!mountedRef.current) {
+            return;
+          }
+          if (fieldChangeGenerationsRef.current[key] !== generation) {
+            return;
+          }
+          const message = error instanceof Error ? error.message : 'A field update callback failed.';
+          setFieldChangeErrors((current) => ({ ...current, [key]: message }));
+        });
     }
     prevValuesRef.current = { ...watchedValues };
+    return cleanup;
   }, [watchedValues, onFieldChange, methods]);
 
   const contextValue: AutoFormContextValue = {

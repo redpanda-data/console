@@ -5,9 +5,8 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Resolver } from 'react-hook-form';
 import type { ParsedSchema, SchemaProvider, SchemaValidation } from '../form-types';
 import { protoToFormValues } from './form-values';
-import type { ParsedProtoSchema } from './metadata';
 import { parseProtoSchema } from './parse-schema';
-import { createProtoResolver, validateProtoValues } from './validation';
+import { createProtoResolverFromSchema, validateProtoValues } from './validation';
 import { createProtoValidationSchema } from './validation-schema';
 
 export { getRegisteredProtoAnnotations, type ProtoAnnotations, registerProtoAnnotations } from './annotations';
@@ -20,7 +19,7 @@ export { createProtoResolver, PROTO_FORM_ROOT_ERROR_KEY } from './validation';
 
 export class ProtoProvider<Desc extends DescMessage = DescMessage> implements SchemaProvider<MessageValidType<Desc>> {
   private readonly desc: Desc;
-  private readonly parsedSchema: ParsedProtoSchema;
+  private readonly parsedSchema: ParsedSchema;
   private readonly standardSchema: StandardSchemaV1<MessageShape<Desc>, MessageValidType<Desc>>;
   private readonly resolver: Resolver<Record<string, unknown>, unknown, MessageValidType<Desc>>;
 
@@ -28,41 +27,41 @@ export class ProtoProvider<Desc extends DescMessage = DescMessage> implements Sc
     this.desc = desc;
     this.parsedSchema = parseProtoSchema(desc);
     this.standardSchema = createProtoValidationSchema(desc, options);
-    this.resolver = createProtoResolver(desc, options);
+    this.resolver = createProtoResolverFromSchema(desc, this.standardSchema);
   }
 
-  parseSchema(): ParsedSchema {
+  parseSchema() {
     return this.parsedSchema;
   }
 
-  validateSchema(values: Record<string, unknown>): SchemaValidation<MessageValidType<Desc>> {
+  validateSchema(values: Record<string, unknown>) {
     const validationResult = validateProtoValues(this.desc, values, this.standardSchema);
-    if (validationResult instanceof Promise) {
-      return {
-        success: false,
-        errors: [
-          {
-            path: [],
-            message:
-              // Provider-based AutoForm consumers expect a synchronous result. Async protovalidate
-              // flows should go through createProtoResolver(), which RHF can await.
-              'ProtoProvider does not support async validation rules. Use createProtoResolver() for async protovalidate flows.',
-          },
-        ],
-      };
-    }
-    return validationResult;
+    const result: SchemaValidation<MessageValidType<Desc>> =
+      validationResult instanceof Promise
+        ? {
+            success: false,
+            errors: [
+              {
+                path: [],
+                message:
+                  'ProtoProvider does not support async validation rules. Use createProtoResolver() for async protovalidate flows.',
+              },
+            ],
+          }
+        : validationResult;
+    return result;
   }
 
-  getDefaultValues(): Record<string, unknown> {
-    return protoToFormValues(this.desc);
+  getDefaultValues() {
+    const defaults: Record<string, unknown> = protoToFormValues(this.desc);
+    return defaults;
   }
 
-  getResolver(): Resolver<Record<string, unknown>, unknown, MessageValidType<Desc>> {
+  getResolver() {
     return this.resolver;
   }
 
-  getMessageDescriptor(): Desc {
+  getMessageDescriptor() {
     return this.desc;
   }
 }

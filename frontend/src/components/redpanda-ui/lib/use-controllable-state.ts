@@ -21,11 +21,9 @@ interface UseControllableStateParams<T> {
 export function useControllableState<T>({
   prop,
   defaultProp,
-  onChange = () => {
-    // Default no-op function
-  },
+  onChange = () => undefined,
   caller = 'Component',
-}: UseControllableStateParams<T>): [T, SetStateFn<T>] {
+}: UseControllableStateParams<T>) {
   const [uncontrolledProp, setUncontrolledProp, onChangeRef] = useUncontrolledState({
     defaultProp,
     onChange,
@@ -64,17 +62,10 @@ export function useControllableState<T>({
     }
   };
 
-  return [value, setValue];
+  return [value, setValue] satisfies [T, SetStateFn<T>];
 }
 
-function useUncontrolledState<T>({
-  defaultProp,
-  onChange,
-}: Omit<UseControllableStateParams<T>, 'prop'>): [
-  Value: T,
-  setValue: React.Dispatch<React.SetStateAction<T>>,
-  OnChangeRef: React.RefObject<ChangeHandler<T> | undefined>,
-] {
+function useUncontrolledState<T>({ defaultProp, onChange }: Omit<UseControllableStateParams<T>, 'prop'>) {
   const [value, setValue] = React.useState(defaultProp);
   const prevValueRef = React.useRef(value);
 
@@ -90,7 +81,11 @@ function useUncontrolledState<T>({
     }
   }, [value]);
 
-  return [value, setValue, onChangeRef];
+  return [value, setValue, onChangeRef] satisfies [
+    Value: T,
+    setValue: React.Dispatch<React.SetStateAction<T>>,
+    OnChangeRef: React.RefObject<ChangeHandler<T> | undefined>,
+  ];
 }
 
 function isFunction<T>(value: React.SetStateAction<T>): value is (previous: T) => T {

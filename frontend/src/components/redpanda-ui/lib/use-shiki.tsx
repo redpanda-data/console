@@ -60,8 +60,6 @@ const highlighters = new Map<string, Promise<Highlighter>>();
 const registryTokenColors: ShikiTransformer = {
   name: 'redpanda:token-colors',
   span(this: ShikiTransformerContext, node) {
-    // This utility owns only the registry's exact light/dark variable protocol.
-    // Single themes retain inline colors; custom prefixes and named themes stay caller-owned.
     const themes = 'themes' in this.options ? this.options.themes : undefined;
     const prefix = 'cssVariablePrefix' in this.options ? this.options.cssVariablePrefix : undefined;
     if (themes?.['light'] !== undefined && themes['dark'] !== undefined && (prefix ?? '--shiki-') === '--shiki-') {
@@ -121,7 +119,7 @@ export async function _highlight(code: string, options: HighlightOptions) {
   );
 }
 
-async function loadLanguage(highlighter: Highlighter, language: string): Promise<void> {
+async function loadLanguage(highlighter: Highlighter, language: string) {
   if (SPECIAL_LANGUAGES.has(language) || highlighter.getLoadedLanguages().includes(language)) {
     return;
   }
@@ -210,7 +208,7 @@ export async function getHighlighter(
   });
 }
 
-export async function highlight(code: string, options: HighlightOptions): Promise<ReactNode> {
+export async function highlight(code: string, options: HighlightOptions) {
   return _renderHighlight(await _highlight(code, options), options);
 }
 
@@ -234,7 +232,7 @@ export function useShiki(
     loading?: ReactNode | undefined;
   },
   deps?: DependencyList
-): ReactNode {
+) {
   const markupId = useId();
   let themeKey: unknown;
   if ('theme' in options) {
@@ -296,15 +294,13 @@ export function useShiki(
   );
 
   if (typeof window === 'undefined') {
-    // For server-side rendering, we need to handle this differently without use()
-    // This will be handled by the useEffect above when the component mounts
     return loading;
   }
 
-  return rendered.key === key ? rendered.node : loading;
+  return (rendered.key === key ? rendered.node : loading) satisfies ReactNode;
 }
 
-function highlightError(code: string, loading: ReactNode, error: unknown): ReactNode {
+function highlightError(code: string, loading: ReactNode, error: unknown) {
   const message = error instanceof Error ? error.message : 'Could not highlight code.';
   return (
     <>

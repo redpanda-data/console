@@ -1,8 +1,9 @@
 import { type DescMessage, isMessage, type MessageShape, type MessageValidType } from '@bufbuild/protobuf';
-import { createValidator, type ValidatorOptions, type Violation } from '@bufbuild/protovalidate';
+import type { ValidatorOptions, Violation } from '@bufbuild/protovalidate';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { createProtoValidator } from '../proto-validator';
 
-function violationIssue(violation: Violation): StandardSchemaV1.Issue {
+function violationIssue(violation: Violation) {
   const path: Array<string | number> = [];
   for (const segment of violation.field) {
     switch (segment.kind) {
@@ -28,15 +29,12 @@ function violationIssue(violation: Violation): StandardSchemaV1.Issue {
   if (violation.forKey) {
     path.push('$key');
   }
-  return { path, message: violation.message };
+  return { path, message: violation.message } satisfies StandardSchemaV1.Issue;
 }
 
 /** Preserve map-key metadata that the upstream Standard Schema adapter discards. */
-export function createProtoValidationSchema<Desc extends DescMessage>(
-  desc: Desc,
-  options?: ValidatorOptions
-): StandardSchemaV1<MessageShape<Desc>, MessageValidType<Desc>> {
-  const validator = createValidator(options);
+export function createProtoValidationSchema<Desc extends DescMessage>(desc: Desc, options?: ValidatorOptions) {
+  const validator = createProtoValidator(options);
   return {
     '~standard': {
       version: 1,
@@ -58,5 +56,5 @@ export function createProtoValidationSchema<Desc extends DescMessage>(
         }
       },
     },
-  };
+  } satisfies StandardSchemaV1<MessageShape<Desc>, MessageValidType<Desc>>;
 }

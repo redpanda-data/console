@@ -2,7 +2,7 @@ import type { ParsedField } from '../core-types';
 import type { AutoFormStepConfig } from '../types';
 import { getFieldUiConfig } from '../ui-config';
 
-function humanizeStepId(stepId: string): string {
+function humanizeStepId(stepId: string) {
   return stepId
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_.-]+/g, ' ')
@@ -15,7 +15,7 @@ export function collectFieldAssignedSteps(
   fields: ParsedField[],
   path: string[] = [],
   groups = new Map<string, string[]>()
-): AutoFormStepConfig[] {
+) {
   for (const field of fields) {
     const nextPath = [...path, field.key];
     const stepId = getFieldUiConfig(field).step;
@@ -34,14 +34,14 @@ export function collectFieldAssignedSteps(
     id,
     title: humanizeStepId(id),
     fields: Array.from(new Set(fieldsForStep)),
-  }));
+  })) satisfies AutoFormStepConfig[];
 }
 
 export function resolveStepConfig(
   advancedFields: ParsedField[],
   explicitSteps: AutoFormStepConfig[] | undefined,
   protoSteps: AutoFormStepConfig[] | undefined
-): AutoFormStepConfig[] {
+) {
   if (explicitSteps !== undefined && explicitSteps.length > 0) {
     return explicitSteps;
   }

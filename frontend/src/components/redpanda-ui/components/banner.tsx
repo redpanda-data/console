@@ -7,7 +7,6 @@ import { Button, type ButtonVariants } from './button';
 import { cn, type SharedProps } from '../lib/utils';
 import { bannerVariants } from './banner/variants';
 
-/** No `open`: the provider only renders while the banner is open, so a consumer could only read `true`. */
 interface BannerContextValue {
   globalKey: string | null;
   setOpen: (open: boolean) => void;
@@ -15,12 +14,7 @@ interface BannerContextValue {
 
 const BannerContext = React.createContext<BannerContextValue | null>(null);
 
-/**
- * Safari in private mode throws on `localStorage`, and a dismissed banner is not worth taking the app
- * with it. Reading throws too, not just writing, so both sides are guarded: unreadable means "not
- * dismissed", which shows the banner — the safe way to be wrong about a notice.
- */
-const isDismissed = (key: string): boolean => {
+const isDismissed = (key: string) => {
   try {
     return localStorage.getItem(key) === 'true';
   } catch {
@@ -28,11 +22,11 @@ const isDismissed = (key: string): boolean => {
   }
 };
 
-const markDismissed = (key: string): void => {
+const markDismissed = (key: string) => {
   try {
     localStorage.setItem(key, 'true');
   } catch {
-    // Persisting is an optimisation; the banner still closes for this session.
+    // WARNING: Unavailable storage must not prevent dismissing the current banner.
   }
 };
 
@@ -55,8 +49,6 @@ interface BannerContentRootProps extends BannerProps {
 function BannerContentRoot({ globalKey, id, height, style, variant, testId, ...props }: BannerContentRootProps) {
   const [open, setOpen] = useState(() => (globalKey !== null && globalKey !== '' ? !isDismissed(globalKey) : true));
 
-  // Unmounted rather than hidden, so a dismissed banner takes no layout and holds no focusable child.
-  // Nothing below needs a `hidden` class for the closed state — there is no closed state down here.
   if (!open) {
     return null;
   }
@@ -103,7 +95,6 @@ function BannerContent({ ...props }: BannerContentProps) {
 
 interface BannerCloseProps extends HTMLAttributes<HTMLButtonElement>, ButtonVariants {}
 
-// Inherits the Banner's ink: naming a colour cannot stay visible across four fills and two themes.
 function BannerClose({ variant = 'current-ghost', className, ...props }: BannerCloseProps) {
   const { setOpen, globalKey } = useBanner();
 

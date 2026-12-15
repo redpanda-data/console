@@ -52,7 +52,7 @@ import type { ProtoAnyFormValue, ProtoMapFormEntry } from './metadata';
 import { readOneofValue } from './oneof-value';
 import { getProtoFieldUi } from './ui-options';
 
-function toDateTimeLocalValue(timestamp: MessageShape<typeof TimestampSchema> | undefined): string | undefined {
+function toDateTimeLocalValue(timestamp: MessageShape<typeof TimestampSchema> | undefined) {
   if (timestamp === undefined) {
     return;
   }
@@ -71,8 +71,8 @@ function toDateTimeLocalValue(timestamp: MessageShape<typeof TimestampSchema> | 
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
-function objectHasValues(value: Record<string, unknown>): boolean {
-  return Object.values(value).some((entry) => {
+const objectHasValues: (value: Record<string, unknown>) => boolean = (value) =>
+  Object.values(value).some((entry) => {
     if (entry === undefined || entry === null) {
       return false;
     }
@@ -87,23 +87,22 @@ function objectHasValues(value: Record<string, unknown>): boolean {
     }
     return true;
   });
-}
 
-function requireMessage<Desc extends DescMessage>(desc: Desc, value: unknown): MessageShape<Desc> {
+function requireMessage<Desc extends DescMessage>(desc: Desc, value: unknown) {
   if (!isMessage(value, desc)) {
     throw new TypeError(`Expected a ${desc.typeName} protobuf message.`);
   }
   return value;
 }
 
-function requireObject(value: unknown): Record<string, unknown> {
+function requireObject(value: unknown) {
   if (!isPlainObject(value)) {
     throw new TypeError('Expected a protobuf message object.');
   }
   return value;
 }
 
-function fieldToFormValue(field: DescField, value: unknown): unknown {
+function fieldToFormValue(field: DescField, value: unknown) {
   switch (field.fieldKind) {
     case 'scalar':
       return scalarToFormValue(field.scalar, value);
@@ -124,7 +123,7 @@ function fieldToFormValue(field: DescField, value: unknown): unknown {
   }
 }
 
-function scalarToFormValue(scalar: ScalarType | undefined, value: unknown): unknown {
+function scalarToFormValue(scalar: ScalarType | undefined, value: unknown) {
   if (scalar === ScalarType.BYTES) {
     return value instanceof Uint8Array ? base64Encode(value) : undefined;
   }
@@ -134,7 +133,7 @@ function scalarToFormValue(scalar: ScalarType | undefined, value: unknown): unkn
   return value;
 }
 
-function fieldMaskToFormValue(value: unknown): string[] | undefined {
+function fieldMaskToFormValue(value: unknown) {
   if (!(isPlainObject(value) && Array.isArray(value['paths']))) {
     return;
   }
@@ -143,20 +142,20 @@ function fieldMaskToFormValue(value: unknown): string[] | undefined {
       throw new TypeError('Expected a string field-mask path.');
     }
     return path;
-  });
+  }) satisfies string[] | undefined;
 }
 
-function anyToFormValue(value: unknown): ProtoAnyFormValue | undefined {
+function anyToFormValue(value: unknown) {
   if (!isPlainObject(value)) {
     return;
   }
   return {
     typeUrl: typeof value['typeUrl'] === 'string' ? value['typeUrl'] : '',
     valueBase64: value['value'] instanceof Uint8Array ? base64Encode(value['value']) : '',
-  };
+  } satisfies ProtoAnyFormValue | undefined;
 }
 
-function structToFormValue(field: MessageField, value: unknown): unknown {
+function structToFormValue(field: MessageField, value: unknown) {
   if (value === undefined) {
     return;
   }
@@ -165,11 +164,11 @@ function structToFormValue(field: MessageField, value: unknown): unknown {
     : z.json().parse(requireObject(value));
 }
 
-function isMessageValuePresent(value: unknown): boolean {
+function isMessageValuePresent(value: unknown) {
   return value !== undefined && value !== null;
 }
 
-function messageFieldToFormValue(field: MessageField, value: unknown): unknown {
+function messageFieldToFormValue(field: MessageField, value: unknown) {
   if (isWrapperDesc(field.message)) {
     return scalarToFormValue(field.message.fields[0].scalar, value);
   }
@@ -195,7 +194,7 @@ function messageFieldToFormValue(field: MessageField, value: unknown): unknown {
   }
 }
 
-function listItemToFormValue(field: ListField, value: unknown): unknown {
+function listItemToFormValue(field: ListField, value: unknown) {
   if (field.listKind === 'message' && isMessageValuePresent(value)) {
     if (isWrapperDesc(field.message)) {
       return value;
@@ -214,7 +213,7 @@ function listItemToFormValue(field: ListField, value: unknown): unknown {
   return value;
 }
 
-function mapValueToFormValue(field: MapField, value: unknown): unknown {
+function mapValueToFormValue(field: MapField, value: unknown) {
   if (field.mapKind === 'message' && isMessageValuePresent(value)) {
     if (isWrapperDesc(field.message)) {
       return value;
@@ -233,7 +232,7 @@ function mapValueToFormValue(field: MapField, value: unknown): unknown {
   return value;
 }
 
-function messageToFormValues(desc: DescMessage, value: AnyObject): Record<string, unknown> {
+function messageToFormValues(desc: DescMessage, value: AnyObject) {
   const result: Record<string, unknown> = {};
 
   for (const member of desc.members) {
@@ -258,15 +257,12 @@ function messageToFormValues(desc: DescMessage, value: AnyObject): Record<string
   return result;
 }
 
-export function protoToFormValues<Desc extends DescMessage>(
-  desc: Desc,
-  value?: MessageShape<Desc>
-): Record<string, unknown> {
+export function protoToFormValues<Desc extends DescMessage>(desc: Desc, value?: MessageShape<Desc>) {
   const baseValue = requireObject(value ?? create(desc));
   return messageToFormValues(desc, baseValue);
 }
 
-function normalizeBooleanValue(value: unknown): boolean | undefined {
+function normalizeBooleanValue(value: unknown) {
   if (value === undefined || value === null || value === '') {
     return;
   }
@@ -282,7 +278,7 @@ function normalizeBooleanValue(value: unknown): boolean | undefined {
   throw new TypeError('Expected a boolean or "true"/"false" for a protobuf boolean field.');
 }
 
-function normalizeNumberValue(value: unknown): number | undefined {
+function normalizeNumberValue(value: unknown) {
   if (value === undefined || value === null || value === '') {
     return;
   }
@@ -296,7 +292,7 @@ function normalizeNumberValue(value: unknown): number | undefined {
   return parsed;
 }
 
-function normalizeBigIntValue(value: unknown): bigint | undefined {
+function normalizeBigIntValue(value: unknown) {
   if (value === undefined || value === null || value === '') {
     return;
   }
@@ -316,7 +312,7 @@ function normalizeBigIntValue(value: unknown): bigint | undefined {
   throw new TypeError('Expected a bigint, safe integer or integer string for a protobuf 64-bit integer field.');
 }
 
-function primitiveText(value: unknown, message: string): string {
+function primitiveText(value: unknown, message: string) {
   if (
     typeof value === 'string' ||
     typeof value === 'number' ||
@@ -328,7 +324,7 @@ function primitiveText(value: unknown, message: string): string {
   throw new TypeError(message);
 }
 
-function normalizeScalarValue(field: Pick<DescField, 'scalar' | 'localName'>, value: unknown): unknown {
+function normalizeScalarValue(field: Pick<DescField, 'scalar' | 'localName'>, value: unknown) {
   if (field.scalar === ScalarType.STRING) {
     if (value === undefined || value === null) {
       return;
@@ -358,7 +354,7 @@ function normalizeScalarValue(field: Pick<DescField, 'scalar' | 'localName'>, va
   return normalizeNumberValue(value);
 }
 
-function normalizeTemporalValue(type: typeof TIMESTAMP_TYPE | typeof DURATION_TYPE, value: unknown): unknown {
+function normalizeTemporalValue(type: typeof TIMESTAMP_TYPE | typeof DURATION_TYPE, value: unknown) {
   if (typeof value !== 'string' || value === '') {
     return;
   }
@@ -367,7 +363,7 @@ function normalizeTemporalValue(type: typeof TIMESTAMP_TYPE | typeof DURATION_TY
     : fromJsonString(DurationSchema, JSON.stringify(value));
 }
 
-function normalizeMessageFieldValue(field: MessageField, value: unknown, context?: ConversionContext): unknown {
+function normalizeMessageFieldValue(field: MessageField, value: unknown, context?: ConversionContext) {
   if (
     (field.message.typeName !== STRUCT_TYPE || field.parent.typeName === VALUE_TYPE) &&
     isMessage(value, field.message)
@@ -399,7 +395,7 @@ function normalizeMessageFieldValue(field: MessageField, value: unknown, context
   }
 }
 
-function normalizeStructValue(field: MessageField, value: unknown): unknown {
+function normalizeStructValue(field: MessageField, value: unknown) {
   if (value === undefined) {
     return;
   }
@@ -408,7 +404,7 @@ function normalizeStructValue(field: MessageField, value: unknown): unknown {
     : z.json().parse(requireObject(value ?? {}));
 }
 
-function normalizeAnyValue(value: unknown): unknown {
+function normalizeAnyValue(value: unknown) {
   const anyValue = isPlainObject(value) ? (value as ProtoAnyFormValue) : undefined;
   if (
     !(
@@ -421,7 +417,7 @@ function normalizeAnyValue(value: unknown): unknown {
   return { typeUrl: anyValue.typeUrl ?? '', value: base64Decode(anyValue.valueBase64 ?? '') };
 }
 
-function normalizeNestedMessage(field: MessageField, value: unknown, context?: ConversionContext): unknown {
+function normalizeNestedMessage(field: MessageField, value: unknown, context?: ConversionContext) {
   if (value !== undefined && value !== null && !isPlainObject(value)) {
     throw new TypeError(`Expected an object for protobuf message field "${field.localName}".`);
   }
@@ -432,7 +428,7 @@ function normalizeNestedMessage(field: MessageField, value: unknown, context?: C
   return nested;
 }
 
-function listItemToProtoValue(field: ListField, value: unknown, context?: ConversionContext): unknown {
+function listItemToProtoValue(field: ListField, value: unknown, context?: ConversionContext) {
   if (field.listKind === 'scalar') {
     return normalizeScalarValue(field, value);
   }
@@ -445,7 +441,7 @@ function listItemToProtoValue(field: ListField, value: unknown, context?: Conver
   return isPlainObject(value) ? messageToProtoInit(field.message, value, context) : undefined;
 }
 
-function mapValueToProtoValue(field: MapField, value: unknown, context?: ConversionContext): unknown {
+function mapValueToProtoValue(field: MapField, value: unknown, context?: ConversionContext) {
   if (field.mapKind === 'scalar') {
     return normalizeScalarValue(field, value);
   }
@@ -458,19 +454,11 @@ function mapValueToProtoValue(field: MapField, value: unknown, context?: Convers
   return isPlainObject(value) ? messageToProtoInit(field.message, value, context) : undefined;
 }
 
-/** Null/undefined or a whitespace-only string — i.e. an unfilled list row. */
-function isEmptyStringEntry(entry: unknown): boolean {
+function isEmptyStringEntry(entry: unknown) {
   return entry === null || entry === undefined || (typeof entry === 'string' && entry.trim() === '');
 }
 
-/**
- * A repeated scalar-string field strips empty/whitespace-only entries on
- * submit so a blank "Add" row never ships as `""`. An empty entry is almost
- * always an unfinished row, and for some fields it is actively dangerous — an
- * empty regex compiles to a match-everything pattern. Fields where an empty
- * entry is meaningful opt out with the `allow_empty_items` field_ui annotation.
- */
-function stripsEmptyStringEntries(field: DescField): boolean {
+function stripsEmptyStringEntries(field: DescField) {
   return (
     field.fieldKind === 'list' &&
     field.listKind === 'scalar' &&
@@ -479,9 +467,9 @@ function stripsEmptyStringEntries(field: DescField): boolean {
   );
 }
 
-function listToProtoValue(field: ListField, value: unknown, context?: ConversionContext): unknown[] {
+function listToProtoValue(field: ListField, value: unknown, context?: ConversionContext) {
   if (value === undefined || value === null) {
-    return [];
+    return [] satisfies unknown[];
   }
   if (!Array.isArray(value)) {
     throw new TypeError(`Expected a list for protobuf field "${field.localName}".`);
@@ -503,7 +491,7 @@ function appendMapRow(
   entry: unknown,
   index: number,
   context?: ConversionContext
-): void {
+) {
   if (!isPlainObject(entry)) {
     throw new TypeError(`Expected a map row object for protobuf field "${field.localName}".`);
   }
@@ -541,7 +529,7 @@ function appendMapRow(
   Object.defineProperty(result, key, { value: normalized, configurable: true, enumerable: true, writable: true });
 }
 
-function mapToProtoValue(field: MapField, value: unknown, context?: ConversionContext): Record<string, unknown> {
+function mapToProtoValue(field: MapField, value: unknown, context?: ConversionContext) {
   const result: Record<string, unknown> = {};
   if (value === undefined || value === null) {
     return result;
@@ -567,7 +555,7 @@ function mapToProtoValue(field: MapField, value: unknown, context?: ConversionCo
   return result;
 }
 
-function fieldToProtoValue(field: DescField, value: unknown, context?: ConversionContext): unknown {
+function fieldToProtoValue(field: DescField, value: unknown, context?: ConversionContext) {
   switch (field.fieldKind) {
     case 'scalar':
       return normalizeScalarValue(field, value);
@@ -584,11 +572,7 @@ function fieldToProtoValue(field: DescField, value: unknown, context?: Conversio
   }
 }
 
-function oneofToProtoInit(
-  member: DescMessage['oneofs'][number],
-  value: unknown,
-  context?: ConversionContext
-): { case: string; value: unknown } | undefined {
+function oneofToProtoInit(member: DescMessage['oneofs'][number], value: unknown, context?: ConversionContext) {
   const selected = readOneofValue(value);
   if (selected.case === undefined || selected.case === '') {
     return;
@@ -601,10 +585,10 @@ function oneofToProtoInit(
   return {
     case: selected.case,
     value: captureConversion(valueContext, () => fieldToProtoValue(field, selected.value, valueContext)),
-  };
+  } satisfies { case: string; value: unknown } | undefined;
 }
 
-function messageToProtoInit(desc: DescMessage, value: AnyObject, context?: ConversionContext): Record<string, unknown> {
+function messageToProtoInit(desc: DescMessage, value: AnyObject, context?: ConversionContext) {
   const result: Record<string, unknown> = {};
 
   for (const member of desc.members) {
@@ -629,7 +613,7 @@ function messageToProtoInit(desc: DescMessage, value: AnyObject, context?: Conve
   return result;
 }
 
-function isOpaqueFormValue(field: DescField): boolean {
+function isOpaqueFormValue(field: DescField) {
   return (
     field.fieldKind !== 'message' ||
     isWrapperDesc(field.message) ||
@@ -637,37 +621,27 @@ function isOpaqueFormValue(field: DescField): boolean {
   );
 }
 
-export function formValuesToProtoInit(desc: DescMessage, values: Record<string, unknown>): Record<string, unknown> {
+export function formValuesToProtoInit(desc: DescMessage, values: Record<string, unknown>) {
   return messageToProtoInit(desc, values);
 }
 
-export function formValuesToMessage<Desc extends DescMessage>(
-  desc: Desc,
-  values: Record<string, unknown>
-): MessageShape<Desc> {
+export function formValuesToMessage<Desc extends DescMessage>(desc: Desc, values: Record<string, unknown>) {
   return createMessageFromInit(desc, formValuesToProtoInit(desc, values));
 }
 
 /** Checked values used exclusively to diagnose a form; conversion failures forbid validated output. */
-export function collectProtoFormDiagnostics<Desc extends DescMessage>(
-  desc: Desc,
-  values: Record<string, unknown>
-): { projection: MessageShape<Desc>; context: ConversionContext } {
+export function collectProtoFormDiagnostics<Desc extends DescMessage>(desc: Desc, values: Record<string, unknown>) {
   const context = createConversionContext();
   const init = messageToProtoInit(desc, values, context);
-  return { projection: createValidationProjection(desc, init, context), context };
+  return { projection: createValidationProjection(desc, init, context), context } satisfies {
+    projection: MessageShape<Desc>;
+    context: ConversionContext;
+  };
 }
 
-export function protoFormValuesToPayload(desc: DescMessage, values: Record<string, unknown>): unknown {
+export function protoFormValuesToPayload(desc: DescMessage, values: Record<string, unknown>) {
   try {
     const message = formValuesToMessage(desc, values);
-    // `alwaysEmitImplicit: true` forces every scalar / message field to
-    // appear in the serialized JSON even when the form hasn't been
-    // touched. Without it, an untouched form renders as `{}` in the
-    // summary panel — so users have to start typing just to see the
-    // request shape. Emitting defaults gives them the full schema
-    // skeleton up front and reduces the interactions needed to
-    // visualise what will actually be sent.
     return toJson(desc, message, { alwaysEmitImplicit: true });
   } catch {
     try {
@@ -678,11 +652,13 @@ export function protoFormValuesToPayload(desc: DescMessage, values: Record<strin
   }
 }
 
-export function protoPayloadToFormValues(desc: DescMessage, payload: unknown): Record<string, unknown> | undefined {
+export function protoPayloadToFormValues(desc: DescMessage, payload: unknown) {
+  let values: ReturnType<typeof protoToFormValues>;
   try {
     const message = fromJson(desc, z.json().parse(payload ?? {}));
-    return protoToFormValues(desc, message);
+    values = protoToFormValues(desc, message);
   } catch {
-    return undefined;
+    return;
   }
+  return values;
 }

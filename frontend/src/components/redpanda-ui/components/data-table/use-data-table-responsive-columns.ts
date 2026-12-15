@@ -32,10 +32,11 @@ function applyResponsiveColumnVisibility<TData extends RowData>(
         continue;
       }
       const visible = width >= hideBelowPx;
-      if ((current[columnId] ?? true) !== visible) {
-        next[columnId] = visible;
-        changed = true;
+      if ((current[columnId] ?? true) === visible) {
+        continue;
       }
+      next[columnId] = visible;
+      changed = true;
     }
     return changed ? next : current;
   });
@@ -49,7 +50,7 @@ export function useDataTableResponsiveColumns<TData extends RowData>(
   table: DataTableInstance<TData, unknown>,
   containerRef: RefObject<HTMLElement | null>,
   rules: readonly DataTableResponsiveColumnRule[]
-): void {
+) {
   const tableRef = useRef(table);
   const rulesRef = useRef(rules);
   const rulesKey = JSON.stringify(rules);

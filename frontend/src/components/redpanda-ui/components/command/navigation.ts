@@ -3,31 +3,26 @@
 import { isValidElement, type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect } from 'react';
 import { type CommandStore, navigableGroups, navigableItems } from './store';
 
-/**
- * The keydown `keyCode` an IME reports while it composes. Safari ends composition just before the
- * committing Enter, which then reads `isComposing: false`; only this code marks it. A recorded
- * exception to the no-deprecated rule allows `keyCode`.
- */
 const IME_PROCESS_KEY_CODE = 229;
 
 /** Whether a keydown belongs to IME composition rather than the command. */
-export function isComposingKey(event: KeyboardEvent): boolean {
+export function isComposingKey(event: KeyboardEvent) {
   return event.nativeEvent.isComposing || event.nativeEvent.keyCode === IME_PROCESS_KEY_CODE;
 }
 
 export type NavigationIntent = 'first' | 'last' | 'next' | 'next-group' | 'previous' | 'previous-group' | 'select';
 
-function stepIntent(event: KeyboardEvent, direction: 'next' | 'previous'): NavigationIntent {
+function stepIntent(event: KeyboardEvent, direction: 'next' | 'previous') {
   if (event.metaKey) {
-    return direction === 'next' ? 'last' : 'first';
+    return (direction === 'next' ? 'last' : 'first') satisfies NavigationIntent;
   }
   if (event.altKey) {
-    return direction === 'next' ? 'next-group' : 'previous-group';
+    return (direction === 'next' ? 'next-group' : 'previous-group') satisfies NavigationIntent;
   }
   return direction;
 }
 
-export function navigationIntent(event: KeyboardEvent, vimBindings: boolean): NavigationIntent | undefined {
+export function navigationIntent(event: KeyboardEvent, vimBindings: boolean) {
   const vim = vimBindings && event.ctrlKey;
   switch (event.key) {
     case 'ArrowDown':
@@ -36,10 +31,10 @@ export function navigationIntent(event: KeyboardEvent, vimBindings: boolean): Na
       return stepIntent(event, 'previous');
     case 'n':
     case 'j':
-      return vim ? stepIntent(event, 'next') : undefined;
+      return (vim ? stepIntent(event, 'next') : undefined) satisfies NavigationIntent | undefined;
     case 'p':
     case 'k':
-      return vim ? stepIntent(event, 'previous') : undefined;
+      return (vim ? stepIntent(event, 'previous') : undefined) satisfies NavigationIntent | undefined;
     case 'Home':
       return 'first';
     case 'End':
@@ -51,7 +46,7 @@ export function navigationIntent(event: KeyboardEvent, vimBindings: boolean): Na
   }
 }
 
-export function itemValueOf(item: HTMLElement | undefined): string | undefined {
+export function itemValueOf(item: HTMLElement | undefined) {
   return item?.getAttribute('data-value') ?? undefined;
 }
 
@@ -60,9 +55,8 @@ function isNodeList(node: ReactNode): node is Iterable<ReactNode> {
 }
 
 /** The text an item renders, for items without an explicit `value` before their DOM exists. */
-export function textFromNode(root: ReactNode): string {
+export function textFromNode(root: ReactNode) {
   let text = '';
-  // Depth-first, in document order: children are pushed reversed so the first one pops next.
   const pending: ReactNode[] = [root];
   while (pending.length > 0) {
     const node = pending.pop();
@@ -90,16 +84,16 @@ export interface ReconciledItems {
  * Removal checks the current highlight against every item the last reconcile saw, because keys,
  * the pointer, or a click whose `onSelect` removes the item move the highlight between reconciles.
  */
-export function movesHighlight(previous: ReconciledItems, next: ReconciledItems, value: string): boolean {
+export function movesHighlight(previous: ReconciledItems, next: ReconciledItems, value: string) {
   if (previous.search !== next.search || value === '') {
     return true;
   }
   return previous.values.has(value) && !next.values.has(value);
 }
 
-function stepTarget(items: HTMLElement[], index: number, offset: 1 | -1, loop: boolean): HTMLElement | undefined {
+function stepTarget(items: HTMLElement[], index: number, offset: 1 | -1, loop: boolean) {
   if (index === -1) {
-    return offset === 1 ? items[0] : items.at(-1);
+    return (offset === 1 ? items[0] : items.at(-1)) satisfies HTMLElement | undefined;
   }
   const next = index + offset;
   if (next >= 0 && next < items.length) {
@@ -108,7 +102,7 @@ function stepTarget(items: HTMLElement[], index: number, offset: 1 | -1, loop: b
   if (!loop) {
     return;
   }
-  return offset === 1 ? items[0] : items.at(-1);
+  return (offset === 1 ? items[0] : items.at(-1)) satisfies HTMLElement | undefined;
 }
 
 /** Resolves a navigation key to the item it highlights or activates. */
@@ -117,7 +111,7 @@ export function navigationTarget(
   root: HTMLElement | null,
   intent: NavigationIntent,
   loop: boolean
-): HTMLElement | undefined {
+) {
   const items = navigableItems(store, root);
   const current = store.getValue();
   const index = items.findIndex((item) => itemValueOf(item) === current);
@@ -133,7 +127,6 @@ export function navigationTarget(
   if (intent === 'next' || intent === 'previous') {
     return stepTarget(items, index, intent === 'next' ? 1 : -1, loop);
   }
-  // Alt+arrow jumps to the first item of the neighbouring group; outside a group it steps one item, as in cmdk.
   const offset = intent === 'next-group' ? 1 : -1;
   const groups = navigableGroups(store, root);
   const selected = items[index];

@@ -33,11 +33,7 @@ import {
 import { MissingFieldComponent } from './fallback';
 
 export const defaultRegistry = new FieldTypeRegistry()
-  // Data-provider-annotated fields win over every default matcher — the
-  // annotation is an explicit instruction from proto, overriding the
-  // string/email/etc. fallbacks.
   .register(dataProviderSelectFieldDefinition)
-  // String-family (higher priority first so they match before the generic string)
   .register(secretSelectorFieldDefinition)
   .register(passwordFieldDefinition)
   .register(emailFieldDefinition)
@@ -46,40 +42,32 @@ export const defaultRegistry = new FieldTypeRegistry()
   .register(textareaFieldDefinition)
   .register(stringFieldDefinition)
 
-  // Number-family
   .register(sliderFieldDefinition)
   .register(numberFieldDefinition)
 
-  // Int64
   .register(int64FieldDefinition)
 
-  // Boolean-family
   .register(booleanFieldDefinition)
   .register(checkboxFieldDefinition)
   .register(switchFieldDefinition)
 
-  // Date-family
   .register(dateFieldDefinition)
   .register(timestampFieldDefinition)
 
-  // Select-family
   .register(toggleGroupFieldDefinition)
   .register(comboboxFieldDefinition)
   .register(radioFieldDefinition)
   .register(selectFieldDefinition)
 
-  // Array / map
   .register(dataProviderMultiselectFieldDefinition)
   .register(multiselectFieldDefinition)
   .register(keyValueFieldDefinition)
 
-  // Protobuf-specific
   .register(bytesFieldDefinition)
   .register(durationFieldDefinition)
   .register(fieldMaskFieldDefinition)
   .register(jsonFieldDefinition);
 
-// Built-in renderers are merged with the caller's field overrides by AutoForm.
 export const defaultFieldComponents = {
   string: stringFieldDefinition.component,
   textarea: textareaFieldDefinition.component,
@@ -98,7 +86,6 @@ export const defaultFieldComponents = {
   date: dateFieldDefinition.component,
   timestamp: timestampFieldDefinition.component,
   select: selectFieldDefinition.component,
-  // Same component as `select`; routing differs (data-provider annotation vs proto enum).
   dataProviderSelect: dataProviderSelectFieldDefinition.component,
   radio: radioFieldDefinition.component,
   combobox: comboboxFieldDefinition.component,

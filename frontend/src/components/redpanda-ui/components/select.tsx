@@ -6,7 +6,6 @@ import type React from 'react';
 import { usePortalContainer } from '../lib/use-portal-container';
 import { cn, type PortalContentProps, type SharedProps } from '../lib/utils';
 
-// Preserve the string-valued public contract; Base UI represents an empty selection as null.
 type SelectRootProps = Omit<SelectPrimitive.Root.Props<string>, 'onValueChange'> &
   SharedProps & {
     onValueChange?: ((value: string, eventDetails: SelectPrimitive.Root.ChangeEventDetails) => void) | undefined;
@@ -38,11 +37,7 @@ type SelectValueProps = Omit<SelectPrimitive.Value.Props, 'children'> & {
   children?: React.ReactNode | ((value: unknown) => React.ReactNode) | undefined;
 };
 
-// Base UI resolves an item's label only after the popup mounts, flashing the raw value (e.g. `1`
-// instead of `Any`) for controlled enum-backed selects. Pass a render-prop child or `items` map to
-// close the gap — see the `select-enum-label` demo.
 function SelectValue({ placeholder, children, ...props }: SelectValueProps) {
-  // Fall back to placeholder when the render-prop returns null/undefined (Base UI ignores `placeholder` once `children` is set).
   if (typeof children === 'function') {
     const renderValue = children;
     return (
@@ -75,13 +70,8 @@ type SelectTriggerProps = SelectPrimitive.Trigger.Props &
 function SelectTrigger({ className, size = 'default', children, testId, ...props }: SelectTriggerProps) {
   return (
     <SelectPrimitive.Trigger
-      // No pressed step: Base UI opens the listbox on mousedown and the portal takes the
-      // pointer, so the trigger stops matching `:active` at the moment it would paint — and
-      // `data-popup-open` cannot carry it either, since `hover:not-disabled:` is one selector
-      // heavier and outranks it while the pointer is still on the trigger. The listbox
-      // appearing is the feedback, as it is for Navigation Menu and Menubar.
       className={cn(
-        "flex w-full cursor-pointer items-center justify-between gap-2 border !border-input bg-input-fill px-3 py-2 text-body whitespace-nowrap shadow-xs transition-[color,background-color,border-color,box-shadow] outline-none hover:not-disabled:!border-input-hover hover:not-disabled:bg-input-fill-hover focus-visible:!border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:!border-destructive aria-invalid:ring-invalid data-[placeholder]:text-placeholder data-[size=default]:h-9 data-[size=lg]:h-10 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-subtle",
+        "flex w-full cursor-pointer items-center justify-between gap-2 border border-input! bg-input-fill px-3 py-2 text-body whitespace-nowrap shadow-xs transition-[color,background-color,border-color,box-shadow] outline-none hover:not-disabled:border-input-hover! hover:not-disabled:bg-input-fill-hover focus-visible:border-ring! focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive! aria-invalid:ring-invalid data-[placeholder]:text-placeholder data-[size=default]:h-9 data-[size=lg]:h-10 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-subtle",
         'rounded-md',
         className
       )}

@@ -36,7 +36,7 @@ export function evaluateUiRules(
     form: Record<string, unknown>;
     thisValue: unknown;
   }
-): boolean {
+) {
   if (!(rules !== undefined && rules.length > 0)) {
     return true;
   }

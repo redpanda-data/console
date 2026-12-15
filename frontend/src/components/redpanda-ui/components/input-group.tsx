@@ -19,36 +19,29 @@ function InputGroup({ className, shape = 'default', testId, ...props }: InputGro
   return (
     <fieldset
       className={cn(
-        'group/input-group relative flex w-full items-center border !border-input bg-input-fill shadow-xs transition-[color,background-color,border-color,box-shadow] outline-none motion-reduce:transition-none',
+        'group/input-group relative flex w-full items-center border border-input! bg-input-fill shadow-xs transition-[color,background-color,border-color,box-shadow] outline-none motion-reduce:transition-none',
         'h-9 min-w-0 has-[>textarea]:h-auto',
 
-        // The group owns the hover fill, so it spans the addons; embedded controls stay transparent.
-        // The border yields to the focus and invalid borders instead of outranking them. Match the
-        // control's slot, so a hidden input inside an addon (a Switch, a Select) can't switch hover off;
-        // `input-group-control` is the slot the docs give a custom control.
+        // WARNING: Match the control slot so a disabled hidden input in an addon cannot suppress hover.
         'hover:not-has-[:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control]):disabled]:bg-input-fill-hover',
-        'hover:not-has-[:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control]):is(:disabled,:focus-visible,[aria-invalid=true])]:!border-input-hover',
+        'hover:not-has-[:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control]):is(:disabled,:focus-visible,[aria-invalid=true])]:border-input-hover!',
 
-        // <Input> wraps its control in a container div, so target the descendant input via [&_input]/has-[input].
         'has-[>[data-align=inline-start]]:[&_input]:pl-2',
         'has-[>[data-align=inline-end]]:[&_input]:pr-2',
         'has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:items-stretch has-[>[data-align=block-start]]:[&_input]:pb-3',
         'has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:items-stretch has-[>[data-align=block-end]]:[&_input]:pt-3',
 
-        // Target element selectors directly: Input/Textarea overwrite data-slot with their own.
-        // State borders are `!important` like the rest border, or `!border-input` outranks them.
-        'has-[input:focus-visible]:!border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50',
-        'has-[textarea:focus-visible]:!border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50',
+        // WARNING: Input and Textarea replace the slot name; use element selectors for focus.
+        // WARNING: Focus and invalid borders must outrank the important rest border.
+        'has-[input:focus-visible]:border-ring! has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50',
+        'has-[textarea:focus-visible]:border-ring! has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50',
 
-        'has-[[data-slot][aria-invalid=true]]:!border-destructive has-[[data-slot][aria-invalid=true]]:ring-invalid',
+        'has-[[data-slot][aria-invalid=true]]:border-destructive! has-[[data-slot][aria-invalid=true]]:ring-invalid',
 
-        // A disabled fieldset or `data-disabled` dims the whole group once; its control doesn't dim again.
         'disabled:opacity-50 data-[disabled=true]:opacity-50',
         '[&:is(:disabled,[data-disabled=true])_:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control])]:opacity-100',
-        // A disabled control dims itself, the frame and the text addons, but not enabled buttons: one of them
-        // may be what re-enables the control. Match the control's slot, as hover does, not hidden inputs inside an addon.
-        // A disabled group's controls match `:disabled` as well, so these wait for an enabled group, or it dims twice.
-        'not-disabled:not-data-[disabled=true]:has-[:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control]):disabled]:!border-input/50 not-disabled:not-data-[disabled=true]:has-[:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control]):disabled]:bg-input-fill/50',
+        // WARNING: Disabled fields already match :disabled inside a disabled fieldset; avoid double dimming.
+        'not-disabled:not-data-[disabled=true]:has-[:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control]):disabled]:border-input/50! not-disabled:not-data-[disabled=true]:has-[:is([data-slot=input],[data-slot=textarea],[data-slot=input-group-control]):disabled]:bg-input-fill/50',
 
         shape === 'pill' ? 'rounded-full' : 'rounded-md',
         className

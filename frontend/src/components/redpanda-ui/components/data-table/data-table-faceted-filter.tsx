@@ -96,7 +96,6 @@ export function DataTableFacetedFilter<TData extends RowData, TValue>({
                           : [...Array.from(selectedValues), option.value];
                         column?.setFilterValue(filterValues.length > 0 ? filterValues : undefined);
                       }}
-                      // Explicit value keeps cmdk typeahead off the sr-only marker and facet count.
                       value={option.label}
                     >
                       <div
@@ -111,7 +110,6 @@ export function DataTableFacetedFilter<TData extends RowData, TValue>({
                       </div>
                       {option.icon === undefined ? null : <option.icon className="size-4 shrink-0 text-subtle" />}
                       <span className={cn(labelClassName)}>{option.label}</span>
-                      {/* cmdk reserves aria-selected for highlight, so this is the only SR signal. */}
                       {isSelected ? <span className="sr-only">, selected</span> : null}
                       {(facets?.get(option.value) ?? 0) === 0 ? null : (
                         <span className="ml-auto flex size-4 items-center justify-center font-mono text-body-sm text-subtle">

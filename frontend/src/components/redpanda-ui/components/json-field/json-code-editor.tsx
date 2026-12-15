@@ -45,8 +45,6 @@ const editorTheme = EditorView.theme({
     minHeight: '6.25rem',
     padding: '0.75rem 0',
   },
-  // `surface-recess` is the declared translucent ground: an alpha of the rung above it composites
-  // against whatever is behind and cannot be retuned centrally.
   '.cm-gutters': {
     backgroundColor: 'var(--color-surface-recess)',
     borderRightColor: 'var(--color-border)',

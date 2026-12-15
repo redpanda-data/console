@@ -35,7 +35,7 @@ function isNonEmpty<T>(items: T[]): items is [T, ...T[]] {
   return items.length > 0;
 }
 
-function getStepperConfig(visibleSteps: ResolvedStep[]): StepperConfig | null {
+function getStepperConfig(visibleSteps: ResolvedStep[]) {
   if (visibleSteps.length === 0) {
     return null;
   }

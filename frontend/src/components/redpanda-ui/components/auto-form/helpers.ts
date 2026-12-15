@@ -17,7 +17,7 @@ export const EMAIL_FIELD_PATTERN = /(email|e-mail)/i;
 export const CURRENCY_FIELD_PATTERN = /(amount|price|cost|balance|budget|revenue|salary|subtotal|total)/i;
 export const LONG_TEXT_FIELD_PATTERN = /(bio|description|details|notes?|summary|message|comment)/i;
 
-export function getRootErrorMessage(rootError: unknown): string | undefined {
+export function getRootErrorMessage(rootError: unknown) {
   if (rootError === undefined || rootError === null || rootError === '') {
     return;
   }
@@ -26,30 +26,30 @@ export function getRootErrorMessage(rootError: unknown): string | undefined {
     return rootError;
   }
 
-  if (typeof rootError === 'object') {
-    const errorRecord = rootError;
-    const message: unknown = Reflect.get(errorRecord, 'message');
-    if (typeof message === 'string' && message !== '') {
-      return message;
-    }
-
-    const messages: string[] = [];
-    for (const value of Object.values(errorRecord)) {
-      const errorMessage = getRootErrorMessage(value);
-      if (errorMessage !== undefined && errorMessage !== '') {
-        messages.push(errorMessage);
-      }
-    }
-    return messages.length === 0 ? undefined : messages.join('\n');
+  if (typeof rootError !== 'object') {
+    return;
   }
-  return undefined;
+  const errorRecord = rootError;
+  const message: unknown = Reflect.get(errorRecord, 'message');
+  if (typeof message === 'string' && message !== '') {
+    return message;
+  }
+
+  const messages: string[] = [];
+  for (const value of Object.values(errorRecord)) {
+    const errorMessage = getRootErrorMessage(value);
+    if (errorMessage !== undefined && errorMessage !== '') {
+      messages.push(errorMessage);
+    }
+  }
+  return messages.length === 0 ? undefined : messages.join('\n');
 }
 
-export function getFieldErrorMessage(
+export const getFieldErrorMessage: (
   errors: unknown,
   path: string[],
   fieldType?: ParsedField['type']
-): string | undefined {
+) => string | undefined = (errors, path, fieldType) => {
   if (typeof errors !== 'object' || errors === null) {
     return;
   }
@@ -61,9 +61,8 @@ export function getFieldErrorMessage(
   if (typeof message === 'string') {
     return message;
   }
-  // RHF reserves `root` for collection validation; on other fields it can be a real child.
   return fieldType === 'array' || fieldType === 'map' ? getFieldErrorMessage(errors, [...path, 'root']) : undefined;
-}
+};
 
 export function applyValidationErrors(
   form: UseFormReturn<Record<string, unknown>>,
@@ -100,7 +99,7 @@ export function applyValidationErrors(
   }
 }
 
-function createEmptyJsonValue(kind: NonNullable<ReturnType<typeof getProtoFieldCustomData>>['jsonKind']): unknown {
+function createEmptyJsonValue(kind: NonNullable<ReturnType<typeof getProtoFieldCustomData>>['jsonKind']) {
   switch (kind) {
     case 'listValue':
       return [];
@@ -115,7 +114,7 @@ function createEmptyJsonValue(kind: NonNullable<ReturnType<typeof getProtoFieldC
   }
 }
 
-export function createEmptyFieldValue(field: ParsedField | undefined): unknown {
+export function createEmptyFieldValue(field: ParsedField | undefined) {
   if (field === undefined) {
     return;
   }
@@ -161,7 +160,7 @@ export function createEmptyFieldValue(field: ParsedField | undefined): unknown {
   }
 }
 
-function isKeyValueScalarField(field: ParsedField | undefined): boolean {
+const isKeyValueScalarField: (field: ParsedField | undefined) => boolean = (field) => {
   if (field === undefined) {
     return false;
   }
@@ -170,9 +169,9 @@ function isKeyValueScalarField(field: ParsedField | undefined): boolean {
   return ['string', 'email', 'url', 'password', 'currency', 'number', 'int64', 'select', 'combobox'].includes(
     renderType
   );
-}
+};
 
-function isSimpleKeyValueLikeObject(field: ParsedField | undefined): boolean {
+function isSimpleKeyValueLikeObject(field: ParsedField | undefined) {
   if (!(field?.type === 'object' && field.schema?.length === 2)) {
     return false;
   }
@@ -187,7 +186,7 @@ function isSimpleKeyValueLikeObject(field: ParsedField | undefined): boolean {
   );
 }
 
-export function resolveRenderFieldType(field: ParsedField): string {
+export const resolveRenderFieldType: (field: ParsedField) => string = (field) => {
   const uiConfig = getFieldUiConfig(field);
   if (uiConfig.control !== undefined && uiConfig.control !== '') {
     return uiConfig.control;
@@ -208,16 +207,16 @@ export function resolveRenderFieldType(field: ParsedField): string {
     default:
       return field.type;
   }
-}
+};
 
-function resolveBooleanControl(field: ParsedField): string {
+function resolveBooleanControl(field: ParsedField) {
   if (getFieldUiConfig(field).supportsUnset === true && !field.required) {
     return 'boolean';
   }
   return CONSENT_FIELD_PATTERN.test(buildFieldMatchContext(field).identity) ? 'checkbox' : 'switch';
 }
 
-function resolveChoiceControl(field: ParsedField): string {
+function resolveChoiceControl(field: ParsedField) {
   const optionCount = field.options?.length ?? 0;
   if (optionCount > 8) {
     return 'combobox';
@@ -225,14 +224,13 @@ function resolveChoiceControl(field: ParsedField): string {
   return optionCount > 0 && optionCount <= 3 ? 'radio' : 'select';
 }
 
-function resolveNumericControl(field: ParsedField): string {
+function resolveNumericControl(field: ParsedField) {
   const min = Number(field.fieldConfig?.inputProps?.['min']);
   const max = Number(field.fieldConfig?.inputProps?.['max']);
-  // This hint suppresses redundant range help; the actual slider widget remains annotation-driven.
   return Number.isFinite(min) && Number.isFinite(max) ? 'slider' : field.type;
 }
 
-function resolveCollectionControl(field: ParsedField): string {
+const resolveCollectionControl: (field: ParsedField) => string = (field) => {
   if (field.type === 'map') {
     return isKeyValueScalarField(field.schema?.[0]) && isKeyValueScalarField(field.schema?.[1])
       ? 'keyValue'
@@ -243,9 +241,9 @@ function resolveCollectionControl(field: ParsedField): string {
     return 'multiselect';
   }
   return isSimpleKeyValueLikeObject(itemField) ? 'keyValue' : field.type;
-}
+};
 
-function resolveStringControl(field: ParsedField): string {
+function resolveStringControl(field: ParsedField) {
   const { identity, inputType, maxLength } = buildFieldMatchContext(field);
   if (SECRET_FIELD_PATTERN.test(identity) || inputType === 'password') {
     return 'password';
@@ -265,24 +263,23 @@ function resolveStringControl(field: ParsedField): string {
   return field.type;
 }
 
-function buildRangeHint(field: ParsedField): string | undefined {
+function buildRangeHint(field: ParsedField) {
   const min = field.fieldConfig?.inputProps?.['min'];
   const max = field.fieldConfig?.inputProps?.['max'];
 
-  // Number.isFinite guards against rendering "Accepted range: NaN to Infinity".
   if (typeof min === 'number' && Number.isFinite(min) && typeof max === 'number' && Number.isFinite(max)) {
     return `Accepted range: ${min} to ${max}.`;
   }
   if (typeof min === 'number' && Number.isFinite(min)) {
     return `Accepted minimum: ${min}.`;
   }
-  if (typeof max === 'number' && Number.isFinite(max)) {
-    return `Accepted maximum: ${max}.`;
+  if (!(typeof max === 'number' && Number.isFinite(max))) {
+    return;
   }
-  return undefined;
+  return `Accepted maximum: ${max}.`;
 }
 
-function buildFallbackHelp(field: ParsedField): string {
+function buildFallbackHelp(field: ParsedField) {
   const renderType = resolveRenderFieldType(field);
   const hints = [
     typeof field.fieldConfig?.inputProps?.['pattern'] === 'string' && field.fieldConfig.inputProps['pattern'] !== ''
@@ -306,7 +303,7 @@ function buildFallbackHelp(field: ParsedField): string {
  * Info-icon tooltip text. Only returned when it adds information beyond the
  * inline description (otherwise the info icon would be redundant).
  */
-export function getFieldHelpText(field: ParsedField): string {
+export function getFieldHelpText(field: ParsedField) {
   const uiConfig = getFieldUiConfig(field);
   const descriptionText = getFieldDescriptionText(field);
 
@@ -328,7 +325,7 @@ export function getFieldHelpText(field: ParsedField): string {
  * Upstream docs URL annotated on the field, surfaced as a "Learn more" anchor
  * so catalogs/region lists point at the vendor's live list, not a stale snapshot.
  */
-export function getFieldDocsUrl(field: ParsedField): string | undefined {
+export function getFieldDocsUrl(field: ParsedField) {
   const customData = field.fieldConfig?.customData;
   if (!(customData !== undefined && typeof customData === 'object')) {
     return;
@@ -337,17 +334,17 @@ export function getFieldDocsUrl(field: ParsedField): string | undefined {
     return customData['docsUrl'];
   }
   const ui = customData['ui'];
-  if (isRecord(ui) && typeof ui['docsUrl'] === 'string' && ui['docsUrl'] !== '') {
-    return ui['docsUrl'];
+  if (!(isRecord(ui) && typeof ui['docsUrl'] === 'string' && ui['docsUrl'] !== '')) {
+    return;
   }
-  return undefined;
+  return ui['docsUrl'];
 }
 
 /**
  * Inline description below the input. Resolution order: proto `description`,
  * then `fieldConfig.description`, then `help`, then `example`, then auto hints.
  */
-export function getFieldDescriptionText(field: ParsedField): string | undefined {
+export function getFieldDescriptionText(field: ParsedField) {
   const uiConfig = getFieldUiConfig(field);
 
   if (uiConfig.description !== undefined && uiConfig.description !== '') {
@@ -372,7 +369,7 @@ export function getFieldDescriptionText(field: ParsedField): string | undefined 
   return fallback.length > 0 ? fallback : undefined;
 }
 
-function hasSimpleRequiredCount(field: ParsedField): boolean {
+function hasSimpleRequiredCount(field: ParsedField) {
   const protoData = getProtoFieldCustomData(field);
   return (protoData?.minItems ?? 0) > 0 || (protoData?.minPairs ?? 0) > 0;
 }
@@ -381,7 +378,7 @@ function hasSimpleRequiredCount(field: ParsedField): boolean {
  * Required fields are "simple", optional are "advanced"; overridable via
  * `advanced` field-config metadata or the `classifyField` prop.
  */
-export function defaultClassifyField(field: ParsedField): 'simple' | 'advanced' {
+export function defaultClassifyField(field: ParsedField) {
   const customData = isRecord(field.fieldConfig?.customData) ? field.fieldConfig.customData : undefined;
   if (customData?.['advanced'] === true) {
     return 'advanced';
@@ -389,24 +386,24 @@ export function defaultClassifyField(field: ParsedField): 'simple' | 'advanced' 
   if (customData?.['advanced'] === false) {
     return 'simple';
   }
-  return field.required || hasSimpleRequiredCount(field) ? 'simple' : 'advanced';
+  return (field.required || hasSimpleRequiredCount(field) ? 'simple' : 'advanced') satisfies 'simple' | 'advanced';
 }
 
-export function deriveSimpleFields(
+export const deriveSimpleFields: (
   fields: ParsedField[] | undefined,
-  classifyField: (field: ParsedField) => 'simple' | 'advanced' = defaultClassifyField
-): ParsedField[] {
+  classifyField?: (field: ParsedField) => 'simple' | 'advanced'
+) => ParsedField[] = (fields, classifyField = defaultClassifyField) => {
   if (fields === undefined) {
     return [];
   }
 
   return sortFieldsByOrder(fields.flatMap((field) => deriveSimpleField(field, classifyField)));
-}
+};
 
-function deriveSimpleField(
+const deriveSimpleField: (
   field: ParsedField,
   classifyField: (field: ParsedField) => 'simple' | 'advanced'
-): ParsedField[] {
+) => ParsedField[] = (field, classifyField) => {
   const simpleChildren = deriveSimpleFields(field.schema, classifyField);
   const hasRequiredDescendants = simpleChildren.length > 0;
   const isSimple = classifyField(field) === 'simple';
@@ -415,8 +412,6 @@ function deriveSimpleField(
     if (!(isSimple || hasRequiredDescendants)) {
       return [];
     }
-    // Map members are positional key/value slots, not independently removable fields.
-    // Project message descendants while retaining both slots and their original order.
     let schema = hasRequiredDescendants ? simpleChildren : field.schema;
     if (field.type === 'map') {
       schema = field.schema?.map((member) => simpleChildren.find((child) => child.key === member.key) ?? member);
@@ -427,10 +422,10 @@ function deriveSimpleField(
     return isSimple || hasRequiredDescendants ? [field] : [];
   }
   return isSimple ? [field] : [];
-}
+};
 
-export function collectLeafFieldPaths(fields: ParsedField[], path: string[] = []): string[] {
-  return fields.flatMap((field) => {
+export const collectLeafFieldPaths: (fields: ParsedField[], path?: string[]) => string[] = (fields, path = []) =>
+  fields.flatMap((field) => {
     const nextPath = [...path, field.key];
     const renderType = resolveRenderFieldType(field);
 
@@ -442,11 +437,10 @@ export function collectLeafFieldPaths(fields: ParsedField[], path: string[] = []
 
     return [nextPath.join('.')];
   });
-}
 
-export function filterFieldsByPaths(fields: ParsedField[], paths: string[], currentPath: string[] = []): ParsedField[] {
+export function filterFieldsByPaths(fields: ParsedField[], paths: string[], currentPath: string[] = []) {
   if (paths.length === 0) {
-    return [];
+    return [] satisfies ParsedField[];
   }
 
   const directPaths = new Set(paths);
@@ -461,13 +455,13 @@ export function filterFieldsByPaths(fields: ParsedField[], paths: string[], curr
   return filterSelectedFields(fields, directPaths, ancestors, currentPath);
 }
 
-function filterSelectedFields(
+const filterSelectedFields: (
   fields: ParsedField[],
   directPaths: ReadonlySet<string>,
   ancestors: ReadonlySet<string>,
   currentPath: string[]
-): ParsedField[] {
-  return sortFieldsByOrder(
+) => ParsedField[] = (fields, directPaths, ancestors, currentPath) =>
+  sortFieldsByOrder(
     fields.flatMap((field) => {
       const nextPath = [...currentPath, field.key];
       const fullPath = nextPath.join('.');
@@ -480,9 +474,8 @@ function filterSelectedFields(
       return [{ ...field, schema: filterSelectedFields(field.schema ?? [], directPaths, ancestors, nextPath) }];
     })
   );
-}
 
-export function projectValuesToFields(values: Record<string, unknown>, fields: ParsedField[]): Record<string, unknown> {
+export function projectValuesToFields(values: Record<string, unknown>, fields: ParsedField[]) {
   const projected: Record<string, unknown> = {};
 
   for (const field of fields) {
@@ -502,7 +495,7 @@ export function projectValuesToFields(values: Record<string, unknown>, fields: P
   return projected;
 }
 
-export function isMeaningfulValue(value: unknown): boolean {
+export const isMeaningfulValue: (value: unknown) => boolean = (value) => {
   if (value === undefined || value === null) {
     return false;
   }
@@ -516,9 +509,9 @@ export function isMeaningfulValue(value: unknown): boolean {
     return Object.values(value).some((entry) => isMeaningfulValue(entry));
   }
   return true;
-}
+};
 
-export function stringifySummaryValue(value: unknown): string {
+export function stringifySummaryValue(value: unknown) {
   if (value === undefined || value === null) {
     return '—';
   }
@@ -537,10 +530,10 @@ export function stringifySummaryValue(value: unknown): string {
   return 'Unsupported value';
 }
 
-export function flattenSummaryEntries(
+export const flattenSummaryEntries: (
   payload: unknown,
-  prefix = ''
-): Array<{ key: string; value: unknown; isComplex: boolean }> {
+  prefix?: string
+) => Array<{ key: string; value: unknown; isComplex: boolean }> = (payload, prefix = '') => {
   if (!isRecord(payload)) {
     return [];
   }
@@ -562,7 +555,7 @@ export function flattenSummaryEntries(
 
     return [{ key: nextKey, value, isComplex: Array.isArray(value) }];
   });
-}
+};
 
 export function isValidationSuccess(
   validation: SchemaValidation
@@ -570,7 +563,7 @@ export function isValidationSuccess(
   return validation.success;
 }
 
-function keyValueScalar(value: unknown): string {
+function keyValueScalar(value: unknown) {
   if (value === undefined || value === null) {
     return '';
   }
@@ -585,9 +578,9 @@ function keyValueScalar(value: unknown): string {
   throw new TypeError('Expected a scalar key-value entry; structured data requires a JSON or nested field.');
 }
 
-export function normalizeKeyValueEntries(value: unknown): Array<{ key: string; value: string }> {
+export function normalizeKeyValueEntries(value: unknown) {
   if (!Array.isArray(value)) {
-    return [];
+    return [] satisfies Array<{ key: string; value: string }>;
   }
 
   return value.map((entry) => {
@@ -599,13 +592,10 @@ export function normalizeKeyValueEntries(value: unknown): Array<{ key: string; v
       key: keyValueScalar(entry['key']),
       value: keyValueScalar(entry['value']),
     };
-  });
+  }) satisfies Array<{ key: string; value: string }>;
 }
 
-export function denormalizeKeyValueEntries(
-  entries: Array<{ key: string; value: string }>,
-  field: ParsedField
-): Array<{ key: unknown; value: unknown }> {
+export function denormalizeKeyValueEntries(entries: Array<{ key: string; value: string }>, field: ParsedField) {
   const valueField =
     field.type === 'map'
       ? field.schema?.[1]
@@ -614,10 +604,10 @@ export function denormalizeKeyValueEntries(
   return entries.map((entry) => ({
     key: entry.key,
     value: normalizeCollectionScalar(entry.value, valueField),
-  }));
+  })) satisfies Array<{ key: unknown; value: unknown }>;
 }
 
-function normalizeCollectionScalar(value: string, field: ParsedField | undefined): unknown {
+function normalizeCollectionScalar(value: string, field: ParsedField | undefined) {
   if (field === undefined) {
     return value;
   }

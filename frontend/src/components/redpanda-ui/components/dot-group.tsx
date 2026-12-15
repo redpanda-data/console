@@ -153,8 +153,6 @@ function DotGroup({
 
   if (hasSlotContent(content)) {
     return (
-      // `w-fit` as in StatusDot: the dots are positioned against this wrapper, so one
-      // stretched by its parent moves them off the content's corner.
       <div
         className={cn('relative inline-flex w-fit', className)}
         data-slot="dot-group"

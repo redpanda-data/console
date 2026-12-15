@@ -8,7 +8,6 @@ import {
   SECRET_FIELD_PATTERN,
   URL_FIELD_PATTERN,
 } from '../helpers';
-// Matching metadata is separate from render modules so field components retain Fast Refresh.
 import type { FieldTypeDefinition } from '../registry';
 import { getFieldUiConfig } from '../ui-config';
 import { BooleanFieldComponent, CheckboxFieldComponent, SwitchFieldComponent } from './boolean';
@@ -138,7 +137,7 @@ export const jsonFieldDefinition: FieldTypeDefinition = {
   component: JsonFieldComponent,
 };
 
-function isKeyValueScalarField(field: { type?: string } | undefined): boolean {
+function isKeyValueScalarField(field: { type?: string } | undefined) {
   if (field === undefined) {
     return false;
   }
@@ -149,7 +148,7 @@ function isKeyValueScalarField(field: { type?: string } | undefined): boolean {
 
 function isSimpleKeyValueLikeObject(
   field: { type?: string; schema?: Array<{ key: string; type?: string }> } | undefined
-): boolean {
+) {
   if (!(field?.type === 'object' && field.schema?.length === 2)) {
     return false;
   }
@@ -199,7 +198,6 @@ export const multiselectFieldDefinition: FieldTypeDefinition = {
 
 export const dataProviderMultiselectFieldDefinition: FieldTypeDefinition = {
   name: 'dataProviderMultiSelect',
-  // Higher than default `multiselect` (20) so an annotated item wins over the legacy branch.
   priority: 120,
   match: (field) => {
     if (field.type !== 'array') {
@@ -269,13 +267,10 @@ export const selectFieldDefinition: FieldTypeDefinition = {
   component: SelectFieldComponent,
 };
 
-// Routes any `data_provider`-annotated field to SelectFieldComponent regardless
-// of proto type. High priority so the annotation beats string/password/email matchers.
 export const dataProviderSelectFieldDefinition: FieldTypeDefinition = {
   name: 'dataProviderSelect',
   priority: 120,
   match: (field) => {
-    // Arrays/maps/objects keep their native renderers even when annotated.
     if (field.type !== 'string' && field.type !== 'number') {
       return false;
     }
@@ -287,9 +282,6 @@ export const dataProviderSelectFieldDefinition: FieldTypeDefinition = {
 export const sliderFieldDefinition: FieldTypeDefinition = {
   name: 'slider',
   priority: 15,
-  // Opt-in only: requires `customData.ui.control === 'slider'`. Numeric
-  // min/max alone must NOT promote to slider or it double-renders with the
-  // plain number field.
   match: (field) => {
     if (field.type !== 'number') {
       return false;

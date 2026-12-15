@@ -28,7 +28,6 @@ function focusMovement(key: string, variant: StepperVariant | undefined, index: 
   return null;
 }
 
-/** Move focus only: activation remains the consumer's guarded native click action. */
 function focusStep(
   event: React.KeyboardEvent<HTMLButtonElement>,
   of: string,

@@ -57,8 +57,6 @@ function Slider({ className, defaultValue, value, min = 0, max = 100, testId, on
         </SliderPrimitive.Track>
         {thumbKeys.map((thumbKey, index) => (
           <SliderPrimitive.Thumb
-            /* The 16px thumb keeps its 4px pointer halo. Keyboard focus belongs to
-               the native range input inside it and paints the standard 3px ring. */
             className="block size-4 shrink-0 rounded-full border border-selected bg-background shadow-sm ring-selected/50 transition-[color,box-shadow] hover:ring-4 active:ring-4 active:ring-selected/70 disabled:pointer-events-none disabled:opacity-50 has-focus-visible:ring-3 has-focus-visible:outline-hidden motion-reduce:transition-none"
             data-slot="slider-thumb"
             index={index}

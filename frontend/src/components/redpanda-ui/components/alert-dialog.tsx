@@ -36,7 +36,6 @@ function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdr
   return (
     <AlertDialogPrimitive.Backdrop
       className={cn(
-        // fill-mode-forwards holds the exit keyframe until Base UI unmounts (else a one-frame flash).
         'data-[closed]:fade-out-0 data-[open]:fade-in-0 fill-mode-forwards data-[closed]:animate-out data-[open]:animate-in fixed inset-0 z-50 bg-modal-overlay',
         className
       )}
@@ -95,7 +94,6 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   );
 }
 
-// Padding lives on the inner wrapper so scroll shadows can sit flush against the body edges.
 const alertDialogBodyContentVariants = cva('', {
   variants: {
     padding: {
@@ -175,7 +173,6 @@ function AlertDialogDescription({ className, ...props }: AlertDialogPrimitive.De
     <AlertDialogPrimitive.Description
       className={cn('text-body text-subtle', className)}
       data-slot="alert-dialog-description"
-      // Render as <div> (not the default <p>) so block-level children don't trigger validateDOMNesting.
       render={<div />}
       {...props}
     />

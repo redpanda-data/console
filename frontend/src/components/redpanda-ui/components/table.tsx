@@ -48,9 +48,6 @@ function TableBody({ className, testId, ...props }: React.ComponentProps<'tbody'
   return (
     <tbody
       className={cn(
-        // No `active:` step here, unlike other rows: dragging across a table to
-        // select text holds the pointer down, and a pressed fill would flash
-        // through the whole selection.
         '[&_tr]:hover:bg-accent [&_tr]:hover:[--table-row-wash:var(--color-accent)] [&_tr:last-child]:border-0',
         className
       )}
@@ -81,9 +78,6 @@ function TableRow({ className, pinned, testId, ...props }: TableRowProps) {
   return (
     <tr
       className={cn(
-        // `selected-wash`, not a `-pressed` step: selection is a rest state, and a state token as a
-        // rest value moves whenever that ramp is retuned.
-        // WebKit does not paint collapsed table-row shadows; a non-layout pseudo paints one continuous ring.
         'border-b transition-colors [--table-row-wash:transparent] focus-visible:relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-20 focus-visible:after:ring-3 focus-visible:after:ring-primary focus-visible:after:ring-inset has-aria-expanded:bg-accent has-aria-expanded:[--table-row-wash:var(--color-accent)] data-[state=selected]:bg-selected-wash data-[state=selected]:[--table-row-wash:var(--color-selected-wash)] motion-reduce:transition-none',
         '[&[data-pinned]:not(:hover):not([data-state=selected]):not(:has([aria-expanded=true]))]:bg-surface-recess [&[data-pinned]:not(:hover):not([data-state=selected]):not(:has([aria-expanded=true]))]:[--table-row-wash:var(--color-surface-recess)]',
         className

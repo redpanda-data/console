@@ -57,7 +57,6 @@ export interface StatProps
   value: React.ReactNode;
 }
 
-// Mirrors `labelStrongXSmall` typography so a linked label is visually identical to a plain one.
 const LABEL_LINK_CLASSNAME =
   'inline-flex items-center gap-1 font-semibold text-body-sm text-subtle uppercase transition-colors motion-reduce:transition-none link-standalone hover:text-foreground';
 
@@ -95,24 +94,10 @@ export const Stat = ({
       })
     );
 
-  /**
-   * Root is a 2-row grid (label + value block) so that `StatGroup` can opt each stat into
-   * `grid-rows-subgrid`, aligning every value on a shared baseline across a row regardless of
-   * label wrapping. Standalone (no grid parent), `grid-rows-subgrid`/`row-span` are inert and
-   * this renders identically to a flex-col.
-   */
   return (
     <div className={cn('grid gap-y-0.5', className)} data-slot="stat" data-testid={testId} ref={ref} {...props}>
       {labelNode}
       <div className="flex flex-col gap-0.5" data-slot="stat-value-block">
-        {/*
-         * Inline flow, not flex: a flex item keeps its full width when its text wraps, which stranded
-         * the delta after a half-empty box in narrow cells. Inline, the value stays on one line when it
-         * fits, the delta drops to the next line when it doesn't, and an over-long value wraps instead
-         * of spilling into the next cell. The trailing margin spaces the delta without indenting it
-         * once it has wrapped. `leading-0` keeps the wrapper's own line box (its strut) from adding
-         * height, so a line is exactly as tall as the value's `leading-none`, as it was under flex.
-         */}
         <div className="leading-0 wrap-break-word">
           <span
             className={cn(statValueVariants({ size, tone, mono }), delta === undefined ? delta : 'me-2')}
@@ -158,9 +143,6 @@ export const StatGroup = ({
   ref,
   ...props
 }: StatGroupProps & { ref?: React.Ref<HTMLDivElement> | undefined }) => (
-  // The wrapper is the size container the column steps query; the grid keeps the slot, ref, props and
-  // caller className, so existing overrides and selectors still apply to it. `w-full` keeps the
-  // container from collapsing in a shrink-to-fit parent, since a size container has no width of its own.
   <div className="@container/stat-group w-full" data-slot="stat-group-container">
     <div
       className={cn(statGroupVariants({ columns, gap }), className)}

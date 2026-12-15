@@ -62,7 +62,7 @@ function collectMatchingOptions<TData extends RowData>(
   columns: FilterColumnConfig[],
   term: string,
   table?: Table<TData>
-): MatchingOption[] {
+) {
   const results: MatchingOption[] = [];
   for (const col of columns) {
     if (col.type === 'text' || col.options === undefined) {
@@ -235,17 +235,17 @@ function FilterSelector<TData extends RowData>({
 
   const hasFilters = filters.length > 0;
 
-  useEffect((): (() => void) | undefined => {
-    if (!open) {
-      const timer = setTimeout(() => {
-        setSearch('');
-        setActiveColumnId(null);
-      }, 150);
-      return () => {
-        clearTimeout(timer);
-      };
+  useEffect(() => {
+    if (open) {
+      return;
     }
-    return undefined;
+    const timer = setTimeout(() => {
+      setSearch('');
+      setActiveColumnId(null);
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [open]);
 
   const matchingOptions =
@@ -501,7 +501,7 @@ function FilterValue<TData extends RowData>({ filter, filterColumn, actions, tab
   );
 }
 
-function describeFilterValues(filter: FilterModel, column: FilterColumnConfig): string {
+function describeFilterValues(filter: FilterModel, column: FilterColumnConfig) {
   if (filter.values.length === 0) {
     return 'No values selected';
   }

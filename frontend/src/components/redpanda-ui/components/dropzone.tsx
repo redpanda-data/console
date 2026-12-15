@@ -106,8 +106,6 @@ export const Dropzone = ({
       ...props,
     })
   );
-  // The native picker is activated by the action, not a second exposed control inside it.
-  // Override the vendor's inline display recipe so the HTML hidden state remains effective.
   const inputProps = getInputProps({ hidden: true, style: undefined });
   React.useImperativeHandle(ref, () =>
     requireInstance(rootRef.current, HTMLButtonElement, 'Dropzone requires its native upload action')
@@ -204,10 +202,9 @@ export interface DropzoneEmptyStateProps {
   className?: string | undefined;
 }
 
-function dropzoneCaption({ accept, minSize, maxSize }: DropzoneContextType): string {
+function dropzoneCaption({ accept, minSize, maxSize }: DropzoneContextType) {
   let caption = '';
   if (accept !== undefined) {
-    // Named filters expose their descriptions; unnamed filters expose their MIME types.
     const accepted = Array.isArray(accept)
       ? accept.map((group) => group.description ?? Object.keys(group.accept).join(', '))
       : Object.keys(accept);

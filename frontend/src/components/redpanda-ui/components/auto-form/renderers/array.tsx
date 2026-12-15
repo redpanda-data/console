@@ -51,8 +51,6 @@ export function ArrayFieldRenderer({
   const compactItemField = itemField === undefined ? undefined : cloneFieldForCompactRow(itemField);
   const useCompactRows = itemField === undefined ? false : !isComplexCollectionField(itemField);
 
-  // Seed one blank item when a required array is empty so the user can type immediately.
-  // Runs once per mount-when-empty so later user removals are respected.
   const hasSeededRef = React.useRef(false);
   React.useEffect(() => {
     if (hasSeededRef.current || isDisabled || !field.required || rhfFields.length > 0 || itemField === undefined) {

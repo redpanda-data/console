@@ -24,19 +24,12 @@ export type {
   StepperVariant,
 } from './stepper/types';
 
-const defineStepper = <const Steps extends readonly StepperStep[]>(...steps: Steps): DefineStepperProps<Steps> => {
+const defineStepper = <const Steps extends readonly StepperStep[]>(...steps: Steps) => {
   const { Provider, ...definition } = defineStepperPrimitive<Steps>(steps);
   const { useStepperContext } = definition;
   const allSteps: readonly StepperStep[] = definition.steps;
-  /** The shared stepper of the nearest `Stepper.Provider` of this definition, or null outside one. */
   const SharedStepperContext = React.createContext<StepperType<Steps> | null>(null);
 
-  /**
-   * v5 semantics: inside `Stepper.Provider` this returns the Provider's shared stepper; outside one
-   * it creates an independent stepper. v8's own `useStepper` always creates a local instance, so a
-   * child such as a URL-sync component calling `useStepper().goTo()` would silently stop driving
-   * the Provider. Both hooks always run, so hook order never depends on where it is rendered.
-   */
   const useStepper: typeof definition.useStepper = (options) => {
     const local = definition.useStepper(options);
     const shared = React.useContext(SharedStepperContext);
@@ -52,7 +45,6 @@ const defineStepper = <const Steps extends readonly StepperStep[]>(...steps: Ste
     children: React.ReactNode | ((props: { methods: StepperType<Steps> }) => React.ReactNode);
     testId?: string | undefined;
   }) => {
-    // v8: `useStepper()` always creates a new local instance; the Provider's shared state comes from the context.
     const methods = useStepperContext();
     const triggerRefs = React.useRef(new Map<string, HTMLButtonElement>());
 
@@ -177,7 +169,7 @@ const defineStepper = <const Steps extends readonly StepperStep[]>(...steps: Ste
       Panel,
       Controls,
     },
-  };
+  } satisfies DefineStepperProps<Steps>;
 };
 
 function getStepState(currentIndex: number, stepIndex: number) {

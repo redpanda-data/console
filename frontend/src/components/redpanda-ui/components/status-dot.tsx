@@ -18,7 +18,6 @@ const statusDotCenterSizeVariants = cva('', {
   },
 });
 
-// A shadow ring preserves the halo's footprint and center when dots overlap.
 const statusDotStackedVariants = cva('ring-background', {
   variants: {
     size: {
@@ -49,8 +48,6 @@ function StatusDot({
   }) {
   return (
     <span
-      // `w-fit` so the wrapper keeps the ring's width wherever it is placed: the core is
-      // centred on the wrapper, so a stretched grid or flex item pulls the two apart.
       className={cn(
         'relative inline-flex w-fit shrink-0 rounded-full',
         stacked && statusDotStackedVariants({ size }),

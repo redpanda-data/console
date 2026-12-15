@@ -39,8 +39,6 @@ export const statGroupVariants = cva(
   'grid [&>[data-slot=stat]]:row-span-2 [&>[data-slot=stat]]:grid [&>[data-slot=stat]]:grid-rows-subgrid [&>[data-slot=stat]]:gap-y-0.5',
   {
     variants: {
-      // Container sizes, not viewport breakpoints: a group in a card or a docs preview can be far
-      // narrower than the viewport. Each step keeps a cell at roughly 135px or more.
       columns: {
         2: 'grid-cols-2',
         3: 'grid-cols-1 @md/stat-group:grid-cols-3',

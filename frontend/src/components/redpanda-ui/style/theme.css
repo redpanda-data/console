@@ -771,8 +771,13 @@
   }
 
   body {
-    overscroll-behavior: none;
     @apply bg-page text-foreground;
+  }
+
+  @supports (overscroll-behavior: none) {
+    body {
+      overscroll-behavior: none;
+    }
   }
 
   @supports selector(::selection) {

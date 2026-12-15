@@ -15,7 +15,7 @@ import { ObjectFieldRenderer } from './object';
 import { OneofFieldRenderer } from './oneof';
 import type { AutoFormFieldRendererProps } from './renderer-types';
 
-function resolveFieldType(field: ParsedField, registry: FieldTypeRegistry): string {
+function resolveFieldType(field: ParsedField, registry: FieldTypeRegistry) {
   const explicitControl = getFieldUiConfig(field).control;
   if (explicitControl !== undefined && explicitControl !== '') {
     return explicitControl;

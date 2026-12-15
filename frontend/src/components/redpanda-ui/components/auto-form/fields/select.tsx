@@ -155,8 +155,6 @@ function SelectFieldFromProvider({
   const { options, isLoading, error: providerError } = provider();
 
   if (providerError !== undefined && providerError !== null) {
-    // SelectTrigger/SelectValue need Select.Root context, so wrap the failure
-    // state in a disabled <Select> rather than rendering them bare (Radix throws).
     return (
       <Select disabled value="">
         <SelectTrigger aria-label={fieldLabel} disabled id={id} testId={testIds.control}>

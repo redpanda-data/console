@@ -45,7 +45,6 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-// `height` is intentionally omitted from the transition list — useAnimatedAutoHeight drives it.
 const dialogContentVariants = cva(
   'fixed top-[50%] left-[50%] z-50 flex w-full max-w-[calc(100%-2rem)] translate-[-50%] flex-col overflow-hidden rounded-xl border bg-background shadow-lg transition-[opacity,transform,max-height,min-height] duration-200 ease-out data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none',
   {
@@ -102,7 +101,6 @@ function DialogContent({
   ...props
 }: DialogContentProps) {
   const portalContainer = usePortalContainer();
-  // Skip the JS height animation under reduced motion (height snaps instantly).
   const prefersReducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const isAutoHeight = !(height !== undefined && height !== null) || height === 'auto';
   const setPopupRef = useAnimatedAutoHeight<HTMLDivElement>(isAutoHeight && !prefersReducedMotion);
@@ -113,7 +111,6 @@ function DialogContent({
         aria-modal="true"
         className={cn(
           dialogContentVariants({ size, variant, height }),
-          // Only the direct body reserves close clearance; nested dialogs keep their own anatomy.
           'data-[close-button=true]:not-has-[>[data-slot=dialog-header]]:[&>[data-slot=dialog-body]>[data-slot=dialog-body-content]]:pr-12',
           className
         )}
@@ -232,14 +229,12 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
     <DialogPrimitive.Description
       className={cn('text-body text-subtle', className)}
       data-slot="dialog-description"
-      // Render as <div> (not Base UI's default <p>) so block-level children don't trigger validateDOMNesting.
       render={<div />}
       {...props}
     />
   );
 }
 
-// Padding lives on the inner wrapper so scroll shadows can sit flush against the body edges.
 const dialogBodyContainerVariants = cva('relative min-h-0 flex-1 overflow-y-auto');
 
 const dialogBodyContentVariants = cva('', {

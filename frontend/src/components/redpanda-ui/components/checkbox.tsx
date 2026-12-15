@@ -7,20 +7,16 @@ import { cn, type SharedProps } from '../lib/utils';
 import { requireInstance } from '../lib/utils/require-instance';
 import { checkboxVariants } from './checkbox/variants';
 
-// CSS-driven path-draw: pathLength={1} normalizes the dash space to 0..1; the native transition tweens
-// stroke-dashoffset/opacity (immune to React re-render frequency); 100ms delay lets the box-fill lead the stroke.
 const pathDrawClassName =
   '[stroke-dasharray:1] [stroke-dashoffset:1] opacity-0 transition-[stroke-dashoffset,opacity] duration-200 ease-out motion-reduce:transition-none data-[visible=true]:[stroke-dashoffset:0] data-[visible=true]:opacity-100 data-[visible=true]:delay-[100ms]';
 
-/** The `data-state` the variants key off. Mixed wins: Base UI carries it beside `checked`. */
-const dataStateFor = (checked: boolean, indeterminate: boolean): 'indeterminate' | 'checked' | 'unchecked' => {
+const dataStateFor = (checked: boolean, indeterminate: boolean) => {
   if (indeterminate) {
     return 'indeterminate';
   }
-  return checked ? 'checked' : 'unchecked';
+  return (checked ? 'checked' : 'unchecked') satisfies 'indeterminate' | 'checked' | 'unchecked';
 };
 
-// Exposes the Radix `checked: boolean | 'indeterminate'` signature; translated to Base UI's separate props internally.
 type CheckboxProps = Omit<
   React.ComponentProps<typeof CheckboxPrimitive.Root>,
   'checked' | 'defaultChecked' | 'onCheckedChange' | 'ref'
@@ -48,8 +44,6 @@ function Checkbox({
 }: CheckboxProps) {
   const isControlled = checked !== undefined;
 
-  // Base UI treats `indeterminate` as a plain prop, so the wrapper tracks the
-  // uncontrolled mixed state itself (cleared on first interaction).
   const [uncontrolledIndeterminate, setUncontrolledIndeterminate] = React.useState(defaultChecked === 'indeterminate');
 
   const handleCheckedChange = (nextChecked: boolean, eventDetails: CheckboxPrimitive.Root.ChangeEventDetails) => {
@@ -57,7 +51,6 @@ function Checkbox({
     onCheckedChange?.(nextChecked, eventDetails);
   };
 
-  // Translate Radix `checked='indeterminate'` to Base UI `indeterminate` + `checked=false`.
   const isIndeterminate = indeterminate ?? (isControlled ? checked === 'indeterminate' : uncontrolledIndeterminate);
   const baseChecked = isControlled ? checked === true : undefined;
   const baseDefaultChecked = defaultChecked === 'indeterminate' ? false : defaultChecked;
@@ -72,13 +65,11 @@ function Checkbox({
         className={cn(checkboxVariants({ variant, className }))}
         data-slot="checkbox"
         data-state={dataState}
-        // A caller's own `data-testid` survives when `testId` is unset.
         {...(testId !== undefined && { 'data-testid': testId })}
       >
         <CheckboxPrimitive.Indicator
           keepMounted
           render={({ ref: _indicatorRef, ...indicatorProps }) => (
-            // Decorative: the button carries the checked state, and a <title> would leak into its name.
             <svg
               {...indicatorProps}
               aria-hidden="true"
@@ -156,7 +147,6 @@ function CheckboxView({ checked, className, variant, testId, ...props }: Checkbo
       className={cn(checkboxVariants({ variant, className }), 'cursor-default')}
       data-slot="checkbox-view"
       data-state={dataState}
-      // A caller's own `data-testid` survives when `testId` is unset.
       {...(testId !== undefined && { 'data-testid': testId })}
     >
       <svg

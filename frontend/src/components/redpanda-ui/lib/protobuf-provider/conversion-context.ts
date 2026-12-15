@@ -14,8 +14,7 @@ interface ConversionState {
   locations: Map<string, ConversionLocation>;
 }
 
-function pathKey(path: Path): string {
-  // Standard Schema preserves numeric map keys as numbers; protobuf initializer keys are strings.
+function pathKey(path: Path) {
   return JSON.stringify(path.map((segment) => String(segment)));
 }
 
@@ -26,12 +25,12 @@ export interface ConversionContext {
   state: ConversionState;
 }
 
-export function createConversionContext(): ConversionContext {
+export function createConversionContext() {
   return {
     path: [],
     formPath: [],
     state: { aliases: new Map(), errors: [], failedPaths: new Set(), locations: new Map() },
-  };
+  } satisfies ConversionContext;
 }
 
 export function conversionAt(
@@ -39,7 +38,7 @@ export function conversionAt(
   suffix: Path,
   formSuffix: Path = suffix,
   terminal = false
-): ConversionContext | undefined {
+) {
   if (context === undefined) {
     return;
   }
@@ -47,22 +46,22 @@ export function conversionAt(
   const key = pathKey(path);
   const location = context.state.locations.get(key) ?? { path: [...context.formPath, ...formSuffix], terminal };
   context.state.locations.set(key, location);
-  return { path, formPath: location.path, state: context.state };
+  return { path, formPath: location.path, state: context.state } satisfies ConversionContext | undefined;
 }
 
-export function conversionFailed(context: ConversionContext | undefined): boolean {
+export function conversionFailed(context: ConversionContext | undefined) {
   return context?.state.failedPaths.has(pathKey(context.path)) ?? false;
 }
 
 /** Preserve legal numeric key spellings without confusing their canonical protobuf keys with other rows. */
-export function aliasConversionPath(context: ConversionContext | undefined, inputKey: string, outputKey: string): void {
+export function aliasConversionPath(context: ConversionContext | undefined, inputKey: string, outputKey: string) {
   if (context === undefined || inputKey === outputKey) {
     return;
   }
   context.state.aliases.set(pathKey([...context.path, outputKey]), [...context.path, inputKey]);
 }
 
-function originalIssuePath(context: ConversionContext, path: Path): Path {
+function originalIssuePath(context: ConversionContext, path: Path) {
   let original = path;
   let remainingParents = path.length;
   while (remainingParents > 0) {
@@ -83,15 +82,13 @@ function originalIssuePath(context: ConversionContext, path: Path): Path {
   return original;
 }
 
-export function captureConversion<Value>(
-  context: ConversionContext | undefined,
-  convert: () => Value
-): Value | undefined {
+export function captureConversion<Value>(context: ConversionContext | undefined, convert: () => Value) {
   if (conversionFailed(context)) {
     return;
   }
+  let result: Value;
   try {
-    return convert();
+    result = convert();
   } catch (error) {
     if (context === undefined) {
       throw error;
@@ -101,24 +98,25 @@ export function captureConversion<Value>(
       path: context.formPath,
       message: error instanceof Error ? error.message : 'Failed to convert this protobuf form value.',
     });
-    return undefined;
+    return;
   }
+  return result;
 }
 
 /** Map projected repeated indexes and protobuf map keys back to the authored form rows. */
-export function conversionIssuePath(context: ConversionContext, path: Path): Path {
+export function conversionIssuePath(context: ConversionContext, path: Path) {
   const original = originalIssuePath(context, path);
   for (let length = original.length; length > 0; length -= 1) {
     const location = context.state.locations.get(pathKey(original.slice(0, length)));
     if (location !== undefined) {
-      return location.terminal ? location.path : [...location.path, ...original.slice(length)];
+      return (location.terminal ? location.path : [...location.path, ...original.slice(length)]) satisfies Path;
     }
   }
   return path;
 }
 
 /** Ancestor constraints are also indeterminate when their collection/message contains invalid data. */
-export function affectedByConversion(path: Path, errors: SchemaValidationError[]): boolean {
+export function affectedByConversion(path: Path, errors: SchemaValidationError[]) {
   return errors.some((error) => {
     const commonLength = Math.min(path.length, error.path.length);
     for (let index = 0; index < commonLength; index += 1) {

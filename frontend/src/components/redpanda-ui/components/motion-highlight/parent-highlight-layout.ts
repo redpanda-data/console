@@ -36,8 +36,6 @@ function createItemRegistry() {
     if (queued !== undefined) {
       return;
     }
-    // React may replace a callback ref without replacing its element. Read the
-    // final attachment set after that commit, not the transient detached set.
     const notify = () => {
       if (queued === notify) {
         queued = undefined;
@@ -79,7 +77,7 @@ function firstActiveAttachment(
   items: Map<HTMLDivElement, ItemMetadata>,
   container: HTMLDivElement,
   value: string | null
-): Attachment | undefined {
+) {
   if (value === null || value === '') {
     return;
   }
@@ -100,7 +98,7 @@ function firstActiveAttachment(
   return first;
 }
 
-function sameGeometry(previous: ParentGeometry | null, next: ParentGeometry | null): boolean {
+function sameGeometry(previous: ParentGeometry | null, next: ParentGeometry | null) {
   if (previous === null || next === null) {
     return previous === next;
   }
@@ -113,11 +111,7 @@ function sameGeometry(previous: ParentGeometry | null, next: ParentGeometry | nu
   );
 }
 
-function readGeometry(
-  container: HTMLDivElement,
-  target: Attachment | undefined,
-  offset: Partial<Bounds> | undefined
-): ParentGeometry | null {
+function readGeometry(container: HTMLDivElement, target: Attachment | undefined, offset: Partial<Bounds> | undefined) {
   if (target === undefined) {
     return null;
   }
@@ -132,7 +126,7 @@ function readGeometry(
       width: bounds.width + width,
       height: bounds.height + height,
     },
-  };
+  } satisfies ParentGeometry | null;
 }
 
 function createFrameFollower(onFrame: () => void) {

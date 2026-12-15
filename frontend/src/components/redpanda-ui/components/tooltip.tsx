@@ -28,10 +28,6 @@ interface TooltipProviderContextValue {
 
 const TooltipProviderContext = React.createContext<TooltipProviderContextValue | null>(null);
 
-/**
- * Distinguishes independent hover groups from timing-free wrappers.
- * @internal
- */
 function useTooltipProviderDepth() {
   return React.useContext(TooltipProviderContext)?.depth ?? 0;
 }
@@ -70,8 +66,6 @@ function TooltipProvider({ delayDuration, skipDelayDuration, isolated = false, .
           scope,
         };
   const warm = React.useSyncExternalStore(context.group.subscribe, context.group.getSnapshot, () => false);
-  // A scope switch must clear native retained warmth, not replace its provider tree.
-  // Restore the configured timeout after Base UI has reconciled the zero-timeout scope.
   const [nativeGroup, setNativeGroup] = React.useState(context.group);
   const changingGroup = nativeGroup !== context.group;
   React.useLayoutEffect(() => {
@@ -141,13 +135,11 @@ function Tooltip({ testId, delayDuration, onOpenChange, ...props }: TooltipProps
   );
 }
 
-// Carries the root's `delayDuration` to the trigger for per-root delays.
 const TooltipContext = React.createContext<number | undefined>(undefined);
 
 type TooltipTriggerProps = React.ComponentProps<typeof TooltipPrimitive.Trigger> & SharedProps;
 
 function TooltipTrigger({ testId, ...props }: TooltipTriggerProps) {
-  // Base UI resolves delay as `trigger ?? provider ?? default`; an explicit `delay` prop still wins (spread last).
   const delayDuration = React.useContext(TooltipContext);
   const provider = React.useContext(TooltipProviderContext);
   const warm = provider?.warm ?? false;

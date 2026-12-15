@@ -60,9 +60,6 @@ function MultiSelectFieldComponent({ error, field, id, inputProps }: AutoFormFie
 
 export { MultiSelectFieldComponent };
 
-// Matches `repeated string` whose item carries a `data_provider` annotation
-// (e.g. OpenAPI include_methods/exclude_methods), collapsing per-row dropdowns
-// into a single chip-based multi-select.
 export function DataProviderMultiSelectComponent({ error, field, id, inputProps }: AutoFormFieldProps) {
   const testIds = useFieldTestIds(id);
   const { errorId } = useFieldContext();

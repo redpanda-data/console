@@ -12,11 +12,6 @@ type Orientation = 'horizontal' | 'vertical';
 /** Only the group's own box differs between the two; a segment reads it for its radius rung. */
 type Variant = 'default' | 'outline';
 
-/**
- * A segment is transparent at rest, so it tints in when unselected and steps the `selected` fill when
- * chosen — archetypes B and A of docs/(foundation)/interaction-states.mdx. Hover is scoped to
- * `not-data-pressed`, so the chosen segment steps its own ramp instead of taking a wash on top of it.
- */
 const toggleVariants = cva(
   "inline-flex cursor-pointer items-center justify-center gap-2 bg-transparent text-body font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] outline-none hover:not-data-pressed:bg-accent hover:not-data-pressed:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:not-data-pressed:bg-accent-pressed disabled:pointer-events-none disabled:opacity-50 data-pressed:bg-selected data-pressed:text-selected-foreground data-pressed:hover:bg-selected-hover data-pressed:active:bg-selected-pressed motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -33,7 +28,6 @@ const toggleVariants = cva(
   }
 );
 
-/** Spelled out one class at a time, because Tailwind only sees literal names. */
 const RADIUS = {
   md: {
     all: 'rounded-md',
@@ -47,8 +41,7 @@ const RADIUS = {
   },
 } as const;
 
-/** A segment inside the `outline` track sits 2px in from it, so it takes the rung below — as Tabs does. */
-function getRadiusClasses(attached: boolean, orientation: Orientation, variant: Variant | undefined): string {
+function getRadiusClasses(attached: boolean, orientation: Orientation, variant: Variant | undefined) {
   const rung = RADIUS[variant === 'outline' ? 'sm' : 'md'];
   return attached ? cn('rounded-none', rung[orientation]) : rung.all;
 }
@@ -62,7 +55,7 @@ type ToggleGroupContextProps = VariantProps<typeof toggleVariants> & {
 
 const ToggleGroupContext = React.createContext<ToggleGroupContextProps | undefined>(undefined);
 
-const useToggleGroup = (): ToggleGroupContextProps => {
+const useToggleGroup = () => {
   const context = React.useContext(ToggleGroupContext);
   if (context === undefined) {
     throw new Error('useToggleGroup must be used within a ToggleGroup');
@@ -98,7 +91,7 @@ function ToggleGroup({
         'flex items-center justify-center',
         isVertical && 'flex-col',
         isVertical && attached && 'items-stretch',
-        variant === 'outline' && 'rounded-md border !border-border p-0.5',
+        variant === 'outline' && 'rounded-md border border-border! p-0.5',
         !attached && 'gap-1',
         className
       )}

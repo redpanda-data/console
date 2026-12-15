@@ -81,7 +81,7 @@ function JSONObjectField(field: JSONFormFieldProps) {
   );
 }
 
-function arrayItemName(schema: JSONSchemaType, propertyName: string | undefined, fallback = 'Item'): string {
+function arrayItemName(schema: JSONSchemaType, propertyName: string | undefined, fallback = 'Item') {
   const candidates = [schema.title, schema.description, propertyName?.replace(TRAILING_S_REGEX, '')];
   return candidates.find((candidate) => candidate !== undefined && candidate !== '') ?? fallback;
 }

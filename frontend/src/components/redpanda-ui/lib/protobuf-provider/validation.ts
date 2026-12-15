@@ -14,7 +14,7 @@ export const PROTO_FORM_ROOT_ERROR_KEY = '__protoFormRoot__';
 
 type SchemaIssue = StandardSchemaV1.Issue;
 
-function normalizeIssuePath(issue: SchemaIssue, context: ConversionContext): Array<string | number> {
+function normalizeIssuePath(issue: SchemaIssue, context: ConversionContext) {
   const path = (issue.path ?? []).map((segment) => {
     const key = typeof segment === 'object' ? segment.key : segment;
     return typeof key === 'number' ? key : String(key);
@@ -25,7 +25,7 @@ function normalizeIssuePath(issue: SchemaIssue, context: ConversionContext): Arr
 function mapValidationResult<Desc extends DescMessage>(
   context: ConversionContext,
   validationResult: StandardSchemaV1.Result<MessageValidType<Desc>>
-): SchemaValidation<MessageValidType<Desc>> {
+) {
   if ('issues' in validationResult && validationResult.issues !== undefined) {
     return {
       success: false,
@@ -33,19 +33,19 @@ function mapValidationResult<Desc extends DescMessage>(
         path: normalizeIssuePath(issue, context),
         message: issue.message,
       })),
-    };
+    } satisfies SchemaValidation<MessageValidType<Desc>>;
   }
 
   return {
     success: true,
     data: validationResult.value,
-  };
+  } satisfies SchemaValidation<MessageValidType<Desc>>;
 }
 
 function combineConversionErrors<Desc extends DescMessage>(
   context: ConversionContext,
   validation: SchemaValidation<MessageValidType<Desc>>
-): SchemaValidation<MessageValidType<Desc>> {
+) {
   const conversionErrors = context.state.errors;
   if (conversionErrors.length === 0) {
     return validation;
@@ -64,10 +64,10 @@ function combineConversionErrors<Desc extends DescMessage>(
           'Message-level and affected collection constraints could not be fully evaluated until the protobuf conversion errors are fixed.',
       },
     ],
-  };
+  } satisfies SchemaValidation<MessageValidType<Desc>>;
 }
 
-function validationFailure(error: unknown, conversionErrors: ValidationErrors): SchemaValidation<never> {
+function validationFailure(error: unknown, conversionErrors: ValidationErrors) {
   return {
     success: false,
     errors: [
@@ -77,14 +77,14 @@ function validationFailure(error: unknown, conversionErrors: ValidationErrors): 
         message: error instanceof Error ? error.message : 'Failed to validate protobuf form values.',
       },
     ],
-  };
+  } satisfies SchemaValidation<never>;
 }
 
 export function validateProtoValues<Desc extends DescMessage>(
   desc: Desc,
   values: Record<string, unknown>,
   schema: StandardSchemaV1<MessageShape<Desc>, MessageValidType<Desc>>
-): SchemaValidation<MessageValidType<Desc>> | Promise<SchemaValidation<MessageValidType<Desc>>> {
+) {
   let conversionErrors: ValidationErrors = [];
   try {
     const { projection, context } = collectProtoFormDiagnostics(desc, values);
@@ -104,8 +104,7 @@ export function validateProtoValues<Desc extends DescMessage>(
 type ValidationErrors = Extract<SchemaValidation, { success: false }>['errors'];
 type FlatErrors = Record<string, { message: string; type: string }>;
 
-function flattenFieldErrors(errors: ValidationErrors): FlatErrors {
-  // Custom CEL messages take precedence over generic constraints on the same field.
+function flattenFieldErrors(errors: ValidationErrors) {
   const raw: Record<string, { message: string; isGeneric: boolean }> = {};
   for (const error of errors) {
     if (error.path.length === 0) {
@@ -125,7 +124,7 @@ function flattenFieldErrors(errors: ValidationErrors): FlatErrors {
   return flattened;
 }
 
-function flattenValidationErrors(errors: ValidationErrors): FlatErrors {
+function flattenValidationErrors(errors: ValidationErrors) {
   const flattened = flattenFieldErrors(errors);
   const rootMessages = errors.flatMap((error) =>
     error.path.length === 0 ? [humanizeValidationError(error.message)] : []
@@ -141,9 +140,16 @@ function flattenValidationErrors(errors: ValidationErrors): FlatErrors {
 export function createProtoResolver<
   Desc extends DescMessage,
   Input extends Record<string, unknown> = Record<string, unknown>,
->(desc: Desc, options?: ValidatorOptions): Resolver<Input, unknown, MessageValidType<Desc>> {
-  const standardSchema = createProtoValidationSchema(desc, options);
-  return async (values, _context, resolverOptions) => {
+>(desc: Desc, options?: ValidatorOptions) {
+  return createProtoResolverFromSchema<Desc, Input>(desc, createProtoValidationSchema(desc, options));
+}
+
+/** Reuse a provider-owned validator without sharing mutable validation state across providers. */
+export function createProtoResolverFromSchema<
+  Desc extends DescMessage,
+  Input extends Record<string, unknown> = Record<string, unknown>,
+>(desc: Desc, standardSchema: StandardSchemaV1<MessageShape<Desc>, MessageValidType<Desc>>) {
+  const resolver: Resolver<Input, unknown, MessageValidType<Desc>> = async (values, _context, resolverOptions) => {
     const validation = await validateProtoValues(desc, values, standardSchema);
     if (validation.success) {
       if (resolverOptions.shouldUseNativeValidation === true) {
@@ -153,4 +159,5 @@ export function createProtoResolver<
     }
     return { values: {}, errors: toNestErrors(flattenValidationErrors(validation.errors), resolverOptions) };
   };
+  return resolver;
 }

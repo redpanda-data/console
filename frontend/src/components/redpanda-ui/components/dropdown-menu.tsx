@@ -7,16 +7,8 @@ import React from 'react';
 import { usePortalContainer } from '../lib/use-portal-container';
 import { cn, type PortalContentProps, type SharedProps } from '../lib/utils';
 
-/**
- * Whether the nearest filterable menu has a query. Base UI hides the groups and items that stop
- * matching, but a separator or a group-less label belongs to no item, so those read this instead.
- */
 const DropdownMenuFilteringContext = React.createContext(false);
 
-/**
- * A provider's query state, waiting for the root or submenu it wraps to claim it; `null` once
- * claimed, so a submenu without a provider of its own never inherits its parent's query.
- */
 const DropdownMenuUnclaimedFilterContext = React.createContext<boolean | null>(null);
 
 function DropdownMenuFilterScope({ children }: { children: React.ReactNode }) {
@@ -36,14 +28,7 @@ function DropdownMenuFilterScope({ children }: { children: React.ReactNode }) {
  */
 type DropdownMenuProps = React.ComponentProps<typeof DropdownMenuPrimitive.Root> & SharedProps;
 
-function DropdownMenu({
-  children,
-  testId,
-  onOpenChange,
-  // Non-modal by default so the open menu doesn't lock page scroll.
-  modal = false,
-  ...props
-}: DropdownMenuProps) {
+function DropdownMenu({ children, testId, onOpenChange, modal = false, ...props }: DropdownMenuProps) {
   return (
     <DropdownMenuFilterScope>
       <DropdownMenuPrimitive.Root
@@ -73,8 +58,6 @@ function DropdownMenuFilterProvider({
   autoHighlight = false,
   ...props
 }: DropdownMenuFilterProviderProps) {
-  // Mirrors the query Base UI keeps. Every change reaches `onValueChange`, the reset on close included
-  // (reason `popup-close`), and like Base UI the mirror skips changes the consumer cancels.
   const [uncontrolledValue, setUncontrolledValue] = React.useState(defaultValue);
   const query = value ?? uncontrolledValue;
 
@@ -185,8 +168,6 @@ function DropdownMenuSubContent({
   const portalContainer = usePortalContainer();
   return (
     <DropdownMenuPrimitive.Portal container={container ?? portalContainer} data-slot="dropdown-menu-portal">
-      {/* `data-[anchor-hidden]:hidden` avoids a (0, 0) flicker when the parent
-          menu unmounts mid-exit-animation. */}
       <DropdownMenuPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
@@ -250,9 +231,6 @@ function DropdownMenuContent({
         side={side}
         sideOffset={sideOffset}
       >
-        {/* Base UI keeps the popup mounted while `data-[ending-style]` is set
-            and the CSS transition runs, so the close animation plays without
-            motion's `AnimatePresence`. */}
         <DropdownMenuPrimitive.Popup
           className={cn(
             'data-[ending-style]:fade-out-0 data-[starting-style]:fade-in-0 data-[ending-style]:zoom-out-95 data-[starting-style]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[ending-style]:animate-out data-[starting-style]:animate-in z-50 max-h-(--available-height) min-w-[8rem] origin-(--transform-origin) overflow-x-hidden overflow-y-auto border bg-popover p-1 text-popover-foreground shadow-md motion-reduce:animate-none',
@@ -291,7 +269,6 @@ function DropdownMenuInput({ className, testId, ...props }: DropdownMenuInputPro
         data-testid={testId}
         {...props}
       />
-      {/* Pointer-only: Base UI hides it from assistive tech and the tab order. */}
       <DropdownMenuPrimitive.Clear
         className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-subtle transition-colors hover:bg-accent hover:text-accent-foreground motion-reduce:transition-none [&_svg]:size-4"
         data-slot="dropdown-menu-clear"
@@ -330,7 +307,7 @@ function DropdownMenuEmpty({ className, testId, ...props }: DropdownMenuEmptyPro
 }
 
 const dropdownMenuItemVariants = cva(
-  "relative flex cursor-pointer items-center gap-2 rounded-sm text-body transition-colors outline-none select-none aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:data-[highlighted]:bg-destructive-wash data-[variant=destructive]:data-[highlighted]:text-destructive motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-subtle data-[variant=destructive]:*:[svg]:!text-destructive",
+  "relative flex cursor-pointer items-center gap-2 rounded-sm text-body transition-colors outline-none select-none aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:data-[highlighted]:bg-destructive-wash data-[variant=destructive]:data-[highlighted]:text-destructive motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-subtle data-[variant=destructive]:*:[svg]:text-destructive!",
   {
     variants: { padding: { standard: 'px-2 py-1.5', comfortable: 'p-2' } },
     defaultVariants: { padding: 'standard' },
@@ -482,7 +459,6 @@ type DropdownMenuLabelProps = React.ComponentProps<typeof DropdownMenuPrimitive.
   variant?: NonNullable<VariantProps<typeof dropdownMenuLabelVariants>['variant']> | undefined;
 };
 
-// Base UI's GroupLabel throws without an ancestor Group; auto-wrap if needed.
 function DropdownMenuLabel({ className, inset, variant = 'default', ...props }: DropdownMenuLabelProps) {
   const insideGroup = React.useContext(DropdownMenuGroupContext);
   const filtering = React.useContext(DropdownMenuFilteringContext);
@@ -497,7 +473,6 @@ function DropdownMenuLabel({ className, inset, variant = 'default', ...props }: 
   if (insideGroup) {
     return label;
   }
-  // A group-less label heads no items, so it can't tell whether anything under it still matches.
   if (filtering) {
     return null;
   }
@@ -508,7 +483,6 @@ type DropdownMenuSeparatorProps = React.ComponentProps<typeof DropdownMenuPrimit
 
 function DropdownMenuSeparator({ className, ...props }: DropdownMenuSeparatorProps) {
   const filtering = React.useContext(DropdownMenuFilteringContext);
-  // Filtered results read as one list; separators between hidden groups would stack up.
   if (filtering) {
     return null;
   }

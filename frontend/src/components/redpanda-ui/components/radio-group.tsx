@@ -6,7 +6,6 @@ import { Circle } from 'lucide-react';
 import { cn, type SharedProps } from '../lib/utils';
 import { radioGroupVariants } from './radio-group/variants';
 
-// Base UI's RadioGroup has no `orientation`; forward it as aria/data attrs to switch layout.
 type RadioGroupOrientation = 'vertical' | 'horizontal';
 
 type RadioGroupProps = RadioGroupPrimitive.Props<unknown> &
@@ -20,7 +19,6 @@ function RadioGroup(allProps: RadioGroupProps) {
   const { className, orientation = 'vertical', variant = 'standard', testId, ...props } = allProps;
   const value: unknown = allProps.value;
 
-  // Keep an explicitly provided `value` controlled while form state initializes.
   const hasValueProp = 'value' in allProps;
   const valueOverride = hasValueProp && value === undefined ? '' : value;
 
@@ -61,7 +59,7 @@ function RadioGroupItem({ className, testId, ...props }: RadioGroupItemProps) {
   return (
     <RadioPrimitive.Root
       className={cn(
-        'group/radio-group-item peer relative flex aspect-square size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border !border-input text-selected transition-colors outline-none after:absolute after:-inset-x-3 after:-inset-y-2 hover:not-disabled:!border-input-hover hover:not-disabled:bg-input-fill-hover focus:outline-none focus-visible:!border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:!border-destructive aria-invalid:ring-invalid motion-reduce:transition-none',
+        'group/radio-group-item peer relative flex aspect-square size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-input! text-selected transition-colors outline-none after:absolute after:-inset-x-3 after:-inset-y-2 hover:not-disabled:border-input-hover! hover:not-disabled:bg-input-fill-hover focus:outline-none focus-visible:border-ring! focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive! aria-invalid:ring-invalid motion-reduce:transition-none',
         className
       )}
       data-slot="radio-group-item"

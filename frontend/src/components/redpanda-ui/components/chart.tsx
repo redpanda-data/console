@@ -83,7 +83,7 @@ function ChartContainer({
   );
 }
 
-function getUniquePayloadKey(configKey: string, occurrences: Map<string, number>): string {
+function getUniquePayloadKey(configKey: string, occurrences: Map<string, number>) {
   const occurrence = occurrences.get(configKey) ?? 0;
   occurrences.set(configKey, occurrence + 1);
   return `${configKey}-${occurrence}`;
@@ -342,7 +342,7 @@ function ChartLegendContent({
   );
 }
 
-function seriesKey(...values: unknown[]): string {
+function seriesKey(...values: unknown[]) {
   for (const value of values) {
     if (typeof value === 'number' || (typeof value === 'string' && value !== '')) {
       return String(value);
@@ -351,7 +351,7 @@ function seriesKey(...values: unknown[]): string {
   return 'value';
 }
 
-function stringProperty(value: unknown, key: string): string | undefined {
+function stringProperty(value: unknown, key: string) {
   if (typeof value !== 'object' || value === null) {
     return;
   }

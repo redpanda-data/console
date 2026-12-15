@@ -26,13 +26,7 @@ interface HighlightCodeTabsInput {
   theme?: 'light' | 'dark' | 'system';
 }
 
-async function highlightCodeTabs({
-  darkTheme,
-  items,
-  lang,
-  lightTheme,
-  theme,
-}: HighlightCodeTabsInput): Promise<CodeTabItem[]> {
+async function highlightCodeTabs({ darkTheme, items, lang, lightTheme, theme }: HighlightCodeTabsInput) {
   const { codeToHtml } = await import('shiki');
   return await Promise.all(
     items.map(async (item) => ({
@@ -41,15 +35,17 @@ async function highlightCodeTabs({
       code: await codeToHtml(item.code, {
         lang,
         themes: { dark: darkTheme, light: lightTheme },
-        // `false` keeps both themes in the markup for the CSS below to choose between.
         defaultColor: theme === 'light' || theme === 'dark' ? theme : false,
       }),
     }))
   );
 }
 
-function createFallbackItems(items: CodeTabItem[]): CodeTabItem[] {
-  return items.map((item) => ({ ...item, code: `<pre><code>${escapeHtmlText(item.code)}</code></pre>` }));
+function createFallbackItems(items: CodeTabItem[]) {
+  return items.map((item) => ({
+    ...item,
+    code: `<pre><code>${escapeHtmlText(item.code)}</code></pre>`,
+  })) satisfies CodeTabItem[];
 }
 
 type CodeTabsProps = {
@@ -74,17 +70,14 @@ type CodeTabsProps = {
 
 const DEFAULT_THEMES = { light: 'github-light-high-contrast', dark: 'github-dark-default' };
 
-function normalizeCodeItems(
-  items: CodeTabItem[] | undefined,
-  codes: Record<string, string> | undefined
-): CodeTabItem[] {
+function normalizeCodeItems(items: CodeTabItem[] | undefined, codes: Record<string, string> | undefined) {
   if (items !== undefined) {
     return items;
   }
   if (codes !== undefined) {
-    return Object.entries(codes).map(([id, code]) => ({ id, label: id, code }));
+    return Object.entries(codes).map(([id, code]) => ({ id, label: id, code })) satisfies CodeTabItem[];
   }
-  return [];
+  return [] satisfies CodeTabItem[];
 }
 
 function CodeTabs({
@@ -103,7 +96,6 @@ function CodeTabs({
   testId,
   ...props
 }: CodeTabsProps) {
-  // Accept either `items` or the simpler `codes` shape; normalize to items.
   const normalizedItems = normalizeCodeItems(items, codes);
 
   const [highlightedItems, setHighlightedItems] = React.useState<CodeTabItem[] | null>(null);
@@ -212,7 +204,7 @@ function CodeTabs({
             key={item.id}
             value={item.id}
           >
-            <div className="[&_.shiki_code_span]:code-token [&_code]:!text-body [&_pre,_&_code]:border-none [&_pre,_&_code]:!bg-transparent">
+            <div className="[&_.shiki_code_span]:code-token [&_code]:text-body! [&_pre,_&_code]:border-none [&_pre,_&_code]:bg-transparent!">
               <SanitizedHtml html={item.code} />
             </div>
           </TabsPrimitive.Panel>

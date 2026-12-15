@@ -51,14 +51,13 @@ function SidebarProvider({
   children,
   ...props
 }: SidebarProviderProps) {
-  // The timing-free wrapper below shares its parent group, or creates the root group.
   const tooltipProviderDepth = Math.max(1, useTooltipProviderDepth());
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
 
   const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
   const open = openProp ?? internalOpen;
-  function setOpen(newValue: boolean | ((currentValue: boolean) => boolean)): void {
+  function setOpen(newValue: boolean | ((currentValue: boolean) => boolean)) {
     const openState = typeof newValue === 'function' ? newValue(open) : newValue;
     if (setOpenProp === undefined) {
       setInternalOpen(openState);
@@ -68,7 +67,7 @@ function SidebarProvider({
     document.cookie = `${SIDEBAR_COOKIE_NAME}=${String(openState)}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
   }
 
-  function toggleSidebar(): void {
+  function toggleSidebar() {
     if (isMobile) {
       setOpenMobile((isOpen) => !isOpen);
     } else {
@@ -89,7 +88,6 @@ function SidebarProvider({
     };
   }, []);
 
-  // Exposed as data-state="expanded"/"collapsed" for Tailwind styling.
   const state = open ? 'expanded' : 'collapsed';
 
   const contextValue: SidebarContextProps = {

@@ -1,4 +1,4 @@
-import { create, type DescField, type DescMessage, fromJson, type MessageShape, ScalarType } from '@bufbuild/protobuf';
+import { create, type DescField, type DescMessage, fromJson, ScalarType } from '@bufbuild/protobuf';
 import { type ReflectMessage, reflect, scalarZeroValue } from '@bufbuild/protobuf/reflect';
 import { WireType } from '@bufbuild/protobuf/wire';
 import { isWrapperDesc, StructSchema } from '@bufbuild/protobuf/wkt';
@@ -21,14 +21,14 @@ const unknownFieldsSchema = z.array(
   })
 );
 
-function requireInit(value: unknown): Record<string, unknown> {
+function requireInit(value: unknown) {
   if (!isPlainObject(value)) {
     throw new TypeError('Expected an object when constructing a protobuf message.');
   }
   return value;
 }
 
-function nestedValue(field: DescField, value: unknown, context?: ConversionContext): ReflectMessage {
+function nestedValue(field: DescField, value: unknown, context?: ConversionContext) {
   const desc = field.message;
   if (desc === undefined) {
     throw new TypeError(`Field "${field.localName}" does not describe a message.`);
@@ -44,7 +44,7 @@ function nestedValue(field: DescField, value: unknown, context?: ConversionConte
   return reflect(desc, constructMessage(desc, requireInit(value), context));
 }
 
-function mapKey(scalar: ScalarType, key: string): string | number | bigint | boolean {
+function mapKey(scalar: ScalarType, key: string) {
   if (scalar === ScalarType.STRING) {
     return key;
   }
@@ -57,10 +57,10 @@ function mapKey(scalar: ScalarType, key: string): string | number | bigint | boo
   if (key === '' || key.trim() !== key) {
     throw new TypeError(`Expected a non-empty integer protobuf map key without surrounding whitespace, got "${key}".`);
   }
-  return is64BitScalar(scalar) ? BigInt(key) : Number(key);
+  return (is64BitScalar(scalar) ? BigInt(key) : Number(key)) satisfies string | number | bigint | boolean;
 }
 
-function collectionDefault(field: DescField): unknown {
+function collectionDefault(field: DescField) {
   if (field.scalar !== undefined) {
     return scalarZeroValue(field.scalar, false);
   }
@@ -79,7 +79,7 @@ function setList(
   field: Extract<DescField, { fieldKind: 'list' }>,
   value: unknown,
   context?: ConversionContext
-): void {
+) {
   if (!Array.isArray(value)) {
     throw new TypeError(`Expected a list for protobuf field "${field.localName}".`);
   }
@@ -90,7 +90,6 @@ function setList(
       list.add(field.listKind === 'message' ? nestedValue(field, item, itemContext) : item);
     });
     if (conversionFailed(itemContext)) {
-      // Keep diagnostic indexes stable; affected constraints are not reported or returned as data.
       list.add(collectionDefault(field));
     }
   }
@@ -101,7 +100,7 @@ export function checkedMapValue(
   field: Extract<DescField, { fieldKind: 'map' }>,
   value: unknown,
   context?: ConversionContext
-): unknown {
+) {
   const result = field.mapKind === 'message' ? nestedValue(field, value, context) : value;
   reflect(field.parent).get(field).set(scalarZeroValue(field.mapKey, false), result);
   return result;
@@ -112,7 +111,7 @@ function setMap(
   field: Extract<DescField, { fieldKind: 'map' }>,
   value: unknown,
   context?: ConversionContext
-): void {
+) {
   const map = message.get(field);
   const seenKeys = new Set<string>();
   const fieldEntries = Object.entries(requireInit(value));
@@ -140,7 +139,7 @@ function setMap(
   }
 }
 
-function setField(message: ReflectMessage, field: DescField, value: unknown, context?: ConversionContext): void {
+function setField(message: ReflectMessage, field: DescField, value: unknown, context?: ConversionContext) {
   if (value === undefined || value === null) {
     return;
   }
@@ -168,7 +167,7 @@ function setOneof(
   oneof: DescMessage['oneofs'][number],
   value: unknown,
   context?: ConversionContext
-): void {
+) {
   const selected = readOneofValue(value);
   if (selected.case === undefined || selected.case === '') {
     return;
@@ -187,12 +186,11 @@ function setOneof(
   });
 }
 
-/** Construct typed messages through Buf's checked reflection API, never an asserted initializer. */
 function constructMessage<Desc extends DescMessage>(
   desc: Desc,
   init: Record<string, unknown>,
   context?: ConversionContext
-): MessageShape<Desc> {
+) {
   const message = create(desc);
   const reflected = reflect(desc, message);
   if (init['$unknown'] !== undefined) {
@@ -217,10 +215,7 @@ function constructMessage<Desc extends DescMessage>(
 }
 
 /** Construct typed messages through Buf's checked reflection API; invalid input always throws. */
-export function createMessageFromInit<Desc extends DescMessage>(
-  desc: Desc,
-  init: Record<string, unknown>
-): MessageShape<Desc> {
+export function createMessageFromInit<Desc extends DescMessage>(desc: Desc, init: Record<string, unknown>) {
   return constructMessage(desc, init);
 }
 
@@ -229,6 +224,6 @@ export function createValidationProjection<Desc extends DescMessage>(
   desc: Desc,
   init: Record<string, unknown>,
   context: ConversionContext
-): MessageShape<Desc> {
+) {
   return constructMessage(desc, init, context);
 }

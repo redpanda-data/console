@@ -11,7 +11,6 @@ type SwitchProps = SwitchPrimitive.Root.Props & SharedProps & VariantProps<typeo
 function Switch(allProps: SwitchProps) {
   const { className, testId, size, checked, ...props } = allProps;
 
-  // Normalize explicit `checked={undefined}` (e.g. react-hook-form initial value) to `false` so Base UI's `useControlled` doesn't warn.
   const hasCheckedProp = 'checked' in allProps;
   const checkedOverride = hasCheckedProp && checked === undefined ? false : checked;
 

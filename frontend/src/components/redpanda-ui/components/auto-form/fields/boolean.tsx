@@ -9,7 +9,7 @@ import { UNSET_SELECT_VALUE } from '../helpers';
 import { getControlLabel } from './field-values';
 import { useFieldTestIds } from './use-field-test-ids';
 
-function readBooleanValue(value: unknown): boolean | undefined {
+function readBooleanValue(value: unknown) {
   if (value === undefined || value === null || value === '') {
     return;
   }
@@ -19,7 +19,6 @@ function readBooleanValue(value: unknown): boolean | undefined {
   return value;
 }
 
-// Tri-state select (true / false / unset).
 function renderBooleanSelectedValue(value: unknown) {
   if (value === UNSET_SELECT_VALUE || value === undefined || value === null || value === '') {
     return 'Not set';
@@ -109,7 +108,6 @@ function SwitchFieldComponent({ error, field, id, inputProps, label }: AutoFormF
   );
 }
 
-// Not registered by default; available as an override.
 function ToggleFieldComponent({ error, field, id, inputProps, label }: AutoFormFieldProps) {
   const testIds = useFieldTestIds(id);
   const value = readBooleanValue(inputProps.value);

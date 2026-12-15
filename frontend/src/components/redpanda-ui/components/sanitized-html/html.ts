@@ -5,7 +5,7 @@
 import DOMPurify from 'dompurify';
 
 /** Escapes text before embedding it in a trusted HTML wrapper. */
-export function escapeHtmlText(text: string): string {
+export function escapeHtmlText(text: string) {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -14,7 +14,7 @@ export function escapeHtmlText(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
-export function replaceWithSanitizedHtml(element: HTMLElement, html: string): void {
+export function replaceWithSanitizedHtml(element: HTMLElement, html: string) {
   const fragment = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
     USE_PROFILES: { html: true, svg: true, svgFilters: true },

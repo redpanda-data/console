@@ -49,7 +49,7 @@ function PopoverTrigger({ className, testId, ...props }: PopoverTriggerProps) {
 }
 
 const popoverContentVariants = cva(
-  'w-72 origin-(--transform-origin) rounded-lg border !border-input bg-popover text-popover-foreground shadow-md transition-[opacity,transform] outline-none data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none',
+  'w-72 origin-(--transform-origin) rounded-lg border border-input! bg-popover text-popover-foreground shadow-md transition-[opacity,transform] outline-none data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none',
   {
     variants: { padding: { none: 'p-0', sm: 'p-2', md: 'p-4' } },
     defaultVariants: { padding: 'md' },

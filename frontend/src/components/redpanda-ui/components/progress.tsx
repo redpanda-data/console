@@ -86,7 +86,6 @@ type ProgressIndicatorProps = React.ComponentProps<typeof ProgressPrimitive.Indi
 function ProgressIndicator({ className, testId, ...props }: ProgressIndicatorProps) {
   const { value, variant } = React.useContext(ProgressContext);
 
-  // Base UI has no built-in indeterminate animation, so keep motion sliding here.
   if (value === null) {
     return (
       <LazyMotion features={domAnimation}>
@@ -101,7 +100,6 @@ function ProgressIndicator({ className, testId, ...props }: ProgressIndicatorPro
     );
   }
 
-  // Base UI sizes the fill with an inline `width`; adding shadcn/ui's translateX would apply the percentage twice.
   return (
     <ProgressPrimitive.Indicator
       className={cn(

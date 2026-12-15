@@ -172,7 +172,6 @@ function FieldTitle({ className, ...props }: React.ComponentProps<'div'>) {
   );
 }
 
-// Rendered as <div> (not <p>) so block-level children don't trip validateDOMNesting.
 function FieldDescription({ className, testId, ...props }: React.ComponentProps<'div'> & SharedProps) {
   return (
     <div
@@ -220,7 +219,7 @@ type FieldErrorProps = React.ComponentProps<'div'> & {
   errors?: Array<{ message?: string | undefined } | undefined>;
 } & SharedProps;
 
-function fieldErrorContent(children: React.ReactNode, errors: FieldErrorProps['errors']): React.ReactNode {
+function fieldErrorContent(children: React.ReactNode, errors: FieldErrorProps['errors']) {
   if (hasSlotContent(children)) {
     return children;
   }

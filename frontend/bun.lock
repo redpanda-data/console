@@ -8,10 +8,11 @@
         "@buf/redpandadata_cloud.bufbuild_es": "2.13.0-20261111184952-2f2746a84de9.1",
         "@buf/redpandadata_cloud.connectrpc_query-es": "^2.3.1-20261111184952-2f2746a84de9.2",
         "@buf/redpandadata_common.bufbuild_es": "^2.16.0-20260323171043-6e06f84ad823.1",
-        "@bufbuild/cel": "^0.6.1",
+        "@bufbuild/cel": "^0.6.2",
         "@bufbuild/protobuf": "^2.16.0",
         "@bufbuild/protoc-gen-es": "^2.16.0",
-        "@bufbuild/protovalidate": "^1.3.0",
+        "@bufbuild/protovalidate": "^1.3.2",
+        "@bufbuild/re2": "^0.6.2",
         "@builder.io/sdk-react": "^5.4.1",
         "@codemirror/autocomplete": "^6.20.3",
         "@codemirror/commands": "^6.11.1",
@@ -19,7 +20,7 @@
         "@codemirror/lang-sql": "^6.10.0",
         "@codemirror/language": "^6.13.1",
         "@codemirror/state": "^6.7.6",
-        "@codemirror/view": "^6.43.14",
+        "@codemirror/view": "^6.43.15",
         "@connectrpc/connect": "^2.2.0",
         "@connectrpc/connect-query": "^2.3.1",
         "@connectrpc/connect-query-core": "^2.3.1",
@@ -72,7 +73,7 @@
         "react-day-picker": "^10.0.2",
         "react-dom": "^19.3.1",
         "react-dropzone": "^20.1.4",
-        "react-hook-form": "^7.90.0",
+        "react-hook-form": "^7.92.0",
         "react-markdown": "^10.1.0",
         "react-resizable-panels": "^4.16.0",
         "react-syntax-highlighter": "^16.1.2",
@@ -245,9 +246,9 @@
 
     "@buf/redpandadata_core.connectrpc_query-es": ["@buf/redpandadata_core.connectrpc_query-es@2.3.1-20260714112317-973b760dcc8a.2", "https://buf.build/gen/npm/v1/@buf/redpandadata_core.connectrpc_query-es/-/redpandadata_core.connectrpc_query-es-2.3.1-20260714112317-973b760dcc8a.2.tgz", { "dependencies": { "@buf/googleapis_googleapis.connectrpc_query-es": "2.3.1-20250411203938-61b203b9a916.2", "@buf/redpandadata_core.bufbuild_es": "2.13.0-20260714112317-973b760dcc8a.1" }, "peerDependencies": { "@bufbuild/protobuf": "^2.13.0", "@connectrpc/connect-query": "^2.3.1" } }, ""],
 
-    "@bufbuild/cel": ["@bufbuild/cel@0.6.1", "", { "dependencies": { "@bufbuild/cel-spec": "0.6.1", "@bufbuild/re2": "0.6.1" }, "peerDependencies": { "@bufbuild/protobuf": "^2.6.2" } }, "sha512-tW7cvf5byb4zrVKsdkVk/UhD3dH6Q0hnfmeRyKaAGXx0pwebk7NjUgdR2GSwf74GXxkC7StMfgRLA2Ea/+zPKw=="],
+    "@bufbuild/cel": ["@bufbuild/cel@0.6.2", "", { "dependencies": { "@bufbuild/cel-spec": "0.6.2", "@bufbuild/re2": "0.6.2" }, "peerDependencies": { "@bufbuild/protobuf": "^2.6.2" } }, "sha512-AcZd2OnTqtiViJw2U+UQdUxjKQn3MqK1i1QyJtG5+wUKRPS5LzdkXLV3bWbKysuuUlZGJECm6wl3uLp1Cy+eQA=="],
 
-    "@bufbuild/cel-spec": ["@bufbuild/cel-spec@0.6.1", "", { "peerDependencies": { "@bufbuild/protobuf": "^2.6.2" } }, "sha512-m0Ac9qA669yxxC0Hy45qGsUZemjImVfxPl6r9jLbkJviEvv3R9hSYyH2ItGRbDguekX6eId0cb62ulNBK97ezg=="],
+    "@bufbuild/cel-spec": ["@bufbuild/cel-spec@0.6.2", "", { "peerDependencies": { "@bufbuild/protobuf": "^2.6.2" } }, "sha512-Zgs67gtVTIzva36INEeTWbk/UgMRWKwNk4kISaV3BuEH+Qv+HDBmfgGXRwSH99XC1WKx4CGfrjXnPdH92nM4Ow=="],
 
     "@bufbuild/protobuf": ["@bufbuild/protobuf@2.16.0", "", {}, "sha512-FWa0sPlqYGJgpTs6OxBRcL/AW4JT0OIO+W1ajerluoTVh8CV0B7XM1qsNCRgnkSCkRCgOICKHRQlY17jrsm0+Q=="],
 
@@ -255,9 +256,9 @@
 
     "@bufbuild/protoplugin": ["@bufbuild/protoplugin@2.16.0", "", { "dependencies": { "@bufbuild/protobuf": "2.16.0", "@typescript/vfs": "^1.6.2", "typescript": "5.4.5" } }, "sha512-3FdYJys34VhFnBQsjiV9wurBkX/DBACQAkAk+nCKdO1p8ROVNi7gmaRAcba+4qq8hQq8rYVukuutwvGCvd4kJA=="],
 
-    "@bufbuild/protovalidate": ["@bufbuild/protovalidate@1.3.0", "", { "dependencies": { "@bufbuild/cel": "0.6.1", "@bufbuild/re2": "0.6.1" }, "peerDependencies": { "@bufbuild/protobuf": "^2.8.0" } }, "sha512-3GU0+0J/+vCk9/7Zply9XWjGLk08DcJsVNI9/e2FiPl+dIv6shBaRimkXouMs1GnPt7PueNW1vPJFGfh7O6VCA=="],
+    "@bufbuild/protovalidate": ["@bufbuild/protovalidate@1.3.2", "", { "dependencies": { "@bufbuild/cel": "0.6.2", "@bufbuild/re2": "0.6.2" }, "peerDependencies": { "@bufbuild/protobuf": "^2.8.0" } }, "sha512-eDdrHgQ185yazTNcayhRW+gJTSPu8IFTuTslXCulh0uKSkDHW0xpathkI7+Xl2lWvRayB9f3mjUFoRwtcb8aaw=="],
 
-    "@bufbuild/re2": ["@bufbuild/re2@0.6.1", "", {}, "sha512-VY7zV7bWKdAsf46epowVKidolEfMKw/FoHo2xYVDVzLj/hiP5qDL3nXqJt6seZClRYfG+uzAPFQBZBlj07wO5A=="],
+    "@bufbuild/re2": ["@bufbuild/re2@0.6.2", "", {}, "sha512-/J0aKLB8jZSRe8P5h988GGA15pX/QTBcYvmUzvSdqSJlandchxDxbvykJf1RUpR4bgAEM3eobH8rarINw74bCQ=="],
 
     "@builder.io/sdk-react": ["@builder.io/sdk-react@5.4.1", "", { "dependencies": { "isolated-vm": "^6.0.0" }, "peerDependencies": { "react": ">=16 || ^19.0.0-rc" } }, "sha512-n9EeoOuap+px0vSkHTy0UAGZdkDQNZUxrk5U1zlNr8YTgmd7heD32fZtsUJWngSnuM0FDA68qdwndCWAaRRT1g=="],
 
@@ -285,7 +286,7 @@
 
     "@codemirror/theme-one-dark": ["@codemirror/theme-one-dark@6.1.3", "", { "dependencies": { "@codemirror/language": "^6.0.0", "@codemirror/state": "^6.0.0", "@codemirror/view": "^6.0.0", "@lezer/highlight": "^1.0.0" } }, "sha512-NzBdIvEJmx6fjeremiGp3t/okrLPYT0d9orIc7AFun8oZcRk58aejkqhv6spnz4MLAevrKNPMQYXEWMg4s+sKA=="],
 
-    "@codemirror/view": ["@codemirror/view@6.43.14", "", { "dependencies": { "@codemirror/state": "^6.7.0", "crelt": "^1.0.6", "style-mod": "^4.1.0", "w3c-keyname": "^2.2.4" } }, "sha512-hC45YnmJNR1rz42OF57BLoQNFMV12/13drnvibDsR2quNDmldcb4WvYVV81hFQg56i9lcqQMEDqilhX2QDcGQQ=="],
+    "@codemirror/view": ["@codemirror/view@6.43.15", "", { "dependencies": { "@codemirror/state": "^6.7.0", "crelt": "^1.0.6", "style-mod": "^4.1.0", "w3c-keyname": "^2.2.4" } }, "sha512-HHsfpqFeHyXLs983pSRe38Xajs0vFWZQ2BuX0m7Ki8w3jZ5iD8cuR3lBz2/5/X53Dhf32SBHKh6rtSTB6tKeGw=="],
 
     "@connectrpc/connect": ["@connectrpc/connect@2.2.0", "", { "peerDependencies": { "@bufbuild/protobuf": "^2.7.0" } }, "sha512-M63OQ1ZFcPUm85CuewJ9G9CMV8LjzGR9935xOnXNQGSazAbwMb3x2W7vXBYM1zqrP7XFD8uxp/dUAhirclgwnQ=="],
 
@@ -2135,7 +2136,7 @@
 
     "react-dropzone": ["react-dropzone@20.1.4", "", { "dependencies": { "attr-accept": "^4.0.0", "file-selector": "^5.0.1" }, "peerDependencies": { "@types/react": "*", "react": ">= 18" }, "optionalPeers": ["@types/react"] }, "sha512-LyjT9iQySNkJGC6yL+XTlmfTRxHhPx0eSoTh+WlR0Ge+W35rLcRH/oH7w5bzijfPHeCFcLnO9G7i+hX+LINAAA=="],
 
-    "react-hook-form": ["react-hook-form@7.90.0", "", { "peerDependencies": { "@types/react": "*", "react": "^16.8.0 || ^17 || ^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-+NdG0FLzCPhFOp2NNxaUYLF9fyZhNjx9FTBBSYWF71/l6BBlmIc/j6xlp3DbaHWLJbIG7Zd8oznA19xJClU97w=="],
+    "react-hook-form": ["react-hook-form@7.92.0", "", { "peerDependencies": { "@types/react": "*", "react": "^16.8.0 || ^17 || ^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-O5ILyY5fYHN7N13Pfxpe55KboyNFsJdM03BHpshQkClJd8raugiAUGY7VjifITrfhVxyx81ko25azXCoayhf1w=="],
 
     "react-is": ["react-is@19.2.0", "", {}, "sha512-x3Ax3kNSMIIkyVYhWPyO09bu0uttcAIoecO/um/rKGQ4EltYWVYtyiGkS/3xMynrbVQdS69Jhlv8FXUEZehlzA=="],
 

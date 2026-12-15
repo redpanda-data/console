@@ -1,13 +1,13 @@
 import type { CustomFieldConfig, JSONSchemaType, JSONValue } from './json-value';
 
-const isTypeSupported = (type: JSONSchemaType['type'], supportedTypes: ReadonlySet<string>): boolean => {
+const isTypeSupported = (type: JSONSchemaType['type'], supportedTypes: ReadonlySet<string>) => {
   if (Array.isArray(type)) {
     return type.every((t) => supportedTypes.has(t));
   }
   return typeof type === 'string' && supportedTypes.has(type);
 };
 
-export const isSimpleObject = (schema: JSONSchemaType): boolean => {
+export const isSimpleObject = (schema: JSONSchemaType) => {
   const supportedTypes = new Set(['string', 'number', 'integer', 'boolean', 'null']);
   if (schema.type !== undefined && isTypeSupported(schema.type, supportedTypes)) {
     return true;
@@ -21,7 +21,7 @@ export const isSimpleObject = (schema: JSONSchemaType): boolean => {
   return false;
 };
 
-export const getArrayItemDefault = (schema: JSONSchemaType): JSONValue => {
+export const getArrayItemDefault = (schema: JSONSchemaType) => {
   if ('default' in schema && schema.default !== undefined) {
     return schema.default;
   }
@@ -35,9 +35,9 @@ export const getArrayItemDefault = (schema: JSONSchemaType): JSONValue => {
     case 'boolean':
       return false;
     case 'array':
-      return [];
+      return [] satisfies JSONValue;
     case 'object':
-      return {};
+      return {} satisfies JSONValue;
     case 'null':
     case undefined:
       return null;
@@ -46,7 +46,7 @@ export const getArrayItemDefault = (schema: JSONSchemaType): JSONValue => {
   }
 };
 
-export const generateExampleData = (schema: JSONSchemaType): JSONValue => {
+export const generateExampleData: (schema: JSONSchemaType) => JSONValue = (schema) => {
   if ('default' in schema && schema.default !== undefined) {
     return schema.default;
   }
@@ -81,7 +81,7 @@ export const generateExampleData = (schema: JSONSchemaType): JSONValue => {
   }
 };
 
-export function serializeJSONValue(value: JSONValue): string {
+export function serializeJSONValue(value: JSONValue) {
   return value === undefined ? '' : JSON.stringify(value, null, 2);
 }
 
@@ -93,7 +93,7 @@ function normalizeJSONFieldNode(
   schema: JSONSchemaType,
   value: JSONValue | undefined,
   customFields: ReadonlyMap<string, CustomFieldConfig>
-): JSONValue | undefined {
+) {
   if (!(schema.type === 'object' && schema.properties !== undefined)) {
     return value;
   }
@@ -119,19 +119,16 @@ function normalizeObjectChildren(
       onlyOption !== undefined && (currentChild === undefined || currentChild === null || currentChild === '')
         ? onlyOption.value
         : normalizeJSONFieldNode(childSchema, currentChild, customFields);
-    if (nextChild !== undefined && nextChild !== currentChild) {
-      normalized = normalized === source ? { ...source } : normalized;
-      normalized[key] = nextChild;
+    if (nextChild === undefined || nextChild === currentChild) {
+      continue;
     }
+    normalized = normalized === source ? { ...source } : normalized;
+    normalized[key] = nextChild;
   }
   return normalized;
 }
 
-export function normalizeJSONFieldValue(
-  schema: JSONSchemaType,
-  value: JSONValue,
-  customFields: CustomFieldConfig[]
-): JSONValue {
+export function normalizeJSONFieldValue(schema: JSONSchemaType, value: JSONValue, customFields: CustomFieldConfig[]) {
   const customFieldsByName = new Map<string, CustomFieldConfig>();
   for (const field of customFields) {
     customFieldsByName.set(field.fieldName, field);

@@ -1,5 +1,5 @@
 /** IDs are caller-owned domain identity, never inferred from an item's content or position. */
-export function requireUniqueItemIds(items: readonly { id: string }[]): void {
+export function requireUniqueItemIds(items: readonly { id: string }[]) {
   const seen = new Set<string>();
   for (const item of items) {
     if (typeof item.id !== 'string' || item.id.trim() === '') {

@@ -67,9 +67,6 @@ function getOptionalLottieConfig(
   };
 }
 
-// The unsubscribe callback `addEventListener` returns is deliberately dropped:
-// `destroy()` clears lottie's listener map wholesale, and calling one afterwards
-// reads off that nulled map and throws.
 function subscribeToLottieEvent<Name extends AnimationEventName>(
   animation: LottieAnimation,
   optionsRef: React.RefObject<LoadingAnimationLottieOptions>,
@@ -167,8 +164,6 @@ function LottieView({ data, options, progress }: LottieViewProps) {
 
       return function destroyLottieAnimation() {
         disposed = true;
-        // `destroy()` emits the `destroy` event and then nulls lottie's internal
-        // listener map, which is what drops every subscription.
         loadedAnimation?.destroy();
         if (animationRef.current === loadedAnimation) {
           animationRef.current = undefined;

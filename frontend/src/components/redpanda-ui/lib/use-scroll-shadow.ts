@@ -8,7 +8,7 @@ interface ScrollEdges {
   start: boolean;
 }
 
-function observeScrollContent(element: HTMLElement, update: () => void): () => void {
+function observeScrollContent(element: HTMLElement, update: () => void) {
   const resize = new ResizeObserver(update);
   const observedChildren = new Set<Element>();
   resize.observe(element);
@@ -16,16 +16,18 @@ function observeScrollContent(element: HTMLElement, update: () => void): () => v
   function syncChildren() {
     const children = new Set(element.children);
     for (const child of observedChildren) {
-      if (!children.has(child)) {
-        resize.unobserve(child);
-        observedChildren.delete(child);
+      if (children.has(child)) {
+        continue;
       }
+      resize.unobserve(child);
+      observedChildren.delete(child);
     }
     for (const child of children) {
-      if (!observedChildren.has(child)) {
-        resize.observe(child);
-        observedChildren.add(child);
+      if (observedChildren.has(child)) {
+        continue;
       }
+      resize.observe(child);
+      observedChildren.add(child);
     }
     update();
   }
@@ -53,7 +55,7 @@ export function useScrollShadow<T extends HTMLElement>(
   ref: RefObject<T | null>,
   enabled = true,
   orientation: Orientation = 'vertical'
-): ScrollEdges {
+) {
   const [edges, setEdges] = useState<ScrollEdges>({ start: false, end: false });
 
   useEffect(
@@ -64,12 +66,10 @@ export function useScrollShadow<T extends HTMLElement>(
       }
       const update = () => {
         const isVertical = orientation === 'vertical';
-        // Horizontal assumes LTR (scrollLeft grows from 0 at the start edge); RTL is not handled.
         const scroll = isVertical ? el.scrollTop : el.scrollLeft;
         const max = isVertical ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
         const start = scroll > 1;
         const end = scroll < max - 1;
-        // Re-render only when an edge actually flips, not on every scroll frame.
         setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
       };
       return observeScrollContent(el, update);

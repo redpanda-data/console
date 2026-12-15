@@ -7,9 +7,8 @@ export function isPromiseLike<T>(value: T | PromiseLike<T>): value is PromiseLik
   );
 }
 
-export function safeStringify(value: unknown): string {
+export function safeStringify(value: unknown) {
   try {
-    // The replacer overload claims string, but unsupported top-level values still return undefined.
     const serialized: unknown = JSON.stringify(
       value,
       (_key: string, currentValue: unknown) => {

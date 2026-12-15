@@ -29,7 +29,6 @@ export function ObjectFieldRenderer({
   const label = getRenderedLabel(field);
   const { isVisible, renderField } = useFieldPresentation(field, path, inheritedDisabled);
 
-  // Include descendant errors so collapsible sections auto-expand when a child is invalid.
   const errorAtPath = getPathInObject(errors, path);
   const hasDescendantError = errorAtPath !== undefined && errorAtPath !== null && typeof errorAtPath === 'object';
   const hasError = Boolean(error) || hasDescendantError;
@@ -40,8 +39,6 @@ export function ObjectFieldRenderer({
 
   const ObjectWrapperComponent = uiComponents.ObjectWrapper;
 
-  // Render the error inline only when present (no reserved slot) so the parent's
-  // formSpacing.form token drives sibling gaps without extra whitespace.
   return (
     <>
       <ObjectWrapperComponent field={renderField} hasError={hasError} label={label}>

@@ -17,7 +17,7 @@ interface AccordionItemContextType {
 
 const AccordionItemContext = React.createContext<AccordionItemContextType | undefined>(undefined);
 
-const useAccordionItem = (): AccordionItemContextType => {
+const useAccordionItem = () => {
   const context = React.useContext(AccordionItemContext);
   if (context === undefined) {
     throw new Error('useAccordionItem must be used within an AccordionItem');
@@ -81,7 +81,6 @@ type AccordionItemProps = Omit<React.ComponentProps<typeof AccordionPrimitive.It
     children: React.ReactNode;
   };
 
-/** Mirrors the item's native `open` state into context so the chevron can rotate without observing DOM attributes. */
 function AccordionItemOpenSync({ open, onSync }: { open: boolean; onSync: (open: boolean) => void }) {
   React.useEffect(() => {
     onSync(open);

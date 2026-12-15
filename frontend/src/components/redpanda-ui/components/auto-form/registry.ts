@@ -11,7 +11,7 @@ export interface FieldTypeDefinition {
 }
 
 export interface FieldMatchContext {
-  identity: string; // `${field.key} ${label}`.toLowerCase()
+  identity: string;
   inputType: string;
   maxLength: number;
 }
@@ -19,21 +19,22 @@ export interface FieldMatchContext {
 export class FieldTypeRegistry {
   private readonly definitions: FieldTypeDefinition[] = [];
 
-  register(definition: FieldTypeDefinition): this {
+  register(definition: FieldTypeDefinition) {
     this.definitions.push(definition);
     this.definitions.sort((a, b) => b.priority - a.priority);
     return this;
   }
 
-  resolve(field: ParsedField, context: FieldMatchContext): FieldTypeDefinition | undefined {
+  resolve(field: ParsedField, context: FieldMatchContext) {
     return this.definitions.find((def) => def.match(field, context));
   }
 
-  list(): readonly FieldTypeDefinition[] {
-    return this.definitions;
+  list() {
+    const definitions: readonly FieldTypeDefinition[] = this.definitions;
+    return definitions;
   }
 
-  clone(): FieldTypeRegistry {
+  clone() {
     const registry = new FieldTypeRegistry();
     for (const def of this.definitions) {
       registry.register(def);
@@ -42,12 +43,12 @@ export class FieldTypeRegistry {
   }
 }
 
-export function buildFieldMatchContext(field: ParsedField): FieldMatchContext {
+export function buildFieldMatchContext(field: ParsedField) {
   const label = getRenderableText(getLabel(field), field.key);
   const identity = `${field.key} ${label}`.toLowerCase();
   const configuredType = field.fieldConfig?.inputProps?.['type'] ?? getProtoFieldCustomData(field)?.inputType;
   const inputType = typeof configuredType === 'string' ? configuredType : '';
   const configuredMaxLength = field.fieldConfig?.inputProps?.['maxLength'];
   const maxLength = typeof configuredMaxLength === 'number' ? configuredMaxLength : 0;
-  return { identity, inputType, maxLength };
+  return { identity, inputType, maxLength } satisfies FieldMatchContext;
 }

@@ -13,12 +13,11 @@ const SUBSEQUENCE_SCORE = 0.5;
 /** A match that needs normalising ranks just below the same literal match: `.prod-us` beats `.prod--us`. */
 const NORMALIZED_MATCH_WEIGHT = 0.99;
 
-/** Whitespace and hyphens compare equal, so `data table` finds `data-table`. */
-function normalize(text: string): string {
+function normalize(text: string) {
   return text.toLowerCase().replace(SEPARATORS, ' ');
 }
 
-function scoreText(text: string, query: string): number {
+function scoreText(text: string, query: string) {
   if (text === query) {
     return EXACT_SCORE;
   }
@@ -29,7 +28,6 @@ function scoreText(text: string, query: string): number {
   if (index > 0) {
     return SEPARATOR.test(text.charAt(index - 1)) ? WORD_PREFIX_SCORE : SUBSTRING_SCORE;
   }
-  // Typeahead abbreviations: every query character, in order, anywhere in the text.
   let cursor = 0;
   let start = -1;
   for (const character of query) {
@@ -45,20 +43,19 @@ function scoreText(text: string, query: string): number {
   return SUBSEQUENCE_SCORE * (query.length / (cursor - start));
 }
 
-function scoreCandidate(candidate: string, literal: string, query: string): number {
+function scoreCandidate(candidate: string, literal: string, query: string) {
   return Math.max(
     scoreText(candidate.toLowerCase(), literal),
     NORMALIZED_MATCH_WEIGHT * scoreText(normalize(candidate), query)
   );
 }
 
-// [upstream] Trim before normalising: ui-registry #402, merged after 8.2.0. Literal matches ranking first:
-// not yet upstream. Drop this marker once a release has both.
+// [upstream] Literal matches rank first: not yet upstream. Drop this marker once a release has it.
 /**
  * Case-insensitive, in-order character matching against the value and its keywords; closer matches score higher.
  * Whitespace around the search is ignored, but a typed hyphen still separates: `prod-` finds `.prod-us`, not `.prod`.
  */
-export function defaultCommandFilter(value: string, search: string, keywords: string[] = []): number {
+export function defaultCommandFilter(value: string, search: string, keywords: string[] = []) {
   const literal = search.trim().toLowerCase();
   const query = normalize(literal);
   if (query === '') {
@@ -125,7 +122,7 @@ export interface CommandStore {
   syncValue: (value: string) => void;
 }
 
-function sameRecord(left: CommandItemRecord, right: CommandItemRecord): boolean {
+function sameRecord(left: CommandItemRecord, right: CommandItemRecord) {
   return (
     left.disabled === right.disabled &&
     left.forceMount === right.forceMount &&
@@ -139,18 +136,7 @@ function sameRecord(left: CommandItemRecord, right: CommandItemRecord): boolean 
 type ScoredId = [id: string, score: number];
 type RankedGroup = [groupId: string, bestScore: number, firstRendered: number];
 
-/**
- * cmdk's ranking: ungrouped matches first, by score, then groups by their best match, with
- * each group's items by score. Ties keep the order they render in. `forceMount` items rank
- * before their siblings, as cmdk left them in place while it moved ranked items after them.
- */
-function rankItems(
-  items: ReadonlyMap<string, CommandItemRecord>,
-  renderOrder: ReadonlyMap<string, number>
-): {
-  groupOrders: Map<string, number>;
-  itemOrders: Map<string, number>;
-} {
+function rankItems(items: ReadonlyMap<string, CommandItemRecord>, renderOrder: ReadonlyMap<string, number>) {
   const rendered = (id: string) => renderOrder.get(id) ?? Number.MAX_SAFE_INTEGER;
   const byScore = (left: ScoredId, right: ScoredId) => {
     const difference = right[1] - left[1];
@@ -175,12 +161,10 @@ function rankItems(
       grouped.set(record.groupId, entries);
     }
   }
-  // An explicit 0, or the item would inherit its group's `--cmdk-order` through the cascade.
   const itemOrders = new Map<string, number>(forced.map((id) => [id, 0]));
   for (const [index, [id]] of loose.toSorted(byScore).entries()) {
     itemOrders.set(id, index + 1);
   }
-  // Tied groups keep the order they render in: by their first rendered item, not the order items registered.
   const groupBest: RankedGroup[] = [];
   for (const [groupId, entries] of grouped) {
     const sorted = entries.toSorted(byScore);
@@ -198,11 +182,13 @@ function rankItems(
   for (const [index, [groupId]] of groupBest.toSorted(byBestMatch).entries()) {
     groupOrders.set(groupId, loose.length + index + 1);
   }
-  return { groupOrders, itemOrders };
+  return { groupOrders, itemOrders } satisfies {
+    groupOrders: Map<string, number>;
+    itemOrders: Map<string, number>;
+  };
 }
 
-/** Each item's position in the rendered list, for breaking ranking ties the way they render. */
-function renderedItemOrder(list: HTMLElement | null): Map<string, number> {
+function renderedItemOrder(list: HTMLElement | null) {
   const order = new Map<string, number>();
   if (list === null) {
     return order;
@@ -214,18 +200,19 @@ function renderedItemOrder(list: HTMLElement | null): Map<string, number> {
   return order;
 }
 
-/** The first visible item with this value: the highlighted one. */
-function visibleItemWithValue(items: ReadonlyMap<string, CommandItemRecord>, value: string): string | undefined {
+function visibleItemWithValue(items: ReadonlyMap<string, CommandItemRecord>, value: string) {
+  let match: string | undefined;
   for (const [itemId, record] of items) {
     if (record.visible && record.value === value) {
-      return itemId;
+      match = itemId;
+      break;
     }
   }
-  return undefined;
+  return match;
 }
 
 /** Search, highlight, ranking and item visibility for one `Command`; items register themselves after they commit. */
-export function createCommandStore(initialValue: string): CommandStore {
+export function createCommandStore(initialValue: string) {
   const listeners = new Set<() => void>();
   const items = new Map<string, CommandItemRecord>();
   const selectHandlers = new Map<string, () => void>();
@@ -253,7 +240,6 @@ export function createCommandStore(initialValue: string): CommandStore {
     }
   };
 
-  // One notification per commit: notifying on every registration costs O(n²) on large lists.
   const markDirty = () => {
     dirty = true;
     options.requestFlush?.();
@@ -263,7 +249,6 @@ export function createCommandStore(initialValue: string): CommandStore {
     if (!record.visible) {
       return;
     }
-    // `forceMount` items stay out of the empty-state count, as in cmdk: they render whatever the search.
     if (!record.forceMount) {
       visibleCount += change;
     }
@@ -300,7 +285,6 @@ export function createCommandStore(initialValue: string): CommandStore {
     },
     getSearch: () => search,
     getSelectedId: () => {
-      // No highlight selects nothing, not an item without a value (an icon-only item).
       if (value === '') {
         return;
       }
@@ -359,7 +343,6 @@ export function createCommandStore(initialValue: string): CommandStore {
       }
       search = next;
       emit();
-      // Ranks depend on the search itself, even when no item's score changes.
       markDirty();
     },
     setSelectHandler: (itemId, handler) => {
@@ -388,7 +371,7 @@ export function createCommandStore(initialValue: string): CommandStore {
       value = next;
       emit();
     },
-  };
+  } satisfies CommandStore;
 }
 
 const ITEM_SELECTOR = '[cmdk-item]';
@@ -397,28 +380,26 @@ const NATIVE_CONTROL_SELECTOR =
   'button, a[href], input, select, textarea, summary, [contenteditable=""], [contenteditable="true"]';
 const SEARCH_FIELD_TYPES = new Set(['email', 'search', 'tel', 'text', 'url']);
 
-/** A single-line text field outside the items drives the command like its input, as any input did in cmdk. */
-function isSearchField(target: Element): boolean {
+function isSearchField(target: Element) {
   return (
     target instanceof HTMLInputElement && SEARCH_FIELD_TYPES.has(target.type) && target.closest(ITEM_SELECTOR) === null
   );
 }
 
-function scopesFor(store: CommandStore, root: HTMLElement | null): HTMLElement[] {
+function scopesFor(store: CommandStore, root: HTMLElement | null) {
   const list = store.getListElement();
   const scopes = root === null ? [] : [root];
-  // A portaled list sits outside the root, so it is searched as well.
   if (list !== null && (root === null || !root.contains(list))) {
     scopes.push(list);
   }
   return scopes;
 }
 
-function isNavigable(store: CommandStore, element: HTMLElement): boolean {
+function isNavigable(store: CommandStore, element: HTMLElement) {
   return store.owns(element.id) && element.getAttribute('aria-disabled') !== 'true';
 }
 
-function compareRanks(left: CommandRank, right: CommandRank): number {
+function compareRanks(left: CommandRank, right: CommandRank) {
   const bySlot = left[0] - right[0];
   return bySlot === 0 ? left[1] - right[1] : bySlot;
 }
@@ -427,7 +408,7 @@ function compareRanks(left: CommandRank, right: CommandRank): number {
  * Enabled items this command owns, in displayed order: rank order while searching, which the
  * parts render with CSS `order`, else document order. Nested commands' items are excluded.
  */
-export function navigableItems(store: CommandStore, root: HTMLElement | null): HTMLElement[] {
+export function navigableItems(store: CommandStore, root: HTMLElement | null) {
   const items: HTMLElement[] = [];
   for (const scope of scopesFor(store, root)) {
     for (const element of scope.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
@@ -440,17 +421,18 @@ export function navigableItems(store: CommandStore, root: HTMLElement | null): H
 }
 
 /** This command's groups in displayed order, each with its enabled items in displayed order. */
-export function navigableGroups(store: CommandStore, root: HTMLElement | null): HTMLElement[][] {
+export function navigableGroups(store: CommandStore, root: HTMLElement | null) {
   const groups = new Map<Element, HTMLElement[]>();
   for (const item of navigableItems(store, root)) {
     const group = item.closest(GROUP_SELECTOR);
-    if (group !== null) {
-      const items = groups.get(group) ?? [];
-      items.push(item);
-      groups.set(group, items);
+    if (group === null) {
+      continue;
     }
+    const items = groups.get(group) ?? [];
+    items.push(item);
+    groups.set(group, items);
   }
-  return [...groups.values()];
+  return [...groups.values()] satisfies HTMLElement[][];
 }
 
 /**
@@ -458,7 +440,7 @@ export function navigableGroups(store: CommandStore, root: HTMLElement | null): 
  * Keys pressed on buttons and links (an empty-state action, a dialog's close button) keep their native behavior,
  * as do fields inside items; a custom search field in place of `CommandInput` drives the command.
  */
-export function ownsKeyboardTarget(store: CommandStore, root: HTMLElement | null, target: EventTarget | null): boolean {
+export function ownsKeyboardTarget(store: CommandStore, root: HTMLElement | null, target: EventTarget | null) {
   if (!(target instanceof Element) || root === null) {
     return false;
   }
@@ -471,8 +453,7 @@ export function ownsKeyboardTarget(store: CommandStore, root: HTMLElement | null
   return target.hasAttribute('cmdk-input') || isSearchField(target) || target.closest(NATIVE_CONTROL_SELECTOR) === null;
 }
 
-/** The item shown first in its group brings the heading along. Ranking reorders items with CSS, so compare positions. */
-function scrollTargetFor(item: HTMLElement): HTMLElement {
+function scrollTargetFor(item: HTMLElement) {
   const group = item.closest(GROUP_SELECTOR);
   if (group === null) {
     return item;
@@ -485,11 +466,11 @@ function scrollTargetFor(item: HTMLElement): HTMLElement {
   const shownFirst = Array.from(group.querySelectorAll(ITEM_SELECTOR)).every(
     (other) => other === item || other.getBoundingClientRect().top >= top
   );
-  return shownFirst ? heading : item;
+  return (shownFirst ? heading : item) satisfies HTMLElement;
 }
 
 /** Keyboard moves scroll the item into view, as cmdk did. */
-export function scrollItemIntoView(item: HTMLElement): void {
+export function scrollItemIntoView(item: HTMLElement) {
   if (typeof item.scrollIntoView !== 'function') {
     return;
   }
@@ -498,7 +479,7 @@ export function scrollItemIntoView(item: HTMLElement): void {
 }
 
 /** Scrolls only the list, so a highlight that moves as you type never scrolls the page. */
-export function scrollItemIntoList(store: CommandStore, item: HTMLElement): void {
+export function scrollItemIntoList(store: CommandStore, item: HTMLElement) {
   const list = store.getListElement();
   if (list === null) {
     return;

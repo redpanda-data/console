@@ -16,7 +16,6 @@ const WaitingRedpandaSVG = ({ progress }: { progress?: number | undefined }) => 
       {artwork.behindTrack.map(({ d, fill }) => (
         <path clipRule="evenodd" d={d} fill={fill} fillRule="evenodd" key={d} />
       ))}
-      {/* The progress track is UI rather than artwork, so it reads from tokens. */}
       <rect className="fill-surface-subtle" height="17" rx="8.5" strokeWidth="0" width="339" x="1" y="52.6934" />
       <rect
         className="fill-brand"

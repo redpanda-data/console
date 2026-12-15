@@ -1,7 +1,5 @@
 import { requireDefined } from './utils/require-defined';
 
-// ── Types ──────────────────────────────────────────────────────────────
-
 export type FilterType = 'text' | 'option' | 'multiOption';
 
 export type TextFilterOperator = 'contains' | 'does not contain';
@@ -36,8 +34,6 @@ export interface FilterModel<T extends FilterType = FilterType> {
 }
 
 export type FiltersState = FilterModel[];
-
-// ── Operator Configs ───────────────────────────────────────────────────
 
 export const textFilterOperators: FilterOperatorMap<'text'> = {
   contains: {
@@ -128,22 +124,20 @@ const DEFAULT_OPERATORS: Record<FilterType, Record<FilterOperatorTarget, string>
   multiOption: { single: 'include', multiple: 'include any of' },
 };
 
-export function getDefaultOperator(type: FilterType, target: FilterOperatorTarget = 'single'): string {
+export function getDefaultOperator(type: FilterType, target: FilterOperatorTarget = 'single') {
   return DEFAULT_OPERATORS[type][target];
 }
 
-export function getOperatorsForType(type: FilterType): FilterOperatorMap<FilterType> {
+export function getOperatorsForType(type: FilterType) {
   return filterTypeOperatorDetails[type];
 }
-
-// ── Operator Auto-Transition ───────────────────────────────────────────
 
 export function determineNewOperator(
   type: FilterType,
   oldValues: string[],
   nextValues: string[],
   currentOperator: string
-): string {
+) {
   const a = oldValues.length;
   const b = nextValues.length;
 
@@ -156,11 +150,9 @@ export function determineNewOperator(
     return currentOperator;
   }
 
-  // Single → multiple
   if (a < b && b >= 2) {
     return opDetails.singularOf ?? currentOperator;
   }
-  // Multiple → single
   if (a > b && b <= 1) {
     return opDetails.pluralOf ?? currentOperator;
   }
@@ -168,9 +160,7 @@ export function determineNewOperator(
   return currentOperator;
 }
 
-// ── Filter Predicate Functions (for TanStack Table filterFn) ───────────
-
-export function optionFilterFn(rowValue: string, filterModel: Pick<FilterModel, 'operator' | 'values'>): boolean {
+export function optionFilterFn(rowValue: string, filterModel: Pick<FilterModel, 'operator' | 'values'>) {
   if (rowValue === '') {
     return false;
   }
@@ -193,10 +183,7 @@ export function optionFilterFn(rowValue: string, filterModel: Pick<FilterModel, 
   }
 }
 
-export function multiOptionFilterFn(
-  rowValue: string[],
-  filterModel: Pick<FilterModel, 'operator' | 'values'>
-): boolean {
+export function multiOptionFilterFn(rowValue: string[], filterModel: Pick<FilterModel, 'operator' | 'values'>) {
   if (filterModel.values.length === 0) {
     return true;
   }
@@ -216,7 +203,7 @@ export function multiOptionFilterFn(
   }
 }
 
-export function textFilterFn(rowValue: string, filterModel: Pick<FilterModel, 'operator' | 'values'>): boolean {
+export function textFilterFn(rowValue: string, filterModel: Pick<FilterModel, 'operator' | 'values'>) {
   if (filterModel.values.length === 0) {
     return true;
   }

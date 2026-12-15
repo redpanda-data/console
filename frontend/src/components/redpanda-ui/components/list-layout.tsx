@@ -122,7 +122,7 @@ const ListLayoutFooter = ({
   ref,
   ...props
 }: ListLayoutFooterProps & { ref?: React.Ref<HTMLDivElement> | undefined }) => (
-  <div className={cn('flex items-center justify-between border-t !border-border pt-4', className)} ref={ref} {...props}>
+  <div className={cn('flex items-center justify-between border-t border-border! pt-4', className)} ref={ref} {...props}>
     {children}
   </div>
 );

@@ -13,9 +13,6 @@ import type { CircleStepIndicatorProps, StepperConfigProps } from './types';
 export const Panel = ({ children, render, ...props }: useRender.ComponentProps<'div'>) => {
   const { tracking } = useStepperProvider();
   const activeStepId = React.useContext(ActiveStepContext);
-  // Scroll when the active step changes, whether the panel remounts (keyed per step) or is reused
-  // (rendered through `methods.match`). Keying on the step, not every commit, stops typing in a
-  // field or switching an inner tab from re-centering the panel.
   const panelRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(
     function scrollActivePanelIntoView() {

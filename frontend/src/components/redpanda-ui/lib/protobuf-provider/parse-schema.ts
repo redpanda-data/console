@@ -39,10 +39,9 @@ import {
   withFieldUi,
   withOneofUi,
 } from './metadata';
-import type { ProtoMessageUiConfig } from './ui-options';
 import { getProtoMessageUi } from './ui-options';
 
-function buildStringField(field: DescField, rules: FieldRules, context: ProtoParserContext): ParsedProtoField {
+function buildStringField(field: DescField, rules: FieldRules, context: ProtoParserContext) {
   const stringRules = rules.type.case === 'string' ? rules.type.value : undefined;
   const inputType = getStringInputType(stringRules);
 
@@ -70,15 +69,10 @@ function buildStringField(field: DescField, rules: FieldRules, context: ProtoPar
       },
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildNumberField(
-  field: DescField,
-  rules: FieldRules,
-  context: ProtoParserContext,
-  scalar = field.scalar
-): ParsedProtoField {
+function buildNumberField(field: DescField, rules: FieldRules, context: ProtoParserContext, scalar = field.scalar) {
   const { min, max, step } = extractNumericBounds(rules);
   const isInt64 = is64BitScalar(scalar);
 
@@ -104,10 +98,10 @@ function buildNumberField(
       },
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildBooleanField(field: DescField, rules: FieldRules, context: ProtoParserContext): ParsedProtoField {
+function buildBooleanField(field: DescField, rules: FieldRules, context: ProtoParserContext) {
   const supportsUnset = tracksPresence(field);
   return {
     key: field.localName,
@@ -126,10 +120,10 @@ function buildBooleanField(field: DescField, rules: FieldRules, context: ProtoPa
       {},
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildBytesField(field: DescField, rules: FieldRules, context: ProtoParserContext): ParsedProtoField {
+function buildBytesField(field: DescField, rules: FieldRules, context: ProtoParserContext) {
   const supportsUnset = tracksPresence(field);
   return {
     key: field.localName,
@@ -148,10 +142,10 @@ function buildBytesField(field: DescField, rules: FieldRules, context: ProtoPars
       {},
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function enumOptions(enumType: DescEnum): [string, string][] {
+function enumOptions(enumType: DescEnum) {
   const options: [string, string][] = [];
   for (const value of enumType.values) {
     if (!isUnspecifiedEnumValue(value)) {
@@ -161,7 +155,7 @@ function enumOptions(enumType: DescEnum): [string, string][] {
   return options;
 }
 
-function buildEnumField(field: EnumField, rules: FieldRules, context: ProtoParserContext): ParsedProtoField {
+function buildEnumField(field: EnumField, rules: FieldRules, context: ProtoParserContext) {
   const supportsUnset = tracksPresence(field);
   return {
     key: field.localName,
@@ -181,15 +175,10 @@ function buildEnumField(field: EnumField, rules: FieldRules, context: ProtoParse
       {},
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildJsonField(
-  field: DescField,
-  rules: FieldRules,
-  jsonKind: ProtoJsonKind,
-  context: ProtoParserContext
-): ParsedProtoField {
+function buildJsonField(field: DescField, rules: FieldRules, jsonKind: ProtoJsonKind, context: ProtoParserContext) {
   const supportsUnset = tracksPresence(field);
   return {
     key: field.localName,
@@ -209,14 +198,14 @@ function buildJsonField(
       {},
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
 function buildMessageField(
   field: DescField & { message: DescMessage },
   rules: FieldRules,
   context: ProtoParserContext
-): ParsedProtoField {
+) {
   if (isWrapperDesc(field.message)) {
     const wrappedScalar = field.message.fields[0].scalar;
     if (wrappedScalar === ScalarType.BOOL) {
@@ -253,7 +242,7 @@ function buildMessageField(
           {},
           description
         ),
-      };
+      } satisfies ParsedProtoField;
     }
     case DURATION_TYPE: {
       const supportsUnset = tracksPresence(field);
@@ -274,7 +263,7 @@ function buildMessageField(
           {},
           description
         ),
-      };
+      } satisfies ParsedProtoField;
     }
     case FIELD_MASK_TYPE: {
       const supportsUnset = tracksPresence(field);
@@ -296,7 +285,7 @@ function buildMessageField(
           {},
           description
         ),
-      };
+      } satisfies ParsedProtoField;
     }
     case STRUCT_TYPE:
       return buildJsonField(field, rules, 'struct', context);
@@ -327,12 +316,12 @@ function buildMessageField(
           {},
           description ?? getMessageDescription(field.message, context)
         ),
-      };
+      } satisfies ParsedProtoField;
     }
   }
 }
 
-function buildListItemField(field: ListField, context: ProtoParserContext, itemRules?: FieldRules): ParsedProtoField {
+function buildListItemField(field: ListField, context: ProtoParserContext, itemRules?: FieldRules) {
   const syntheticField = renameField(field, 'value');
 
   if (field.listKind === 'scalar') {
@@ -361,7 +350,7 @@ function buildListItemField(field: ListField, context: ProtoParserContext, itemR
           fieldRules: itemRules,
         })
       ),
-    };
+    } satisfies ParsedProtoField;
   }
 
   return {
@@ -378,10 +367,10 @@ function buildListItemField(field: ListField, context: ProtoParserContext, itemR
       {},
       getMessageDescription(field.message, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildArrayField(field: ListField, rules: FieldRules, context: ProtoParserContext): ParsedProtoField {
+function buildArrayField(field: ListField, rules: FieldRules, context: ProtoParserContext) {
   const repeatedRules = rules.type.case === 'repeated' ? rules.type.value : undefined;
   const minItems = bigIntToNumber(repeatedRules?.minItems);
   const maxItems = bigIntToNumber(repeatedRules?.maxItems);
@@ -404,14 +393,10 @@ function buildArrayField(field: ListField, rules: FieldRules, context: ProtoPars
       {},
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildMapKeyField(
-  field: MapField,
-  rules: FieldRules | undefined,
-  context: ProtoParserContext
-): ParsedProtoField {
+function buildMapKeyField(field: MapField, rules: FieldRules | undefined, context: ProtoParserContext) {
   const syntheticField = renameField(field, 'key');
 
   if (field.mapKey === ScalarType.BOOL) {
@@ -423,11 +408,7 @@ function buildMapKeyField(
   return buildNumberField(syntheticField, rules ?? getFieldRules(field), context, field.mapKey);
 }
 
-function buildMapValueField(
-  field: MapField,
-  rules: FieldRules | undefined,
-  context: ProtoParserContext
-): ParsedProtoField {
+function buildMapValueField(field: MapField, rules: FieldRules | undefined, context: ProtoParserContext) {
   const syntheticField = renameField(field, 'value');
 
   if (field.mapKind === 'scalar') {
@@ -456,13 +437,13 @@ function buildMapValueField(
           fieldRules: rules,
         })
       ),
-    };
+    } satisfies ParsedProtoField;
   }
 
   return buildMessageField(renameField(field, 'value'), rules ?? getFieldRules(field), context);
 }
 
-function buildMapField(field: MapField, rules: FieldRules, context: ProtoParserContext): ParsedProtoField {
+function buildMapField(field: MapField, rules: FieldRules, context: ProtoParserContext) {
   const mapRules = rules.type.case === 'map' ? rules.type.value : undefined;
   const keyField = buildMapKeyField(field, mapRules?.keys, context);
   const valueField = buildMapValueField(field, mapRules?.values, context);
@@ -490,10 +471,10 @@ function buildMapField(field: MapField, rules: FieldRules, context: ProtoParserC
       {},
       getFieldDescription(field, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildOneofField(oneof: DescOneof, context: ProtoParserContext): ParsedProtoField {
+function buildOneofField(oneof: DescOneof, context: ProtoParserContext) {
   const oneofRules = getOneofRules(oneof);
   return {
     key: oneof.localName,
@@ -512,10 +493,10 @@ function buildOneofField(oneof: DescOneof, context: ProtoParserContext): ParsedP
       {},
       getOneofDescription(oneof, context)
     ),
-  };
+  } satisfies ParsedProtoField;
 }
 
-function buildProtoField(field: DescField, context: ProtoParserContext): ParsedProtoField {
+function buildProtoField(field: DescField, context: ProtoParserContext) {
   const rules = getFieldRules(field);
 
   let result: ParsedProtoField;
@@ -565,7 +546,7 @@ function buildProtoField(field: DescField, context: ProtoParserContext): ParsedP
   return result;
 }
 
-export function getProtoMessageUiConfig(desc: DescMessage): ProtoMessageUiConfig | undefined {
+export function getProtoMessageUiConfig(desc: DescMessage) {
   return getProtoMessageUi(desc);
 }
 
@@ -573,16 +554,17 @@ export function parseProtoSchema(
   desc: DescMessage,
   annotations = getRegisteredProtoAnnotations(desc),
   parentSecretScope?: string
-): ParsedProtoSchema {
+) {
   const messageUi = getProtoMessageUi(desc);
   const context: ProtoParserContext = omitUndefined({
     annotations,
     messageUi,
     secretScope: messageUi?.secretScope ?? parentSecretScope,
   });
-  return {
+  const parsed: ParsedProtoSchema = {
     fields: desc.members.map((member) =>
       member.kind === 'oneof' ? buildOneofField(member, context) : buildProtoField(member, context)
     ),
   };
+  return parsed;
 }

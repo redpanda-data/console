@@ -22,7 +22,6 @@ function KeyValueFieldComponent({ field, id, inputProps, path }: AutoFormFieldPr
   const fullPath = path.join('.');
   const form = useFormContext<Record<string, unknown[]>>();
   const { fields, append, remove } = useFormCollection(fullPath);
-  // The collection owner updates synchronously; controller props may lag its append commit.
   const pairs = normalizeKeyValueEntries(form.getValues(fullPath));
   const rows = fields.map((row, index) => ({
     id: row.id,

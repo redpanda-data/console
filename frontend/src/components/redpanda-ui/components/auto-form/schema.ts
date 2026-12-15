@@ -19,10 +19,10 @@ function isSchemaProvider<T extends Record<string, unknown>>(
   );
 }
 
-export function resolveSchema<T extends Record<string, unknown>>(
+export const resolveSchema: <T extends Record<string, unknown>>(
   schemaInput: AutoFormSchemaInput<T>,
   resolverOverride?: Resolver<Record<string, unknown>, unknown, T>
-): ResolvedSchema<T> {
+) => ResolvedSchema<T> = (schemaInput, resolverOverride) => {
   if (isSchemaProvider(schemaInput)) {
     const provider = schemaInput;
     const parsedSchema = provider.parseSchema();
@@ -58,13 +58,13 @@ export function resolveSchema<T extends Record<string, unknown>>(
   }
 
   throw new Error('Unsupported AutoForm schema input. Pass a SchemaProvider or a Buf message descriptor.');
-}
+};
 
-export function mergeFieldOverrides(
+export const mergeFieldOverrides: (
   fields: ParsedField[] | undefined,
   overrides: FieldConfigMap | undefined,
-  path: string[] = []
-): ParsedField[] {
+  path?: string[]
+) => ParsedField[] = (fields, overrides, path = []) => {
   if (fields === undefined) {
     return [];
   }
@@ -101,4 +101,4 @@ export function mergeFieldOverrides(
       };
     })
   );
-}
+};

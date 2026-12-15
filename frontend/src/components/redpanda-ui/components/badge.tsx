@@ -23,8 +23,6 @@ function Badge({
   ...props
 }: BadgeProps) {
   const resolvedVariant = resolveBadgeVariant(tone, variant, disabled);
-  // A custom `render` element owns its children (no `icon` composition); the default span composes
-  // `icon` + children, wrapping only string children — others need the badge's own inline-flex layout.
   let content: React.ReactNode = children;
   if (render === undefined) {
     const label = typeof children === 'string' ? <span className="truncate">{children}</span> : children;

@@ -65,7 +65,7 @@ export interface ProtoMessageUiConfig {
   title?: string;
 }
 
-function humanize(input: string): string {
+function humanize(input: string) {
   return input
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_.-]+/g, ' ')
@@ -74,7 +74,7 @@ function humanize(input: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-function normalizeRule(rule: ProtoUiRuleMessage): ProtoUiRule | undefined {
+function normalizeRule(rule: ProtoUiRuleMessage) {
   if (rule.expression === '') {
     return;
   }
@@ -86,7 +86,7 @@ function normalizeRule(rule: ProtoUiRuleMessage): ProtoUiRule | undefined {
   });
 }
 
-function normalizeRules(rules: ProtoUiRuleMessage[] | undefined): ProtoUiRule[] | undefined {
+function normalizeRules(rules: ProtoUiRuleMessage[] | undefined) {
   if (rules === undefined || rules.length === 0) {
     return;
   }
@@ -99,15 +99,14 @@ function normalizeRules(rules: ProtoUiRuleMessage[] | undefined): ProtoUiRule[] 
     }
   }
 
-  return normalized.length > 0 ? normalized : undefined;
+  return (normalized.length > 0 ? normalized : undefined) satisfies ProtoUiRule[] | undefined;
 }
 
-/** Protobuf strings default to an empty value when an annotation is absent. */
-function optionalText(value: string): string | undefined {
+function optionalText(value: string) {
   return value === '' ? undefined : value;
 }
 
-function controlTypeToFieldType(control: ControlType): string | undefined {
+function controlTypeToFieldType(control: ControlType) {
   switch (control) {
     case ControlType.TEXT:
       return 'string';
@@ -154,24 +153,15 @@ function controlTypeToFieldType(control: ControlType): string | undefined {
   }
 }
 
-/**
- * Convert the generated `DataProviderId` enum value (e.g. `AWS_REGIONS`)
- * into the snake-cased string key used in the UI-side registry
- * (`aws_regions`). Returns `undefined` for `UNSPECIFIED` — the annotation
- * was not set.
- */
-function dataProviderIdToKey(id: DataProviderId): string | undefined {
+function dataProviderIdToKey(id: DataProviderId) {
   if (id === DataProviderId.UNSPECIFIED) {
     return;
   }
-  // Generated enum member names are already uppercase snake-case
-  // (e.g. `AWS_REGIONS`); just lowercase. The UI registry keys use
-  // the lowercase form so the mapping is lossless and obvious.
   const name = DataProviderId[id];
   return typeof name === 'string' ? name.toLowerCase() : undefined;
 }
 
-function isFieldUiEmpty(options: FieldUiOptions): boolean {
+function isFieldUiEmpty(options: FieldUiOptions) {
   return !(
     options.control !== ControlType.UNSPECIFIED ||
     options.placeholder !== '' ||
@@ -190,7 +180,7 @@ function isFieldUiEmpty(options: FieldUiOptions): boolean {
   );
 }
 
-function isOneofUiEmpty(options: OneofUiOptions): boolean {
+function isOneofUiEmpty(options: OneofUiOptions) {
   return !(
     options.help !== '' ||
     options.description !== '' ||
@@ -201,11 +191,11 @@ function isOneofUiEmpty(options: OneofUiOptions): boolean {
   );
 }
 
-function isMessageUiEmpty(options: MessageUiOptions): boolean {
+function isMessageUiEmpty(options: MessageUiOptions) {
   return options.steps.length === 0 && options.secretScope === '' && options.title === '' && options.description === '';
 }
 
-export function getProtoMessageUi(desc: DescMessage): ProtoMessageUiConfig | undefined {
+export function getProtoMessageUi(desc: DescMessage) {
   const options = getExtension(desc.proto.options ?? create(MessageOptionsSchema), message_ui);
   if (isMessageUiEmpty(options)) {
     return;
@@ -240,7 +230,7 @@ export function getProtoMessageUi(desc: DescMessage): ProtoMessageUiConfig | und
   });
 }
 
-export function getProtoFieldUi(field: DescField): ProtoFieldUiConfig | undefined {
+export function getProtoFieldUi(field: DescField) {
   const options = getExtension(field.proto.options ?? create(FieldOptionsSchema), field_ui);
   if (isFieldUiEmpty(options)) {
     return;
@@ -264,7 +254,7 @@ export function getProtoFieldUi(field: DescField): ProtoFieldUiConfig | undefine
   });
 }
 
-export function getProtoOneofUi(oneof: DescOneof): ProtoFieldUiConfig | undefined {
+export function getProtoOneofUi(oneof: DescOneof) {
   const options = getExtension(oneof.proto.options ?? create(OneofOptionsSchema), oneof_ui);
   if (isOneofUiEmpty(options)) {
     return;

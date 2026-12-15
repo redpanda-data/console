@@ -33,10 +33,6 @@ import {
 } from './command/store';
 import { commandVariants } from './command/variants';
 
-/**
- * cmdk's DOM attributes. The parts keep them so selectors written against cmdk —
- * `[cmdk-input]`, `[cmdk-item][aria-selected="true"]`, `[cmdk-group-heading]` — keep matching.
- */
 type CommandDomAttributes = Partial<Record<`cmdk-${string}`, ''>>;
 
 const cmdkAttributes = {
@@ -53,7 +49,6 @@ const cmdkAttributes = {
   separator: { 'cmdk-separator': '' },
 } as const satisfies Record<string, CommandDomAttributes>;
 
-/** Rank order while searching. Items and groups sit in flex columns, so `order` re-ranks them without moving DOM nodes. */
 type RankStyle = React.CSSProperties & { '--cmdk-order': number | undefined };
 
 interface CommandContextValue {
@@ -74,7 +69,7 @@ interface CommandGroupContextValue {
 const CommandContext = React.createContext<CommandContextValue | null>(null);
 const CommandGroupContext = React.createContext<CommandGroupContextValue | undefined>(undefined);
 
-function useCommandContext(part: string): CommandContextValue {
+function useCommandContext(part: string) {
   const context = React.useContext(CommandContext);
   if (context === null) {
     throw new Error(`<${part}> must be rendered inside <Command>.`);
@@ -82,7 +77,7 @@ function useCommandContext(part: string): CommandContextValue {
   return context;
 }
 
-function useCommandStore<T>(store: CommandStore, selector: (store: CommandStore) => T): T {
+function useCommandStore<T>(store: CommandStore, selector: (store: CommandStore) => T) {
   const read = () => selector(store);
   return React.useSyncExternalStore(store.subscribe, read, read);
 }
@@ -97,8 +92,7 @@ interface CommandState {
 
 const commandStates = new WeakMap<CommandStore, CommandState>();
 
-/** One state object per change, so a selector that returns `filtered` or the whole state stays stable, as in cmdk. */
-function commandStateOf(store: CommandStore): CommandState {
+function commandStateOf(store: CommandStore) {
   const count = store.getVisibleCount();
   const search = store.getSearch();
   const selectedItemId = store.getSelectedId();
@@ -118,7 +112,7 @@ function commandStateOf(store: CommandStore): CommandState {
 }
 
 /** Reads the enclosing command's state, as cmdk's hook of the same name did. Return a primitive or a stable value. */
-function useCommandState<T>(selector: (state: CommandState) => T): T {
+function useCommandState<T>(selector: (state: CommandState) => T) {
   const { store } = useCommandContext('useCommandState');
   return useCommandStore(store, (state) => selector(commandStateOf(state)));
 }
@@ -132,12 +126,6 @@ interface CommandSelectionSyncProps {
   value: string | undefined;
 }
 
-/**
- * Rendered after the command's children, so its layout effect sees their committed DOM. It
- * publishes each commit's item changes in one notification, then reconciles the highlight on the
- * next pass: typing highlights the first match, and a highlight whose item disappears moves to the
- * first item. With `autoHighlight` off the highlight is left to the caller.
- */
 function CommandSelectionSync({
   autoHighlight,
   onValueChange,
@@ -157,9 +145,6 @@ function CommandSelectionSync({
       store.syncValue(value.trim());
     }
     if (store.flush()) {
-      // React subscribes to the store after paint, so a mount's first notification reaches no one and the
-      // first frame would show the empty state beside the items. An update from this layout effect renders
-      // before paint, and React runs those subscriptions first, as cmdk's layout-effect state update did.
       requestFlush();
       return;
     }
@@ -260,14 +245,12 @@ function Command({
     if (intent === undefined) {
       return;
     }
-    // Enter is consumed even without a highlight, so a command inside a form never submits it.
     event.preventDefault();
     const target = navigationTarget(store, rootRef.current, intent, loop);
     if (target === undefined) {
       return;
     }
     if (intent === 'select') {
-      // Selection, not a synthetic click: the item's onClick and clickable ancestors stay out of it, as in cmdk.
       store.select(target.id);
       return;
     }
@@ -315,7 +298,6 @@ function CommandDialog({
   description = 'Search for a command to run...',
   children,
   showOverlay = true,
-  // shadcn defaults this to false; we keep true to preserve existing rendering.
   showCloseButton = true,
   container,
   className,
@@ -354,7 +336,6 @@ function CommandDialog({
   );
 }
 
-// The input is always controlled by the search, so `defaultValue` would be ignored.
 type CommandInputProps = Omit<React.ComponentProps<'input'>, 'defaultValue' | 'type' | 'value'> &
   SharedProps & {
     /** Called with the search text on every change. */
@@ -365,11 +346,9 @@ type CommandInputProps = Omit<React.ComponentProps<'input'>, 'defaultValue' | 't
 
 function CommandInput({ className, testId, value, onValueChange, onChange, ref, ...props }: CommandInputProps) {
   const { inputId, labelId, listId, store } = useCommandContext('CommandInput');
-  // The list's actual id, which a caller may set on CommandList.
   const controls = useCommandStore(store, (state) => state.getListId()) ?? listId;
   const search = useCommandStore(store, (state) => state.getSearch());
   const selectedId = useCommandStore(store, (state) => state.getSelectedId());
-  // An explicit accessible name on the input wins over the command's label.
   const labelledBy = props['aria-labelledby'] ?? (props['aria-label'] === undefined ? labelId : undefined);
 
   React.useLayoutEffect(() => {
@@ -378,12 +357,10 @@ function CommandInput({ className, testId, value, onValueChange, onChange, ref, 
     }
   }, [store, value]);
 
-  // The native combobox input of the primitive, as cmdk rendered it; the registry Input's frame would restyle it.
   const input = useRender({
     defaultTagName: 'input',
     ref: ref ?? null,
     props: {
-      // A caller that renders the list only while open says so through these two.
       'aria-controls': controls,
       'aria-expanded': true,
       'data-testid': testId,
@@ -415,7 +392,7 @@ function CommandInput({ className, testId, value, onValueChange, onChange, ref, 
   });
 
   return (
-    <div className="flex h-9 items-center gap-2 border-b !border-input px-3" data-slot="command-input-wrapper">
+    <div className="flex h-9 items-center gap-2 border-b border-input! px-3" data-slot="command-input-wrapper">
       <SearchIcon className="size-4 shrink-0 opacity-50" />
       {input}
     </div>
@@ -430,7 +407,6 @@ interface CommandListProps extends React.ComponentProps<'div'> {
 function CommandList({ className, label = 'Suggestions', children, id, ref, ...props }: CommandListProps) {
   const { listId, store } = useCommandContext('CommandList');
   const selectedId = useCommandStore(store, (state) => state.getSelectedId());
-  // A caller's id names the list, so pickers that wire their own `aria-controls` to it keep matching.
   const ownId = id ?? listId;
 
   React.useLayoutEffect(() => {
@@ -453,7 +429,6 @@ function CommandList({ className, label = 'Suggestions', children, id, ref, ...p
       id: ownId,
       role: 'listbox',
       tabIndex: -1,
-      // cmdk's sizer. As a flex column that grows with its content, it lets ranked items and groups reorder.
       children: (
         <div {...cmdkAttributes.listSizer} className="flex flex-col">
           {children}
@@ -513,7 +488,6 @@ function CommandGroup({
   const rankStyle: RankStyle = { ...style, '--cmdk-order': order };
   const groupRef = React.useRef<HTMLDivElement | null>(null);
   useRankedWrapper(groupRef, order, RANKED_GROUP_ROW_SELECTOR);
-  // A listbox group, named by its heading. A <fieldset> would add form semantics inside the listbox.
   const items = useRender({
     defaultTagName: 'div',
     props: {
@@ -617,7 +591,6 @@ function CommandItem({
   const generatedId = React.useId();
   const itemId = id ?? generatedId;
   const elementRef = React.useRef<HTMLDivElement | null>(null);
-  // cmdk reads an item's value from its rendered text, so text from child components counts.
   const [renderedText, setRenderedText] = React.useState<string | undefined>(undefined);
   const itemValue = (value ?? renderedText ?? textFromNode(children)).trim();
   const search = useCommandStore(store, (state) => state.getSearch());
@@ -655,7 +628,6 @@ function CommandItem({
 
   useRankedWrapper(elementRef, order, RANKED_ITEM_ROW_SELECTOR);
 
-  // Enter selects through the store, so it always runs the latest handler.
   React.useLayoutEffect(() => {
     store.setSelectHandler(itemId, select);
   });
@@ -748,7 +720,6 @@ function CommandSubTrigger({ children, onSelect, testId, ...props }: CommandSubT
   const ctx = React.useContext(CommandSubContext);
 
   return (
-    // The anchor merges its own `data-testid` over the item's, so the test id travels through it.
     <PopoverAnchor
       render={
         <CommandItem

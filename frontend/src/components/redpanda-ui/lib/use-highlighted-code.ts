@@ -14,18 +14,15 @@ interface Highlighted {
   highlighter: CodeHighlighter | null;
   lines: ReactNode[];
   state?: HighlightState | undefined;
-  /** Cached unfinished line, or readable remainder if tokenization failed. */
   tail?: { text: string; lines: ReactNode[] } | undefined;
-  /** The complete lines tokenized so far, newline included. */
   text: string;
 }
 
 const CRLF = /\r\n?/g;
 const TRAILING_NEWLINE = /\n$/;
-// A scheduling target, not an input limit or a hard execution-time bound. Never split a grammar line.
 const BATCH_LENGTH = 8 * 1024;
 
-function plainLines(code: string, language: string | null): string[] {
+function plainLines(code: string, language: string | null) {
   return (language === 'ansi' ? stripAnsiControls(code) : code).split('\n');
 }
 
@@ -35,14 +32,12 @@ function plainLines(code: string, language: string | null): string[] {
  * lines and their grammar state are reused while code streams; there is no total input-size cap.
  * A single long line or expensive grammar can still block a task; this is not worker isolation.
  */
-export function useHighlightedCode(value: string, language: string): ReactNode[] {
+export function useHighlightedCode(value: string, language: string) {
   return useHighlightedCodeState(value, language).lines;
 }
 
 /** The rendered lines and loading/tokenization state; unlisted languages are never pending. */
-export function useHighlightedCodeState(value: string, language: string): { lines: ReactNode[]; pending: boolean } {
-  // Line endings as the highlighter splits them, without the trailing one, which would render as an
-  // extra empty line.
+export function useHighlightedCodeState(value: string, language: string) {
   const code = value.replace(CRLF, '\n').replace(TRAILING_NEWLINE, '');
   const resolvedLanguage = resolveLanguage(language);
   const enabled = resolvedLanguage !== null;
@@ -58,7 +53,6 @@ export function useHighlightedCodeState(value: string, language: string): { line
 
   useEffect(
     function loadLanguage() {
-      // Unlisted languages stay plain without loading a highlighter.
       if (!shouldLoad) {
         return;
       }
@@ -73,8 +67,6 @@ export function useHighlightedCodeState(value: string, language: string): { line
           }
         })
         .catch(() => {
-          // A grammar that fails to load leaves the code as plain lines, which is what an unlisted
-          // language gets too; there is nothing more useful to show.
           if (!cancelled) {
             setLoaded({ language, highlighter: null });
             setRequest({ language, enabled, pending: false });
@@ -102,8 +94,6 @@ export function useHighlightedCodeState(value: string, language: string): { line
       const next: Highlighted = current ?? { highlighter, text: '', lines: [] };
 
       const timeout = setTimeout(() => {
-        // Finish at a newline near the target. An indivisible long line may exceed it: cutting
-        // inside a line would change TextMate anchors and corrupt multiline grammar state.
         let end = code.lastIndexOf('\n', next.text.length + BATCH_LENGTH) + 1;
         if (end <= next.text.length) {
           end = code.indexOf('\n', next.text.length) + 1;
@@ -121,8 +111,6 @@ export function useHighlightedCodeState(value: string, language: string): { line
             setDone({ ...next, tail: { text: rest, lines: highlighter.highlight(rest, next.state).lines } });
           }
         } catch {
-          // A failing grammar leaves the remainder readable, not an uncaught timer error or an
-          // endless pending state. A subsequent edit can retry from the last completed line.
           setDone({ ...next, tail: { text: rest, lines: plainLines(rest, resolvedLanguage) } });
         }
       }, 0);
@@ -133,14 +121,14 @@ export function useHighlightedCodeState(value: string, language: string): { line
     [code, highlighter, current, rest, tail, resolvedLanguage]
   );
 
-  // Never tokenize while rendering, including the unfinished streamed tail. Keep a matching
-  // highlighted prefix visible while later batches are pending; changed code/languages cannot
-  // display stale tokens. Copy remains the caller's original, unnormalized source.
   if (highlighter === null) {
-    return { lines: plainLines(code, resolvedLanguage), pending: loading };
+    return { lines: plainLines(code, resolvedLanguage), pending: loading } satisfies {
+      lines: ReactNode[];
+      pending: boolean;
+    };
   }
   return {
     lines: [...(current?.lines ?? []), ...(tail ?? plainLines(rest, resolvedLanguage))],
     pending: tail === null,
-  };
+  } satisfies { lines: ReactNode[]; pending: boolean };
 }

@@ -11,7 +11,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function stringRecord(value: Record<string, unknown>): Record<string, string> {
+function stringRecord(value: Record<string, unknown>) {
   const result: Record<string, string> = {};
   for (const [key, label] of Object.entries(value)) {
     if (typeof label !== 'string') {
@@ -22,7 +22,7 @@ function stringRecord(value: Record<string, unknown>): Record<string, string> {
   return result;
 }
 
-function toUiRules(value: unknown): AutoFormUiRule[] | undefined {
+function toUiRules(value: unknown) {
   if (!Array.isArray(value)) {
     return;
   }
@@ -43,7 +43,7 @@ function toUiRules(value: unknown): AutoFormUiRule[] | undefined {
     );
   }
 
-  return rules.length > 0 ? rules : undefined;
+  return (rules.length > 0 ? rules : undefined) satisfies AutoFormUiRule[] | undefined;
 }
 
 function isReactPortal(value: unknown): value is ReactPortal {
@@ -54,12 +54,10 @@ function isIterable(value: object): value is Iterable<unknown> {
   return Symbol.iterator in value && typeof value[Symbol.iterator] === 'function';
 }
 
-// Keep resource and one-shot iterator identity stable across the multiple metadata
-// reads used by matching, descriptions and the eventual field renderer.
 const iconPromises = new WeakMap<Promise<unknown>, Promise<Awaited<ReactNode>>>();
 const iconIterables = new WeakMap<Iterable<unknown>, ReactNode[]>();
 
-function parseOptionIcon(value: unknown): ReactNode {
+const parseOptionIcon: (value: unknown) => ReactNode = (value) => {
   if (
     value === null ||
     value === undefined ||
@@ -94,9 +92,9 @@ function parseOptionIcon(value: unknown): ReactNode {
     return parsed;
   }
   throw new TypeError('Option icons must be renderable React nodes.');
-}
+};
 
-function toOptionItem(value: unknown): AutoFormOptionItem | undefined {
+function toOptionItem(value: unknown) {
   if (!isRecord(value) || typeof value['value'] !== 'string') {
     return;
   }
@@ -105,10 +103,10 @@ function toOptionItem(value: unknown): AutoFormOptionItem | undefined {
     value: value['value'],
     label: nonEmptyString(getRenderableText(value['label'])),
     icon: parseOptionIcon(value['icon']),
-  };
+  } satisfies AutoFormOptionItem;
 }
 
-function toOptionGroups(value: unknown): AutoFormOptionGroup[] | undefined {
+function toOptionGroups(value: unknown) {
   if (!Array.isArray(value)) {
     return;
   }
@@ -120,9 +118,7 @@ function toOptionGroups(value: unknown): AutoFormOptionGroup[] | undefined {
       continue;
     }
 
-    const options = candidate['options']
-      .map(toOptionItem)
-      .filter((option): option is AutoFormOptionItem => Boolean(option));
+    const options = candidate['options'].map(toOptionItem).filter((option) => option !== undefined);
     if (options.length === 0) {
       continue;
     }
@@ -133,7 +129,7 @@ function toOptionGroups(value: unknown): AutoFormOptionGroup[] | undefined {
     });
   }
 
-  return groups.length > 0 ? groups : undefined;
+  return (groups.length > 0 ? groups : undefined) satisfies AutoFormOptionGroup[] | undefined;
 }
 
 interface AnnotatedUi {
@@ -142,23 +138,16 @@ interface AnnotatedUi {
   dropzone?: unknown;
 }
 
-// `deriveAnnotatedControl` must skip complex types: a `repeated string`
-// annotated with `data_provider` would otherwise short-circuit to
-// `dataProviderSelect` on the array itself, bypassing the Add-button UI.
-// The annotation still reaches each item via the array's schema[0] template.
-function isComplexFieldType(type: unknown): boolean {
+function isComplexFieldType(type: unknown) {
   return type === 'array' || type === 'map' || type === 'object';
 }
 
-// Picks the widget override from annotations: `dataProvider` wins (opinionated
-// dropdown), else `dropzone` + `control === 'json'` (JSON editor), else undefined
-// so the normal control/type path resolves. Reads all three UI sources.
 function deriveAnnotatedControl(
   fieldType: unknown,
   protoUi: AnnotatedUi | undefined,
   nested: AnnotatedUi | undefined,
   direct: AnnotatedUi | undefined
-): string | undefined {
+) {
   if (isComplexFieldType(fieldType)) {
     return;
   }
@@ -173,10 +162,10 @@ function deriveAnnotatedControl(
 
   const dropzone = direct?.dropzone === true || nested?.dropzone === true || protoUi?.dropzone === true;
   const control = direct?.control ?? nested?.control ?? protoUi?.control;
-  if (dropzone && control === 'json') {
-    return 'dropzone-json';
+  if (!(dropzone && control === 'json')) {
+    return;
   }
-  return undefined;
+  return 'dropzone-json';
 }
 
 export interface FieldUiConfig {
@@ -194,17 +183,17 @@ export interface FieldUiConfig {
   visibleWhen?: AutoFormUiRule[];
 }
 
-function nonEmptyString(value: unknown): string | undefined {
+function nonEmptyString(value: unknown) {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-function optionLabels(value: unknown): Record<string, string> | undefined {
-  return isRecord(value) ? stringRecord(value) : undefined;
+function optionLabels(value: unknown) {
+  return (isRecord(value) ? stringRecord(value) : undefined) satisfies Record<string, string> | undefined;
 }
 
-function readUiMetadata(value: unknown): FieldUiConfig {
+function readUiMetadata(value: unknown) {
   if (!isRecord(value)) {
-    return {};
+    return {} satisfies FieldUiConfig;
   }
   const supportsUnset = value['supportsUnset'];
   if (supportsUnset !== undefined && typeof supportsUnset !== 'boolean') {
@@ -226,7 +215,7 @@ function readUiMetadata(value: unknown): FieldUiConfig {
   });
 }
 
-export function getFieldUiConfig(field: ParsedField): FieldUiConfig {
+export function getFieldUiConfig(field: ParsedField) {
   const protoUi = getProtoFieldCustomData(field)?.ui;
   const customData = field.fieldConfig?.customData;
   const nested = readUiMetadata(customData?.['ui']);

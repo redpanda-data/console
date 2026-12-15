@@ -4,7 +4,6 @@ import { hasSlotContent } from '../lib/has-slot-content';
 import { cn, type SharedProps } from '../lib/utils';
 import { cardVariants } from './card/variants';
 
-// Maps a card title level (1–4) to its heading utility class (literals so Tailwind can scan them).
 const CARD_HEADING_CLASS = {
   1: 'text-heading-xl',
   2: 'text-heading-lg',
@@ -106,8 +105,6 @@ const CardTitle = ({
   ...props
 }: React.ComponentProps<'div'> &
   SharedProps & { level?: 1 | 2 | 3 | 4 | undefined } & { ref?: React.Ref<HTMLHeadingElement> | undefined }) => {
-  // A string child is the heading itself, so `className` lands on the element the type style is on:
-  // `text-heading-*` declares size, weight, leading and family, and nothing outside can reach past those.
   if (hasSlotContent(children) && typeof children === 'string') {
     const HeadingTag = `h${level}` as const;
     return (
@@ -123,7 +120,6 @@ const CardTitle = ({
     );
   }
 
-  // Any other node keeps the wrapper — a heading holds phrasing content only.
   return (
     <div className={className} data-slot="card-title" data-testid={testId} ref={ref} {...props}>
       {children}
@@ -140,7 +136,6 @@ const CardDescription = ({
   ref,
   ...props
 }: React.ComponentProps<'div'> & SharedProps & { ref?: React.Ref<HTMLDivElement> | undefined }) => (
-  // No inner element: a copy of `text-body` one level down would outrank the call site's own size.
   <div
     className={cn('text-body text-subtle', className)}
     data-slot="card-description"

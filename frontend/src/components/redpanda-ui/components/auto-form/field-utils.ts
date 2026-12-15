@@ -2,8 +2,6 @@ import { isValidElement } from 'react';
 import type { ParsedField, Renderable } from '../../lib/form-types';
 import { hasSlotContent } from '../../lib/has-slot-content';
 
-// Canonical casing for acronyms title-casing would otherwise mangle ("Api"
-// → "API"). gRPC is intentionally lower-case `g`. Matched as whole words.
 const ACRONYMS: Record<string, string> = {
   api: 'API',
   aws: 'AWS',
@@ -32,11 +30,11 @@ const ACRONYMS: Record<string, string> = {
   yaml: 'YAML',
 };
 
-function applyAcronyms(label: string): string {
-  return label.replace(/\b[A-Za-z]+\b/g, (word) => ACRONYMS[word.toLowerCase()] ?? word);
+function applyAcronyms(label: string) {
+  return label.replace(/\b[A-Z]+\b/gi, (word) => ACRONYMS[word.toLowerCase()] ?? word);
 }
 
-function beautifyLabel(label: string): string {
+function beautifyLabel(label: string) {
   if (label === '') {
     return '';
   }
@@ -51,22 +49,22 @@ function beautifyLabel(label: string): string {
   return applyAcronyms(output);
 }
 
-export function getLabel(field: ParsedField): Renderable {
+export const getLabel: (field: ParsedField) => Renderable = (field) => {
   for (const label of [field.fieldConfig?.label, field.description]) {
     if (hasSlotContent(label)) {
       return label;
     }
   }
   return beautifyLabel(field.key);
-}
+};
 
 /** Textual labels for matching, search and ARIA; never coerce a React element to an object string. */
-export function getRenderableText(value: unknown, fallback = ''): string {
+export function getRenderableText(value: unknown, fallback = '') {
   const text = renderedText(value).trim();
   return text === '' ? fallback : text;
 }
 
-function renderedText(value: unknown): string {
+const renderedText: (value: unknown) => string = (value) => {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') {
     return String(value);
   }
@@ -78,18 +76,18 @@ function renderedText(value: unknown): string {
     return typeof props === 'object' && props !== null && 'children' in props ? renderedText(props.children) : '';
   }
   return '';
-}
+};
 
-export function sortFieldsByOrder(fields: ParsedField[] | undefined): ParsedField[] {
+export const sortFieldsByOrder: (fields: ParsedField[] | undefined) => ParsedField[] = (fields) => {
   if (fields === undefined) {
     return [];
   }
   return fields
     .map((field) => (field.schema === undefined ? field : { ...field, schema: sortFieldsByOrder(field.schema) }))
     .sort((a, b) => (a.fieldConfig?.order ?? 0) - (b.fieldConfig?.order ?? 0));
-}
+};
 
-export function getPathInObject(obj: object, path: string[]): unknown {
+export function getPathInObject(obj: object, path: string[]) {
   let current: unknown = obj;
   for (const key of path) {
     if (typeof current !== 'object' || current === null) {

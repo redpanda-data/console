@@ -45,7 +45,7 @@ interface MotionHighlightContextType {
 
 const MotionHighlightContext = React.createContext<MotionHighlightContextType | undefined>(undefined);
 
-function useMotionHighlight(): MotionHighlightContextType {
+function useMotionHighlight() {
   const context = React.useContext(MotionHighlightContext);
   if (context === undefined) {
     throw new Error('useMotionHighlight must be used within a MotionHighlightProvider');
@@ -206,10 +206,6 @@ function MotionHighlight(props: MotionHighlightProps) {
   );
 }
 
-// Roles whose ARIA spec permits `aria-selected` (https://www.w3.org/TR/wai-aria-1.2/).
-// The explicit item role belongs to its foreground, not its decorative wrapper.
-// Ordinary buttons and links must not receive aria-selected merely because they
-// have a visual highlight.
 const ARIA_SELECTED_ROLES = new Set<string>([
   'columnheader',
   'gridcell',
@@ -336,16 +332,16 @@ function MotionHighlightItem({
   const isActive = context.activeValue === childValue && !isDisabled;
   const itemTransition = transition ?? context.transition;
   const highlightClassName = cn(motionHighlightVariants({ variant: variant ?? context.variant }), activeClassName);
-  const registerWrapper = (wrapper: HTMLDivElement | null): (() => void) | undefined => {
-    if (wrapper !== null && context.mode === 'parent') {
-      return context.registerItem(wrapper, {
-        value: childValue,
-        disabled: isDisabled,
-        activeClassName: highlightClassName,
-        forceUpdateBounds,
-      });
+  const registerWrapper = (wrapper: HTMLDivElement | null) => {
+    if (!(wrapper !== null && context.mode === 'parent')) {
+      return;
     }
-    return undefined;
+    return context.registerItem(wrapper, {
+      value: childValue,
+      disabled: isDisabled,
+      activeClassName: highlightClassName,
+      forceUpdateBounds,
+    });
   };
 
   const dataAttributes = buildItemDataAttributes(isActive, isDisabled, childValue);

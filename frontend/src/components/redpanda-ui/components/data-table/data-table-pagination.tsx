@@ -37,7 +37,6 @@ export function DataTablePagination<TData extends RowData>({
               {selectedRowCount} of {filteredRowCount} row(s) selected.
             </div>
           )}
-          {/* ml-auto holds the controls right when the selection count is not rendered. */}
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8">
             <div className="flex shrink-0 items-center gap-2">
               <div className="text-body font-medium">Rows per page</div>

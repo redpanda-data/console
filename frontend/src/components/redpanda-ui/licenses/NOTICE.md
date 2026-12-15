@@ -43,4 +43,17 @@ Copyright 2023-2026 Buf Technologies, Inc.
 - Reproduce: `buf export buf.build/bufbuild/protovalidate:50325440f8f24053b047484a6bf60b76 --all --output <empty-directory>`, then copy that directory's `LICENSE` unchanged.
 - License version reference: <https://www.apache.org/licenses/LICENSE-2.0.txt>. The pinned upstream appendix supplies the actual Buf copyright rather than generic placeholder fields.
 
+## Google RPC error details generated source
+
+Copyright 2026 Google LLC
+
+`GOOGLE-APACHE-2.0.txt` is the unchanged upstream Apache-2.0 `LICENSE`. It accompanies `lib/format-error/gen/google/rpc/error_details_pb.ts`, generated from the unmodified Google RPC error details schema. These separate assets preserve attribution when copying tools strip leading comments. No upstream NOTICE file is present at this revision.
+
+- Project: <https://github.com/googleapis/googleapis>
+- Immutable source: <https://github.com/googleapis/googleapis/blob/ebd1d23ac613b177828dad42ad8dfb13ba498279/google/rpc/error_details.proto>
+- License at the same revision: <https://github.com/googleapis/googleapis/blob/ebd1d23ac613b177828dad42ad8dfb13ba498279/LICENSE>
+- Source SHA-256: `5c18d42e6924f447622534b4b7cdb8b53c0606c8ce729b912ee5edf88d1c5520`
+- License SHA-256: `c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4`
+- Reproduce: `sh packages/registry/src/lib/format-error/generate.sh` with the locked Buf 1.73.0 and protoc-gen-es 2.16.0. The source matches the retired SDK’s BSR commit `c17df5b2beca46928cc87d5656bd5343` byte-for-byte; that is a BSR identity, not a Git revision.
+
 The license texts retain their original bytes, filenames aside. `NOTICE.md` is repository-authored distribution metadata; it does not modify any license or replace the upstream license terms. Non-license leading JSDoc removal remains a limitation of the external source-copy CLI, not a promise that every source comment survives installation.

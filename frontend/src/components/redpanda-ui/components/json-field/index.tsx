@@ -53,7 +53,6 @@ const JSONField = ({
   const [jsonError, setJSONError] = useState<string>();
   const documentIdentity = useJSONDocumentIdentity(value, onChange, setJSONError);
 
-  // Raw JSON string for immediate typing feedback; parsing is deferred (debounced) until the user pauses.
   const rawJSONSource = serializeJSONValue(value);
   const [rawJSONDraft, setRawJSONDraft] = useState(() => ({
     source: rawJSONSource,
@@ -96,7 +95,6 @@ const JSONField = ({
         setJSONError(undefined);
         return;
       }
-      // Switching to Form mode requires valid JSON
       try {
         const parsed = parseJSONValue(rawJSONValue);
         onChange(parsed);

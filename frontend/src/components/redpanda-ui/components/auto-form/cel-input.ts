@@ -4,7 +4,8 @@ import { isReflectList, isReflectMap, isReflectMessage } from '@bufbuild/protobu
 
 type CelKey = bigint | boolean | string | CelUint;
 
-/** Validate values when CEL reads them, not unrelated optional/custom fields. */
+const ITERATION_COMPLETE: undefined = undefined;
+
 class RuleInputMap implements ReadonlyMap<CelKey, CelInput> {
   private readonly source: ReadonlyMap<CelKey, unknown>;
 
@@ -16,9 +17,9 @@ class RuleInputMap implements ReadonlyMap<CelKey, CelInput> {
     return this.source.size;
   }
 
-  get(key: CelKey): CelInput | undefined {
+  get(key: CelKey) {
     const value = this.source.get(key);
-    return value === undefined ? undefined : toRuleInput(value);
+    return (value === undefined ? undefined : toRuleInput(value)) satisfies CelInput | undefined;
   }
 
   has(key: CelKey) {
@@ -29,16 +30,18 @@ class RuleInputMap implements ReadonlyMap<CelKey, CelInput> {
     return this.source.keys();
   }
 
-  *entries(): MapIterator<[CelKey, CelInput]> {
+  *entries() {
     for (const [key, value] of this.source) {
-      yield [key, toRuleInput(value)];
+      yield [key, toRuleInput(value)] satisfies [CelKey, CelInput];
     }
+    return ITERATION_COMPLETE;
   }
 
-  *values(): MapIterator<CelInput> {
+  *values() {
     for (const value of this.source.values()) {
       yield toRuleInput(value);
     }
+    return ITERATION_COMPLETE;
   }
 
   [Symbol.iterator]() {
@@ -52,14 +55,14 @@ class RuleInputMap implements ReadonlyMap<CelKey, CelInput> {
   }
 }
 
-function toRuleKey(value: unknown): CelKey {
+function toRuleKey(value: unknown) {
   if (typeof value === 'bigint' || typeof value === 'boolean' || typeof value === 'string' || isCelUint(value)) {
     return value;
   }
   throw new TypeError('Unsupported CEL map key.');
 }
 
-function toRuleInput(value: unknown): CelInput {
+const toRuleInput: (value: unknown) => CelInput = (value) => {
   if (
     value === null ||
     typeof value === 'bigint' ||
@@ -83,10 +86,11 @@ function toRuleInput(value: unknown): CelInput {
     list.length = value.length;
     const length = value.length;
     for (let index = 0; index < length; index++) {
-      if (index in value) {
-        const item: unknown = value[index];
-        Object.defineProperty(list, index, { enumerable: true, get: () => toRuleInput(item) });
+      if (!(index in value)) {
+        continue;
       }
+      const item: unknown = value[index];
+      Object.defineProperty(list, index, { enumerable: true, get: () => toRuleInput(item) });
     }
     return list;
   }
@@ -103,9 +107,9 @@ function toRuleInput(value: unknown): CelInput {
     return celMap(new RuleInputMap(entries));
   }
   throw new TypeError(`Unsupported CEL input type: ${typeof value}.`);
-}
+};
 
-export function createRuleBindings(form: Record<string, unknown>, thisValue: unknown): Record<string, CelInput> {
+export function createRuleBindings(form: Record<string, unknown>, thisValue: unknown) {
   const bindings: Record<string, CelInput> = {};
   const inputs: Record<string, unknown> = { form, this: thisValue };
   for (const [name, value] of Object.entries(inputs)) {

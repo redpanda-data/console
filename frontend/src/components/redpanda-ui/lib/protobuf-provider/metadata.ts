@@ -46,9 +46,6 @@ export type ProtoFieldRenderType =
   | 'toggleGroup'
   | 'keyValue'
   | 'secretSelector'
-  // Widget routing derived from field_ui annotations — `data_provider`
-  // promotes a string/number field to `dataProviderSelect`, and a JSON
-  // field with `dropzone: true` promotes to `dropzone-json`.
   | 'dataProviderSelect'
   | 'dropzone-json';
 
@@ -79,12 +76,6 @@ interface ProtoFieldCustomData {
   [key: string]: unknown;
 }
 
-type ProtoFieldConfig = Omit<NonNullable<ParsedProtoField['fieldConfig']>, 'customData'> & {
-  customData?: ProtoFieldCustomData;
-};
-
-// Descriptors and validation rules remain builder-owned. Consumer overrides may
-// replace only the independently validated rendering hints below.
 const protoHintsSchema = z.object({
   allowedPaths: z.array(z.string()).optional(),
   inputType: z.string().optional(),
@@ -136,7 +127,7 @@ export function isProtoMessageDescriptor(value: unknown): value is DescMessage {
   );
 }
 
-export function getProtoFieldCustomData(field: ParsedField): ProtoFieldCustomData | undefined {
+export function getProtoFieldCustomData(field: ParsedField) {
   const data = field.fieldConfig?.customData;
   if (data === undefined || !(PROTO_METADATA in data)) {
     return;
@@ -151,25 +142,24 @@ export function getProtoFieldCustomData(field: ParsedField): ProtoFieldCustomDat
   return omitUndefined({ ...metadata.data, ...protoHintsSchema.parse(data) });
 }
 
-export function getFieldRules(field: DescField): FieldRules {
+export function getFieldRules(field: DescField) {
   return getExtension(field.proto.options ?? create(FieldOptionsSchema), fieldExtension);
 }
 
-export function getMessageRules(desc: DescMessage): MessageRules {
+export function getMessageRules(desc: DescMessage) {
   return getExtension(desc.proto.options ?? create(MessageOptionsSchema), messageExtension);
 }
 
-export function getOneofRules(oneof: DescOneof): OneofRules {
+export function getOneofRules(oneof: DescOneof) {
   return getExtension(oneof.proto.options ?? create(OneofOptionsSchema), oneofExtension);
 }
 
 const UNSPECIFIED_PATTERN = /(unspecified|unknown)$/i;
 
-export function isUnspecifiedEnumValue(enumValue: { number: number; localName: string; name?: string }): boolean {
+export function isUnspecifiedEnumValue(enumValue: { number: number; localName: string; name?: string }) {
   if (enumValue.number !== 0) {
     return false;
   }
-  // Check both localName (camelCase) and name (SCREAMING_SNAKE_CASE) for unspecified/unknown suffix
   return (
     UNSPECIFIED_PATTERN.test(enumValue.localName) ||
     (typeof enumValue.name === 'string' && UNSPECIFIED_PATTERN.test(enumValue.name))
@@ -181,19 +171,17 @@ const ENUM_LABEL_ACRONYM_BOUNDARY = /([A-Z])([A-Z][a-z])/g;
 const ENUM_LABEL_CASE_BOUNDARY = /([a-z0-9])([A-Z])/g;
 const ENUM_LABEL_NUMERIC_SUFFIX = /\d+$/;
 
-function enumLabelWords(input: string): string[] {
+function enumLabelWords(input: string) {
   return input
     .replace(ENUM_LABEL_ACRONYM_BOUNDARY, '$1 $2')
     .replace(ENUM_LABEL_CASE_BOUNDARY, '$1 $2')
     .split(ENUM_LABEL_SEPARATOR_PATTERN)
-    .filter((word) => word.length > 0);
+    .filter((word) => word.length > 0) satisfies string[];
 }
 
 const ENUM_LABEL_ACRONYMS = new Set(['API', 'URL', 'ID', 'TLS', 'GRPC', 'MCP', 'SQL', 'UUID', 'SSE', 'HTTP', 'JSON']);
 
-// Strip only complete prefix words; protoc-gen-es may have stripped them already.
-// Consumers can still override these defaults via optionLabels in fieldConfig.
-export function formatEnumLabel(enumLocalName: string, enumTypeName: string): string {
+export function formatEnumLabel(enumLocalName: string, enumTypeName: string) {
   const words = enumLabelWords(enumLocalName);
   const typeWords = enumLabelWords(enumTypeName);
   const typePrefix = typeWords.join('').toLowerCase();
@@ -230,7 +218,7 @@ export function formatEnumLabel(enumLocalName: string, enumTypeName: string): st
     .join(' ');
 }
 
-export function bigIntToNumber(value: bigint | undefined): number | undefined {
+export function bigIntToNumber(value: bigint | undefined) {
   if (value === undefined) {
     return;
   }
@@ -238,7 +226,7 @@ export function bigIntToNumber(value: bigint | undefined): number | undefined {
   return Number.isFinite(numericValue) ? numericValue : undefined;
 }
 
-export function getStringInputType(rules: StringRules | undefined): string | undefined {
+export function getStringInputType(rules: StringRules | undefined) {
   const format = rules?.wellKnown.case;
   if (format === 'email') {
     return 'email';
@@ -249,14 +237,14 @@ export function getStringInputType(rules: StringRules | undefined): string | und
   return format === 'uuid' ? 'text' : undefined;
 }
 
-export function withFieldUi(customData: ProtoFieldCustomData, field: DescField): ProtoFieldCustomData {
+export function withFieldUi(customData: ProtoFieldCustomData, field: DescField) {
   return omitUndefined({
     ...customData,
     ui: getProtoFieldUi(field),
   });
 }
 
-export function withOneofUi(customData: ProtoFieldCustomData, oneof: DescOneof): ProtoFieldCustomData {
+export function withOneofUi(customData: ProtoFieldCustomData, oneof: DescOneof) {
   return omitUndefined({
     ...customData,
     ui: getProtoOneofUi(oneof),
@@ -267,7 +255,7 @@ export function buildFieldConfig(
   customData: ProtoFieldCustomData,
   inputProps: Record<string, unknown> = {},
   description?: string
-): ProtoFieldConfig {
+) {
   const fieldType = customData.ui?.control;
   const placeholder = customData.ui?.placeholder;
 
@@ -282,26 +270,28 @@ export function buildFieldConfig(
   });
 }
 
-export function getMessageDescription(desc: DescMessage, context: ProtoParserContext): string | undefined {
+export function getMessageDescription(desc: DescMessage, context: ProtoParserContext) {
   return context.annotations?.messages?.[desc.typeName];
 }
 
-export function getFieldDescription(field: DescField, context: ProtoParserContext): string | undefined {
+export function getFieldDescription(field: DescField, context: ProtoParserContext) {
   return context.annotations?.fields?.[`${field.parent.typeName}.${field.localName}`];
 }
 
-export function getOneofDescription(oneof: DescOneof, context: ProtoParserContext): string | undefined {
+export function getOneofDescription(oneof: DescOneof, context: ProtoParserContext) {
   return context.annotations?.oneofs?.[`${oneof.parent.typeName}.${oneof.localName}`];
 }
 
-export function extractNumericBounds(rules: FieldRules | undefined): { min?: number; max?: number; step?: string } {
+export const extractNumericBounds: (rules: FieldRules | undefined) => { min?: number; max?: number; step?: string } = (
+  rules
+) => {
   const typeCase = rules?.type.case;
   if (rules === undefined || typeCase === undefined) {
-    return {};
+    return {} satisfies { min?: number; max?: number; step?: string };
   }
   const numericRules = rules.type.value;
   if (!('lessThan' in numericRules && 'greaterThan' in numericRules)) {
-    return {};
+    return {} satisfies { min?: number; max?: number; step?: string };
   }
   const step = ['float', 'double'].includes(typeCase) ? 'any' : '1';
   return omitUndefined({
@@ -309,9 +299,9 @@ export function extractNumericBounds(rules: FieldRules | undefined): { min?: num
     max: readNumericBound(numericRules.lessThan, step),
     step,
   });
-}
+};
 
-function readNumericBound(bound: { case: string | undefined; value?: unknown }, step: '1' | 'any'): number | undefined {
+function readNumericBound(bound: { case: string | undefined; value?: unknown }, step: '1' | 'any') {
   if (typeof bound.value !== 'number' && typeof bound.value !== 'bigint') {
     return;
   }

@@ -9,7 +9,6 @@ import { cn, type FixedPositionContentProps, type SharedProps } from '../lib/uti
 /** The viewport edge the drawer is attached to. */
 type DrawerDirection = 'top' | 'right' | 'bottom' | 'left';
 
-/** `direction` names the edge the drawer sits on; Base UI's `swipeDirection` names the swipe that dismisses it. */
 const SWIPE_DIRECTION = {
   top: 'up',
   right: 'right',
@@ -17,11 +16,6 @@ const SWIPE_DIRECTION = {
   left: 'left',
 } as const satisfies Record<DrawerDirection, DrawerPrimitive.Root.Props['swipeDirection']>;
 
-/**
- * Close reasons cancelled only when `dismissible={false}`; a dismissible drawer closes on all of them.
- * An explicit `DrawerClose` or trigger press still closes. `focus-out` is Base UI closing a non-modal
- * drawer when keyboard focus tabs out of it; a pointer press elsewhere never sends it.
- */
 const DISMISS_REASONS: ReadonlySet<DrawerPrimitive.Root.ChangeEventReason> = new Set([
   'close-watcher',
   'escape-key',
@@ -32,10 +26,8 @@ const DISMISS_REASONS: ReadonlySet<DrawerPrimitive.Root.ChangeEventReason> = new
 
 type DrawerModal = NonNullable<DrawerPrimitive.Root.Props['modal']>;
 
-/** What `DrawerContent` needs from the root: which edge to style, and whether to render an overlay. */
 const DrawerDirectionContext = React.createContext<DrawerDirection>('bottom');
 const DrawerModalContext = React.createContext<DrawerModal>(true);
-/** The root's `container`, which `DrawerContent` and `DrawerPortal` portal into unless given their own. */
 const DrawerContainerContext = React.createContext<HTMLElement | null | undefined>(undefined);
 
 type DrawerProps = Omit<DrawerPrimitive.Root.Props, 'swipeDirection'> &
@@ -91,7 +83,6 @@ function Drawer({
           <DrawerPrimitive.Root
             data-slot="drawer"
             data-testid={testId}
-            // A non-modal drawer stays open when the page behind it is clicked, as it did on vaul.
             disablePointerDismissal={disablePointerDismissal ?? (modal === false || !dismissible)}
             modal={modal}
             onOpenChange={handleOpenChange}
@@ -126,10 +117,6 @@ function DrawerClose({ className, ...props }: DrawerCloseProps) {
   return <DrawerPrimitive.Close className={cn('cursor-pointer', className)} data-slot="drawer-close" {...props} />;
 }
 
-/**
- * vaul's 500ms open curve. A close takes up to 400ms, shortened by Base UI after a fast swipe.
- * This full-viewport-edge slide follows the iOS sheet convention vaul matched.
- */
 const DRAWER_TIMING =
   'duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] data-[ending-style]:duration-[calc(var(--drawer-swipe-strength,1)*400ms)]';
 
@@ -141,7 +128,6 @@ function DrawerOverlay({ className, ...props }: DrawerOverlayProps) {
       className={cn(
         'fixed inset-0 z-50 bg-modal-overlay-strong transition-opacity motion-reduce:transition-none',
         DRAWER_TIMING,
-        // Fades out as the drawer is swiped away, tracking the finger with no transition lag.
         'opacity-[calc(1-var(--drawer-swipe-progress,0))] data-[swiping]:duration-0',
         'data-[ending-style]:opacity-0 data-[starting-style]:opacity-0',
         className
@@ -152,15 +138,6 @@ function DrawerOverlay({ className, ...props }: DrawerOverlayProps) {
   );
 }
 
-/**
- * Positions are direct variants rather than data-attribute selectors, so a width or inset in
- * `className` replaces the default instead of losing to it on specificity.
- *
- * Base UI writes the drag offset to `--drawer-swipe-movement-*` (and the snap point offset to
- * `--drawer-snap-point-offset`); the resting `transform` adds them up, and the starting and ending
- * styles push the panel past its edge. `after:` extends the background beyond that edge, so a drag
- * the wrong way (damped, but not zero) does not open a gap.
- */
 const drawerContentVariants = cva(
   [
     'group/drawer-content pointer-events-auto fixed flex h-auto flex-col bg-background outline-none',
@@ -196,10 +173,6 @@ const drawerContentVariants = cva(
           'after:inset-y-0 after:right-full after:w-full',
         ],
       },
-      /**
-       * Width of a `left`/`right` drawer. A `top`/`bottom` drawer spans the viewport, so the size
-       * classes are compound variants that only apply to the sides.
-       */
       size: {
         md: '',
         half: '',
@@ -236,12 +209,10 @@ function DrawerContent({
   const explicitContainer = container ?? rootContainer;
   const portalContainer = usePortalContainer();
 
+  // WARNING: A non-modal drawer omits the backdrop so the rest of the page stays interactive.
   return (
     <DrawerPortal container={explicitContainer ?? portalContainer}>
-      {/* Like vaul, a non-modal drawer has no overlay: it would block the page it leaves usable. */}
       {showOverlay && modal === true ? <DrawerOverlay /> : null}
-      {/* Base UI's swipe and snap point handling lives on the viewport. It lets clicks through to the
-          page or overlay; an explicit container gets an `absolute` viewport so the drawer stays in it. */}
       <DrawerPrimitive.Viewport
         className={cn(
           'pointer-events-none inset-0 z-50',
@@ -257,7 +228,6 @@ function DrawerContent({
           data-testid={testId}
           {...props}
         >
-          {/* Outside `DrawerPrimitive.Content`, so a mouse can drag the drawer by its handle. */}
           {direction === 'bottom' ? (
             <div
               aria-hidden
@@ -265,8 +235,6 @@ function DrawerContent({
               data-slot="drawer-handle"
             />
           ) : null}
-          {/* Lets a mouse select text in the drawer instead of dragging it (touch still swipes).
-              `contents` keeps the children laid out by the panel's own flex column, as before. */}
           <DrawerPrimitive.Content className="contents">{children}</DrawerPrimitive.Content>
         </DrawerPrimitive.Popup>
       </DrawerPrimitive.Viewport>

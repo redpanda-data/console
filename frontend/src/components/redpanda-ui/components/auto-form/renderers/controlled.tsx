@@ -2,7 +2,7 @@
 
 import { useController, useFormContext } from 'react-hook-form';
 import { useAutoForm } from '../context';
-import type { AutoFormValue, ParsedField } from '../core-types';
+import type { ParsedField } from '../core-types';
 import { getFieldErrorMessage } from '../helpers';
 import { getAutoFormFieldTestId } from '../test-ids';
 import { getRenderedLabel, useFieldPresentation } from './shared';
@@ -68,7 +68,7 @@ export function ControlledFieldRenderer({
   );
 }
 
-function requireFormValue(value: unknown): AutoFormValue {
+function requireFormValue(value: unknown) {
   if (
     value === null ||
     value === undefined ||

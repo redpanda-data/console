@@ -1,17 +1,5 @@
 import type * as React from 'react';
 
-/**
- * Canonical Redpanda brand logo (October 2025 rebrand). Path data mirrors the
- * raw SVGs in `packages/docs/public/brand/` — to update branding, replace
- * those first, mirror the path data here, and run `bun run registry:build`;
- * `src/scripts/redpanda-logo-assets.test.tsx` fails on any drift.
- */
-
-/**
- * Brand red, kept as a literal because SVG `fill` attributes can't reference
- * CSS variables and the mark must not shift between themes. UI code should
- * use the matching `--color-brand` token (alignment is test-enforced).
- */
 const REDPANDA_BRAND_RED = '#E2401B';
 
 export type RedpandaLogoVariant = 'horizontal' | 'stacked' | 'mark';

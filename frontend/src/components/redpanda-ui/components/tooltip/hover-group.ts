@@ -4,8 +4,6 @@ interface Member {
   scope: string;
 }
 
-// Coordinate registry tooltips across stable Base UI provider scopes. Native providers
-// still own interactions; their wrappers must not appear/disappear around user content.
 export class TooltipHoverGroup {
   private active: Member | undefined;
   private warm = false;
@@ -33,7 +31,6 @@ export class TooltipHoverGroup {
   }
 
   open(member: Member) {
-    // Mounted members can register before their provider's layout setup in StrictMode replay.
     this.activate();
     clearTimeout(this.timer);
     const previous = this.active;

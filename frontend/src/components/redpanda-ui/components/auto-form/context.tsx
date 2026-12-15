@@ -20,7 +20,7 @@ export interface AutoFormContextValue {
 
 export const AutoFormContext = React.createContext<AutoFormContextValue | null>(null);
 
-export function useAutoForm(): AutoFormContextValue {
+export function useAutoForm() {
   const context = React.useContext(AutoFormContext);
   if (context === null) {
     throw new Error('useAutoForm must be used inside an AutoForm component.');

@@ -14,14 +14,14 @@ interface PayloadEditorOptions<T extends Record<string, unknown>> {
 async function parseFormValues<T extends Record<string, unknown>>(
   incoming: unknown,
   { context, parser, protoDesc }: PayloadEditorOptions<T>
-): Promise<Record<string, unknown> | undefined> {
+) {
   if (parser !== undefined) {
     return await parser(incoming, context);
   }
   if (protoDesc !== undefined) {
     return protoPayloadToFormValues(protoDesc, incoming);
   }
-  return isRecord(incoming) ? incoming : undefined;
+  return (isRecord(incoming) ? incoming : undefined) satisfies Record<string, unknown> | undefined;
 }
 
 /** Own JSON draft state and cancel obsolete applications, including malformed edits and resets. */

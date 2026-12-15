@@ -36,11 +36,21 @@ interface ThemeProviderState {
 
 const ThemeProviderContext = React.createContext<ThemeProviderState | undefined>(undefined);
 
+function writeThemePreference(storageKey: string | null, next: Theme) {
+  if (storageKey === null) {
+    return;
+  }
+  try {
+    localStorage.setItem(storageKey, next);
+  } catch {
+    // WARNING: Unavailable storage must not prevent switching the current theme.
+  }
+}
+
 function ThemeProvider({ children, defaultTheme = 'system', storageKey = DEFAULT_STORAGE_KEY }: ThemeProviderProps) {
   const [themePreference, setThemePreference] = useState<Theme>(() =>
     typeof window === 'undefined' || storageKey === null ? defaultTheme : (readStored(storageKey) ?? defaultTheme)
   );
-  // In state, not read during render: a bare `matchMedia` read cannot re-render on an OS flip.
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() =>
     typeof window === 'undefined' ? 'light' : readSystemTheme()
   );
@@ -50,7 +60,6 @@ function ThemeProvider({ children, defaultTheme = 'system', storageKey = DEFAULT
     const sync = () => {
       setSystemTheme(media.matches ? 'dark' : 'light');
     };
-    // Once on mount too: the query can have moved since the initial state.
     sync();
     media.addEventListener('change', sync);
     return () => {
@@ -58,7 +67,6 @@ function ThemeProvider({ children, defaultTheme = 'system', storageKey = DEFAULT
     };
   }, []);
 
-  // Another tab is the same app with the same stored preference.
   useEffect(() => {
     if (storageKey === null) {
       return;
@@ -81,13 +89,7 @@ function ThemeProvider({ children, defaultTheme = 'system', storageKey = DEFAULT
   }, [resolvedTheme]);
 
   const setTheme = (next: Theme) => {
-    if (storageKey !== null) {
-      try {
-        localStorage.setItem(storageKey, next);
-      } catch {
-        // Persisting is an optimisation; the theme still applies for this session.
-      }
-    }
+    writeThemePreference(storageKey, next);
     setThemePreference(next);
   };
 

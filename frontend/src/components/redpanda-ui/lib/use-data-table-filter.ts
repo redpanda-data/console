@@ -24,12 +24,7 @@ export interface UseDataTableFilterOptions<TData extends RowData> {
   value?: FiltersState;
 }
 
-function computeSetFilterValues(
-  prev: FiltersState,
-  columnId: string,
-  values: string[],
-  type: FilterType
-): FiltersState {
+function computeSetFilterValues(prev: FiltersState, columnId: string, values: string[], type: FilterType) {
   const filter = prev.find((f) => f.columnId === columnId);
 
   if (filter === undefined) {
@@ -44,15 +39,17 @@ function computeSetFilterValues(
         operator: getDefaultOperator(type, values.length > 1 ? 'multiple' : 'single'),
         values,
       },
-    ];
+    ] satisfies FiltersState;
   }
 
   if (values.length === 0) {
-    return prev.filter((f) => f.columnId !== columnId);
+    return prev.filter((f) => f.columnId !== columnId) satisfies FiltersState;
   }
 
   const newOperator = determineNewOperator(type, filter.values, values, filter.operator);
-  return prev.map((f) => (f.columnId === columnId ? { columnId, type, operator: newOperator, values } : f));
+  return prev.map((f) =>
+    f.columnId === columnId ? { columnId, type, operator: newOperator, values } : f
+  ) satisfies FiltersState;
 }
 
 export function useDataTableFilter<TData extends RowData>({
@@ -172,7 +169,6 @@ export function useDataTableFilter<TData extends RowData>({
     },
   };
 
-  // Sync filters → TanStack Table column filter values
   useEffect(() => {
     if (table === undefined) {
       return;

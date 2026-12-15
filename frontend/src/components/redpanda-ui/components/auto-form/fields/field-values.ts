@@ -4,17 +4,17 @@ import { format, isValid, parse } from 'date-fns';
 import type { AutoFormFieldProps } from '../core-types';
 import { getRenderableText } from '../field-utils';
 import { NUMERIC_OPTION_PATTERN } from '../helpers';
-import type { AutoFormOptionGroup, AutoFormOptionItem } from '../types';
+import type { AutoFormOptionItem } from '../types';
 import { getFieldUiConfig, isRecord } from '../ui-config';
 
 const TOP_LEVEL_REGEX_1 = /([+-]\d{2}:\d{2}|Z)$/;
 
-export function getControlLabel(label: AutoFormFieldProps['label'], field: AutoFormFieldProps['field']): string {
+export function getControlLabel(label: AutoFormFieldProps['label'], field: AutoFormFieldProps['field']) {
   return getRenderableText(label, field.key);
 }
 
 /** Native scalar controls cannot represent structured form values without data loss. */
-export function normalizeScalarInput(value: unknown): string {
+export function normalizeScalarInput(value: unknown) {
   if (value === undefined || value === null) {
     return '';
   }
@@ -29,12 +29,12 @@ export function normalizeScalarInput(value: unknown): string {
   throw new TypeError('Expected a scalar input value; structured values require a collection or JSON field.');
 }
 
-export function resolveControlTestId(inputProps: AutoFormFieldProps['inputProps'], fallback: string): string {
+export function resolveControlTestId(inputProps: AutoFormFieldProps['inputProps'], fallback: string) {
   const testId = inputProps.testId;
   return typeof testId === 'string' ? testId : fallback;
 }
 
-export function normalizeDateValue(value: unknown): string {
+export function normalizeDateValue(value: unknown) {
   if (typeof value === 'string') {
     if (TOP_LEVEL_REGEX_1.test(value)) {
       const parsed = new Date(value);
@@ -51,7 +51,7 @@ export function normalizeDateValue(value: unknown): string {
   return '';
 }
 
-export function normalizeTimeValue(value: unknown): string {
+export function normalizeTimeValue(value: unknown) {
   if (typeof value === 'string') {
     if (TOP_LEVEL_REGEX_1.test(value)) {
       const parsed = new Date(value);
@@ -68,16 +68,16 @@ export function normalizeTimeValue(value: unknown): string {
   return '';
 }
 
-export function parseCalendarDate(value: string): Date | undefined {
+export function parseCalendarDate(value: string) {
   if (value === '') {
     return;
   }
 
   const parsed = parse(value, 'yyyy-MM-dd', new Date());
-  return isValid(parsed) ? parsed : undefined;
+  return (isValid(parsed) ? parsed : undefined) satisfies Date | undefined;
 }
 
-export function buildTimestampValue(datePart: string, timePart: string): string {
+export function buildTimestampValue(datePart: string, timePart: string) {
   if (datePart === '') {
     return '';
   }
@@ -85,19 +85,19 @@ export function buildTimestampValue(datePart: string, timePart: string): string 
   return `${datePart}T${timePart === '' ? '00:00' : timePart}`;
 }
 
-export function parseNumericProp(value: unknown): number | undefined {
+export function parseNumericProp(value: unknown) {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : undefined;
   }
 
-  if (typeof value === 'string' && value.trim().length > 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
+  if (!(typeof value === 'string' && value.trim().length > 0)) {
+    return;
   }
-  return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-export function resolveNumericStep(inputProps: AutoFormFieldProps['inputProps'], fallbackValue?: number): number {
+export function resolveNumericStep(inputProps: AutoFormFieldProps['inputProps'], fallbackValue?: number) {
   const explicitStep = parseNumericProp(inputProps.step);
   if (explicitStep !== undefined && explicitStep > 0) {
     return explicitStep;
@@ -109,23 +109,23 @@ export function resolveNumericStep(inputProps: AutoFormFieldProps['inputProps'],
   return values.some((value) => !Number.isInteger(value)) ? 0.01 : 1;
 }
 
-export function normalizeNumberValue(value: unknown): number | undefined {
+export function normalizeNumberValue(value: unknown) {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : undefined;
   }
 
-  if (typeof value === 'string' && value.trim().length > 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
+  if (!(typeof value === 'string' && value.trim().length > 0)) {
+    return;
   }
-  return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-export function getGroupedOptions(field: AutoFormFieldProps['field']): AutoFormOptionGroup[] | undefined {
+export function getGroupedOptions(field: AutoFormFieldProps['field']) {
   return getFieldUiConfig(field).optionGroups;
 }
 
-export function getFlatOptions(field: AutoFormFieldProps['field']): AutoFormOptionItem[] {
+export function getFlatOptions(field: AutoFormFieldProps['field']) {
   const uiConfig = getFieldUiConfig(field);
   const labelOverrides = uiConfig.optionLabels;
   const optionGroups = getGroupedOptions(field);
@@ -133,7 +133,10 @@ export function getFlatOptions(field: AutoFormFieldProps['field']): AutoFormOpti
   if (optionGroups !== undefined && optionGroups.length > 0) {
     const options = optionGroups.flatMap((group) => group.options);
     if (labelOverrides !== undefined) {
-      return options.map((opt) => ({ ...opt, label: labelOverrides[opt.value] ?? opt.label }));
+      return options.map((opt) => ({
+        ...opt,
+        label: labelOverrides[opt.value] ?? opt.label,
+      })) satisfies AutoFormOptionItem[];
     }
     return options;
   }
@@ -141,16 +144,15 @@ export function getFlatOptions(field: AutoFormFieldProps['field']): AutoFormOpti
   return (field.options ?? []).map(([value, label]) => ({
     value,
     label: labelOverrides?.[value] ?? label,
-  }));
+  })) satisfies AutoFormOptionItem[];
 }
 
-export function hasNumericOptions(field: AutoFormFieldProps['field']): boolean {
+export function hasNumericOptions(field: AutoFormFieldProps['field']) {
   const options = getFlatOptions(field);
   return options.length > 0 && options.every((option) => NUMERIC_OPTION_PATTERN.test(option.value));
 }
 
-// Accepts both flat `customData.dataProvider` and proto-derived `customData.ui.dataProvider`.
-export function readDataProviderId(field: AutoFormFieldProps['field'] | undefined): string | undefined {
+export function readDataProviderId(field: AutoFormFieldProps['field'] | undefined) {
   const customData = field?.fieldConfig?.customData;
   if (!(customData !== undefined && typeof customData === 'object')) {
     return;
@@ -159,8 +161,8 @@ export function readDataProviderId(field: AutoFormFieldProps['field'] | undefine
     return customData['dataProvider'];
   }
   const ui = customData['ui'];
-  if (isRecord(ui) && typeof ui['dataProvider'] === 'string') {
-    return ui['dataProvider'];
+  if (!(isRecord(ui) && typeof ui['dataProvider'] === 'string')) {
+    return;
   }
-  return undefined;
+  return ui['dataProvider'];
 }

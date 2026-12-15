@@ -4,7 +4,7 @@ import { cn } from '../../lib/utils';
 
 const FormDepthContext = React.createContext(0);
 
-export function useFormDepth(): number {
+export function useFormDepth() {
   return React.useContext(FormDepthContext);
 }
 
@@ -12,7 +12,6 @@ export function FormDepthProvider({ depth, children }: { depth: number; children
   return <FormDepthContext.Provider value={depth}>{children}</FormDepthContext.Provider>;
 }
 
-// Maps a form-depth level (2–5) to its heading utility class (literals so Tailwind can scan them).
 const HEADING_CLASS_BY_LEVEL = {
   2: 'text-heading-lg',
   3: 'text-heading-md',

@@ -81,10 +81,7 @@ export const ErrorMessage: React.FC<{ error: string }> = ({ error }) => (
   </Alert>
 );
 
-function augmentError(
-  error: FieldWrapperProps['error'],
-  field: FieldWrapperProps['field']
-): FieldWrapperProps['error'] {
+function augmentError(error: FieldWrapperProps['error'], field: FieldWrapperProps['field']) {
   if (!(typeof error === 'string' && REGEX_ERROR_PATTERN.test(error))) {
     return error;
   }
@@ -151,8 +148,6 @@ export const FieldWrapper: React.FC<FieldWrapperProps> = ({ label, children, id,
       : field.key;
   const fieldTestId = getAutoFormFieldTestId(testIdPrefix, id);
 
-  // Keep label/control/description/error as direct Field children so the Field's
-  // native gap-3 drives the rhythm, matching manually-composed forms.
   return (
     <Field data-disabled={isDisabled} data-invalid={hasSlotContent(error)} testId={fieldTestId}>
       {isCompact ? null : (
@@ -215,7 +210,6 @@ export const ObjectWrapper: React.FC<
   const hasVisibleLabel = hasSlotContent(typeof label === 'string' ? label.trim() : label);
   const customData = field.fieldConfig?.customData ?? {};
   const isCollapsible = Boolean(customData['collapsible']);
-  // Defaults true; consumers opt out via customData.showDivider, mirroring FormSection's divider prop.
   const showDivider = customData['showDivider'] !== false && hasVisibleLabel;
   const [isOpen, setIsOpen] = React.useState(false);
   const open = hasError === true || isOpen;

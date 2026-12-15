@@ -4,17 +4,13 @@ import React from 'react';
 import { useScrollShadow } from '../lib/use-scroll-shadow';
 import { cn, type SharedProps } from '../lib/utils';
 
-// Drag past this many px counts as a scroll, not a click.
 const DRAG_THRESHOLD = 4;
 
-// Default width of the edge fade, also the inset a focused child is scrolled clear of.
 const DEFAULT_FADE_SIZE = 32;
 
-// Manual horizontal scroll (not `scrollIntoView`) so the page's vertical scroll isn't disturbed.
 function scrollChildIntoView(scroller: HTMLDivElement, child: Element, fadeSize: number) {
   const view = scroller.getBoundingClientRect();
   const rect = child.getBoundingClientRect();
-  // Inset by the fade so the child clears the gradient, not just the frame edge.
   if (rect.left < view.left + fadeSize) {
     scroller.scrollLeft -= view.left + fadeSize - rect.left;
   } else if (rect.right > view.right - fadeSize) {
@@ -22,8 +18,6 @@ function scrollChildIntoView(scroller: HTMLDivElement, child: Element, fadeSize:
   }
 }
 
-// Scroll any focused descendant into view via `focusin` — agnostic to the children, so roving
-// keyboard focus, toolbars, and chip rows all work.
 function useFocusScroll(ref: React.RefObject<HTMLDivElement | null>, fadeSize: number) {
   React.useEffect(() => {
     const el = ref.current;
@@ -43,7 +37,6 @@ function useFocusScroll(ref: React.RefObject<HTMLDivElement | null>, fadeSize: n
   }, [ref, fadeSize]);
 }
 
-// Click-and-drag horizontal scrolling; a real drag swallows the trailing click.
 function useDragScroll(ref: React.RefObject<HTMLDivElement | null>) {
   const drag = React.useRef<{ x: number; left: number } | null>(null);
   const dragged = React.useRef(false);
@@ -63,8 +56,6 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement | null>) {
       return;
     }
     const dx = e.clientX - start.x;
-    // Stay a click until the pointer crosses the threshold; only then capture and scroll, so a
-    // sub-threshold wobble never nudges the strip.
     if (!dragged.current && Math.abs(dx) <= DRAG_THRESHOLD) {
       return;
     }
@@ -78,8 +69,6 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement | null>) {
     drag.current = null;
   };
   const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    // Swallow only the pointer-driven click that ends a real drag. Keyboard activation (Enter/Space)
-    // produces a `detail === 0` click, so it always passes — even if a prior drag left `dragged` set.
     if (dragged.current && e.detail > 0) {
       e.preventDefault();
       e.stopPropagation();
@@ -89,11 +78,7 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement | null>) {
   return { onPointerDown, onPointerMove, onPointerEnd, onClickCapture };
 }
 
-// Alpha mask fading the content to transparent on the overflowing side(s) — no track-color
-// knowledge needed, so it blends on any background. Snaps when an edge flips (reduced-motion-safe).
-// `preserveBottomEdge` keeps the bottom N px opaque (e.g. an underline baseline) by unioning a
-// second layer with `mask-composite: add`.
-function edgeMask(start: boolean, end: boolean, fadeSize: number, preserveBottomEdge: number): string | undefined {
+function edgeMask(start: boolean, end: boolean, fadeSize: number, preserveBottomEdge: number) {
   if (!(start || end)) {
     return;
   }
@@ -110,9 +95,7 @@ function edgeMask(start: boolean, end: boolean, fadeSize: number, preserveBottom
 
 type DragScrollAreaProps = React.ComponentProps<'div'> &
   SharedProps & {
-    // Width of the edge fade in px, and the inset a focused child is scrolled clear of.
     fadeSize?: number | undefined;
-    // Keep the bottom N px fully opaque, exempt from the edge fade (e.g. an underline baseline).
     preserveBottomEdge?: number | undefined;
   };
 
@@ -142,11 +125,9 @@ function DragScrollArea({
   const overflowing = edges.start || edges.end;
 
   return (
-    // `{...props}` first so the drag handlers, ref, and mask can't be clobbered by a consumer.
     <div
       {...props}
       className={cn(
-        // `min-w-0` lets the area shrink below its content (and thus overflow) inside flex parents.
         'min-w-0 [scrollbar-width:none] overflow-x-auto overscroll-x-contain mask-(--drag-scroll-mask) mask-add [&::-webkit-scrollbar]:hidden',
         overflowing && 'cursor-grab active:cursor-grabbing',
         className

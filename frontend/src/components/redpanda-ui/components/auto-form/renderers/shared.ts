@@ -1,10 +1,10 @@
 import { useAutoForm } from '../context';
-import type { ParsedField, Renderable } from '../core-types';
+import type { ParsedField } from '../core-types';
 import { getLabel, getPathInObject } from '../field-utils';
 import { resolveRenderFieldType } from '../helpers';
 import { getFieldUiConfig, isRecord } from '../ui-config';
 
-export function cloneFieldWithDisabled(field: ParsedField, disabled: boolean): ParsedField {
+export function cloneFieldWithDisabled(field: ParsedField, disabled: boolean) {
   if (!disabled) {
     return field;
   }
@@ -18,7 +18,7 @@ export function cloneFieldWithDisabled(field: ParsedField, disabled: boolean): P
         disabled: true,
       },
     },
-  };
+  } satisfies ParsedField;
 }
 
 export function useFieldPresentation(field: ParsedField, path: string[], inheritedDisabled = false) {
@@ -43,7 +43,7 @@ export function useFieldPresentation(field: ParsedField, path: string[], inherit
   };
 }
 
-export function cloneFieldForCompactRow(field: ParsedField): ParsedField {
+export function cloneFieldForCompactRow(field: ParsedField) {
   const label = getLabel(field);
   const fallbackPlaceholder =
     field.type === 'select' || field.type === 'boolean' || typeof label !== 'string' ? undefined : label;
@@ -72,10 +72,10 @@ export function cloneFieldForCompactRow(field: ParsedField): ParsedField {
         placeholder: typeof placeholder === 'string' && placeholder !== '' ? placeholder : fallbackPlaceholder,
       },
     },
-  };
+  } satisfies ParsedField;
 }
 
-export function getRenderedLabel(field: ParsedField): Renderable {
+export function getRenderedLabel(field: ParsedField) {
   if (typeof field.fieldConfig?.label === 'string') {
     return field.fieldConfig.label;
   }
@@ -83,7 +83,7 @@ export function getRenderedLabel(field: ParsedField): Renderable {
   return getLabel(field);
 }
 
-export function isComplexCollectionField(field: ParsedField | undefined): boolean {
+export function isComplexCollectionField(field: ParsedField | undefined) {
   if (field === undefined) {
     return false;
   }

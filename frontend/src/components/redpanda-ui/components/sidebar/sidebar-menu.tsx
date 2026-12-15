@@ -57,7 +57,6 @@ const sidebarMenuButtonVariants = cva(
   }
 );
 
-// Instant hover — applied only when the animated highlight is off, to avoid doubling.
 const sidebarMenuButtonHoverVariants = cva('hover:bg-sidebar-accent hover:text-sidebar-accent-foreground', {
   variants: {
     variant: {
@@ -93,20 +92,20 @@ type SidebarNativeLinkProps = Omit<React.ComponentProps<'a'>, 'href'> &
   );
 type SidebarMenuLinkProps = SidebarNativeLinkProps & SidebarMenuAppearance;
 
-function requireOwnedDisabledElement(disabled: boolean, render: useRender.RenderProp | undefined): void {
+function requireOwnedDisabledElement(disabled: boolean, render: useRender.RenderProp | undefined) {
   if (disabled && render !== undefined) {
     throw new Error('Disabled sidebar controls must use their owned native element; omit render.');
   }
 }
 
-function preventDisabledActivation(event: React.SyntheticEvent): void {
+function preventDisabledActivation(event: React.SyntheticEvent) {
   event.preventDefault();
   event.stopPropagation();
 }
 
-function disabledLinkProps(disabled: boolean): React.ComponentProps<'a'> {
+function disabledLinkProps(disabled: boolean) {
   if (!disabled) {
-    return {};
+    return {} satisfies React.ComponentProps<'a'>;
   }
   return {
     'aria-disabled': true,
@@ -123,7 +122,7 @@ function disabledLinkProps(disabled: boolean): React.ComponentProps<'a'> {
         preventDisabledActivation(event);
       }
     },
-  };
+  } satisfies React.ComponentProps<'a'>;
 }
 
 function useSidebarMenuMainClassName({
@@ -131,7 +130,7 @@ function useSidebarMenuMainClassName({
   size,
   isActive,
   className,
-}: Pick<SidebarMenuButtonProps, 'variant' | 'size' | 'isActive' | 'className'>): string {
+}: Pick<SidebarMenuButtonProps, 'variant' | 'size' | 'isActive' | 'className'>) {
   const { enabled: animateOnHover } = useMotionHighlight();
   return cn(
     sidebarMenuButtonVariants({ variant, size }),
@@ -269,7 +268,6 @@ function SidebarMenuAction({ className, render, showOnHover = false, ...props }:
     props: mergeProps<'button'>(
       {
         className: cn(
-          // Increases the hit area of the button on mobile.
           'absolute top-1.5 right-1 z-[1] flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform peer-hover/menu-button:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 active:bg-sidebar-accent-pressed motion-reduce:transition-none [&>svg]:size-4 [&>svg]:shrink-0',
           'after:absolute after:-inset-2 md:after:hidden',
           'peer-data-[size=sm]/menu-button:top-1',
@@ -331,7 +329,7 @@ type SidebarMenuSkeletonProps = React.ComponentProps<'div'> & {
   uniform?: boolean | undefined;
 };
 
-function skeletonWidth(id: string): string {
+function skeletonWidth(id: string) {
   let offset = 0;
   for (const character of id) {
     offset = (offset * 31 + character.charCodeAt(0)) % 40;
@@ -340,7 +338,6 @@ function skeletonWidth(id: string): string {
 }
 
 function SidebarMenuSkeleton({ className, showIcon = false, uniform = false, ...props }: SidebarMenuSkeletonProps) {
-  // useId survives hydration; drawing a fresh random width on the client does not.
   const width = skeletonWidth(React.useId());
   const skeletonStyle: React.CSSProperties & { '--skeleton-width': string } = { '--skeleton-width': width };
 
@@ -422,7 +419,6 @@ function SidebarMenuSubLink({
         'group-data-[collapsible=icon]:hidden',
         className
       ),
-      // Emit data-active only when active (see SidebarMenuButton).
       ...(isActive && { 'data-active': 'true' }),
       ...disabledLinkProps(disabled),
     },

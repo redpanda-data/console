@@ -7,7 +7,6 @@ import {
   type DataTableColumnDef,
   type DataTableOptions,
   type DataTableRenderInstance,
-  type DataTableRenderState,
   type DataTableRow,
   useDataTable,
 } from './data-table-features';
@@ -34,9 +33,7 @@ export interface DataTableProps<TData extends RowData>
   toolbar?: React.ReactNode | ((table: DataTableRenderInstance<TData>) => React.ReactNode) | undefined;
 }
 
-const selectDataTableRenderState = (
-  state: DataTableRenderInstance<RowData>['store']['state']
-): DataTableRenderState => {
+const selectDataTableRenderState = (state: DataTableRenderInstance<RowData>['store']['state']) => {
   const { rowSelection: _rowSelection, ...renderState } = state;
   return renderState;
 };

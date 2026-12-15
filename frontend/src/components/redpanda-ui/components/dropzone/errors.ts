@@ -7,10 +7,7 @@ export type DropzoneRejectionMessage = string | ((rejections: readonly FileRejec
  * Preserve every rejected file's reasons in the same error delivered to the consumer. A `message` replaces the
  * joined reasons as the error's message; the reasons stay in `errors`.
  */
-export function rejectedFilesError(
-  rejections: readonly FileRejection[],
-  message?: DropzoneRejectionMessage
-): AggregateError {
+export function rejectedFilesError(rejections: readonly FileRejection[], message?: DropzoneRejectionMessage) {
   const errors = rejections.flatMap(({ file, errors: reasons }) =>
     reasons.length === 0
       ? [new Error(`${file.name}: File rejected`)]

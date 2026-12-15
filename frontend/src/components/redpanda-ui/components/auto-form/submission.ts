@@ -10,7 +10,7 @@ import type { AutoFormProps, ResolvedSchema } from './types';
 export const AutoFormSubmissionContext = createContext(false);
 
 /** Pending native submission state for custom AutoForm controls; false outside a form. */
-export function useAutoFormSubmitting(): boolean {
+export function useAutoFormSubmitting() {
   return useContext(AutoFormSubmissionContext);
 }
 
@@ -19,11 +19,10 @@ export function useAutoFormSubmit<T extends Record<string, unknown>>(
   methods: UseFormReturn<Record<string, unknown>, unknown, T>,
   resolvedSchema: ResolvedSchema<T>,
   onSubmit: NonNullable<AutoFormProps<T>['onSubmit']>
-): { handleSubmit: SubmitEventHandler<HTMLFormElement>; isSubmitting: boolean } {
+) {
   const inFlight = useRef(false);
-  // RHF may leave isSubmitting true when a resolver throws; release our UI state with the lock.
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const validateWithProvider = async (submittedValues: Record<string, unknown>): Promise<SchemaValidation<T>> => {
+  const validateWithProvider = async (submittedValues: Record<string, unknown>) => {
     try {
       return await Promise.resolve(resolvedSchema.provider.validateSchema(submittedValues));
     } catch (error) {
@@ -35,7 +34,7 @@ export function useAutoFormSubmit<T extends Record<string, unknown>>(
             message: error instanceof Error ? error.message : 'Failed to validate form values.',
           },
         ],
-      };
+      } satisfies SchemaValidation<T>;
     }
   };
 
@@ -72,7 +71,6 @@ export function useAutoFormSubmit<T extends Record<string, unknown>>(
     if (inFlight.current) {
       return;
     }
-    // Acquire before RHF starts async validation, including before its next render.
     inFlight.current = true;
     setIsSubmitting(true);
     methods
@@ -88,5 +86,8 @@ export function useAutoFormSubmit<T extends Record<string, unknown>>(
         setIsSubmitting(false);
       });
   };
-  return { handleSubmit, isSubmitting };
+  return { handleSubmit, isSubmitting } satisfies {
+    handleSubmit: SubmitEventHandler<HTMLFormElement>;
+    isSubmitting: boolean;
+  };
 }

@@ -1,18 +1,5 @@
 /// <reference types="node" />
 
-/**
- * `theme:check` — hold a palette override sheet to the registry's token surface. Wire it into the build,
- * so an override that has stopped applying fails there rather than in a hover state nobody screenshots.
- *
- *   bun src/components/redpanda-ui/style/theme-check/cli.mts --overrides src/theme-overrides.css
- *
- *   --overrides  the sheet to check (required)
- *   --theme      the registry's theme.css; defaults to `../theme.css`, where the theme item installs it
- *   --palette    comma-separated scale prefixes your sheet owns outright (`ink,ember`)
- *
- * Runs under `bun`, or `node` 24+.
- */
-
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { format as formatCliOutput } from 'node:util';
@@ -20,7 +7,7 @@ import { auditThemeOverrides } from './audit.mts';
 
 const HERE = import.meta.dirname;
 
-const flag = (name: string): string | undefined => {
+const flag = (name: string) => {
   const index = process.argv.indexOf(`--${name}`);
   return index === -1 ? undefined : process.argv[index + 1];
 };
@@ -33,8 +20,7 @@ function usage(problem: string): never {
   throw new UsageError(`${problem}\n\nUsage: theme:check --overrides <path> [--theme <path>] [--palette ink,ember]\n`);
 }
 
-/** Relative inside the project; absolute outside it, where relative is a pile of `..`. */
-const forOutput = (target: string): string => {
+const forOutput = (target: string) => {
   const nearby = path.relative(process.cwd(), target);
   return nearby.startsWith('..') ? target : nearby;
 };
@@ -50,7 +36,6 @@ function main() {
     usage(`No such override sheet: ${overridesFlag}`);
   }
 
-  // The theme item installs theme.css beside this script, so the common case needs no flag.
   const themeFlag = flag('theme');
   const themePath =
     themeFlag !== undefined && themeFlag !== ''

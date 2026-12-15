@@ -115,7 +115,6 @@ function CodeBlockCopyButton({
 }: CodeBlockCopyButtonProps) {
   const [state, setState] = useState<'idle' | 'pending' | 'copied' | 'failed'>('idle');
 
-  // Only success fades: a failure stays until the next try, so it cannot be missed.
   useEffect(
     function resetCopied() {
       if (state !== 'copied') {
@@ -148,12 +147,10 @@ function CodeBlockCopyButton({
     <>
       <Button
         aria-busy={state === 'pending' || undefined}
-        // The name stays put: renaming a focused button would announce the result a second time.
         aria-label={copyLabel}
         data-copied={state === 'copied' || undefined}
         data-copy-failed={state === 'failed' || undefined}
         data-slot="code-block-copy-button"
-        // Held still while the write is pending, without dropping keyboard focus.
         disabled={disabled === true ? disabled : state === 'pending'}
         focusableWhenDisabled={state === 'pending'}
         onClick={(event) => {
@@ -226,11 +223,7 @@ function CodeBlockWrapButton({
 
 const TRAILING_NEWLINE = /\n$/;
 
-/**
- * Where each line of `code` starts. That offset is a line's identity: unique, and unchanged as more
- * code streams in after it, so a finished line keeps its node.
- */
-function lineStarts(code: string): number[] {
+function lineStarts(code: string) {
   const starts = [0];
   for (let at = code.indexOf('\n'); at !== -1; at = code.indexOf('\n', at + 1)) {
     starts.push(at + 1);
@@ -252,10 +245,8 @@ export type CodeBlockContentProps = ComponentProps<'pre'> & {
   tabIndex?: number | undefined;
 };
 
-/** Whether the `pre` around `code` overflows, rechecked as either resizes. */
 function useScrolls() {
   const codeRef = useRef<HTMLElement>(null);
-  // Focusable until measured: rendered without script, a block that scrolls stays reachable.
   const [scrolls, setScrolls] = useState(true);
 
   useEffect(function trackOverflow() {
@@ -269,7 +260,6 @@ function useScrolls() {
       setScrolls(pre.scrollWidth > pre.clientWidth || pre.scrollHeight > pre.clientHeight);
     };
     update();
-    // The pre resizes with its container; the code element grows as lines arrive or wrap.
     const observer = new ResizeObserver(update);
     observer.observe(pre);
     observer.observe(code);
@@ -325,7 +315,6 @@ function CodeBlockContent({
 export type CodeBlockLineProps = ComponentProps<'span'> & VariantProps<typeof codeBlockLineVariants>;
 
 function CodeBlockLine({ className, variant = 'default', children, ...props }: CodeBlockLineProps) {
-  // An empty line holds a newline so copying a selection keeps blank lines.
   const empty =
     children === undefined ||
     children === null ||
@@ -357,7 +346,6 @@ export interface CodeBlockLinesProps {
 /** Every line of `code` as a `CodeBlockLine`, highlighted with `useHighlightedCode`. */
 function CodeBlockLines({ code, language = 'text', variants }: CodeBlockLinesProps) {
   const { lines, pending } = useHighlightedCodeState(code, language);
-  // Line endings as the highlighter splits them, so each line lines up with its highlighted node.
   const source = code.replace(CRLF, '\n').replace(TRAILING_NEWLINE, '');
 
   return lineStarts(source).map((start, index) => (
@@ -425,7 +413,6 @@ export interface SimpleCodeBlockProps extends SharedProps {
   wrap?: boolean | undefined;
 }
 
-/** `SimpleCodeBlock`'s header, or its floating actions without a title, visible without a hover. */
 function SimpleCodeBlockChrome({ title, icon, buttons }: { title: ReactNode; icon: ReactNode; buttons: ReactNode }) {
   if (hasSlotContent(title)) {
     return (
@@ -438,7 +425,6 @@ function SimpleCodeBlockChrome({ title, icon, buttons }: { title: ReactNode; ico
       </CodeBlockHeader>
     );
   }
-  // Visible without a hover, as the floating copy button always was.
   return hasSlotContent(buttons) ? <CodeBlockActions visibility="always">{buttons}</CodeBlockActions> : null;
 }
 

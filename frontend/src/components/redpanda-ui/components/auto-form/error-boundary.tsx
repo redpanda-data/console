@@ -25,14 +25,13 @@ export class AutoFormErrorBoundary extends React.Component<AutoFormErrorBoundary
     slotsKey: this.props.slotsKey,
   };
 
-  static getDerivedStateFromError(thrown: unknown): Partial<AutoFormErrorBoundaryState> {
-    return { error: thrown instanceof Error ? thrown : new Error(`Non-error value thrown: ${String(thrown)}`) };
+  static getDerivedStateFromError(thrown: unknown) {
+    return {
+      error: thrown instanceof Error ? thrown : new Error(`Non-error value thrown: ${String(thrown)}`),
+    } satisfies Partial<AutoFormErrorBoundaryState>;
   }
 
-  static getDerivedStateFromProps(
-    props: AutoFormErrorBoundaryProps,
-    state: AutoFormErrorBoundaryState
-  ): AutoFormErrorBoundaryState | null {
+  static getDerivedStateFromProps(props: AutoFormErrorBoundaryProps, state: AutoFormErrorBoundaryState) {
     if (props.resetKey === state.resetKey && props.slotsKey === state.slotsKey) {
       return null;
     }
@@ -40,9 +39,8 @@ export class AutoFormErrorBoundary extends React.Component<AutoFormErrorBoundary
       error: null,
       resetKey: props.resetKey,
       slotsKey: props.slotsKey,
-      // Schema changes reset valid forms; slot identity only makes an error fallback retry.
       schemaGeneration: state.schemaGeneration + (props.resetKey === state.resetKey ? 0 : 1),
-    };
+    } satisfies AutoFormErrorBoundaryState | null;
   }
 
   override render() {

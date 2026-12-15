@@ -9,7 +9,7 @@ import type { JSONFormFieldProps, JSONOptionStore } from './json-form-types';
 import type { CustomFieldConfig, JSONSchemaType } from './json-value';
 
 /** The JSONField owns choices, so changing editor modes cannot discard them. */
-export function useJSONOptions(): JSONOptionStore {
+export function useJSONOptions() {
   const [byKey, setByKey] = useState<ReadonlyMap<string, ComboboxOption[]>>(new Map());
   const create = (key: string, value: string) => {
     setByKey((previous) => {
@@ -20,7 +20,7 @@ export function useJSONOptions(): JSONOptionStore {
       return new Map(previous).set(key, [...options, { value, label: value }]);
     });
   };
-  return { byKey, create };
+  return { byKey, create } satisfies JSONOptionStore;
 }
 
 function jsonControlProps({ settings, path, propertyName, schema }: JSONFormFieldProps) {
@@ -41,7 +41,7 @@ export function TypeMismatch({ type, path }: { type: string; path: string[] }) {
   );
 }
 
-function stringChoices(choices: JSONSchemaType['oneOf']): ComboboxOption[] | undefined {
+function stringChoices(choices: JSONSchemaType['oneOf']) {
   if (choices === undefined) {
     return;
   }
@@ -55,7 +55,7 @@ function stringChoices(choices: JSONSchemaType['oneOf']): ComboboxOption[] | und
   return options;
 }
 
-function fieldRequired({ parentSchema, propertyName }: JSONFormFieldProps): boolean {
+function fieldRequired({ parentSchema, propertyName }: JSONFormFieldProps) {
   return parentSchema?.required?.includes(propertyName ?? '') ?? false;
 }
 

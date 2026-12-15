@@ -15,12 +15,10 @@ const tabsVariants = cva('flex data-[orientation=horizontal]:flex-col', {
       xl: 'gap-4',
       full: 'w-full gap-2',
     },
-    /** Wraps the strip *and* its panels, so it fills its container. `TabsList` styles the trigger. */
     variant: {
       default: '',
       card: 'rounded-xl border bg-card',
-      // The root *is* the container, so the list drops its own fill — two layers hide the container
-      // this variant draws. Any descendant, not just a child: `ScrollableTabsList` nests it deeper.
+      // WARNING: The container variant needs a descendant list selector because ScrollableTabsList nests it.
       contained: 'rounded-lg bg-surface-subtle [&_[data-slot=tabs-list]]:bg-transparent',
     },
   },
@@ -43,29 +41,18 @@ function Tabs({ className, size, variant, testId, ...props }: TabsProps) {
   );
 }
 
-/**
- * `variant` owns the chrome — fill, border, indicator; `layout` owns how the triggers divide the
- * strip. Separating them is what makes the variants behave alike: at the default `layout`, every one
- * sizes its triggers to their labels and packs them from the start edge. `underline` spans its
- * container regardless, because a baseline stopping short of the panel it heads is chrome, not layout.
- */
 const tabsListVariants = cva(
   'inline-flex h-10 items-center justify-center text-subtle data-[orientation=vertical]:h-fit data-[orientation=vertical]:flex-col',
   {
     variants: {
       variant: {
         default: 'w-fit gap-1 rounded-lg bg-surface-subtle p-1',
-        // No fill: this variant's chrome is the baseline, so its own ground only slabs over the
-        // surface the strip sits on.
-        underline: 'relative w-full justify-start rounded-t-xl border-b !border-border py-0 text-current',
-        // A section list beside the content it switches, as in a settings sidebar. No chrome of its own.
+        underline: 'relative w-full justify-start rounded-t-xl border-b border-border! py-0 text-current',
         nav: 'h-auto justify-start gap-0.5 text-current',
       },
       layout: {
         auto: '',
         equal: 'grid',
-        // The triggers grow to fill, rather than each claiming the full width and happening to
-        // land on an even split.
         full: 'w-full [&>[data-slot=tabs-trigger]]:flex-1',
       },
       gap: {
@@ -89,8 +76,7 @@ const tabsListActiveVariants = cva('rounded-sm bg-background shadow-sm', {
       default: '',
       underline:
         "rounded-none bg-transparent shadow-none after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-selected after:content-[''] data-[orientation=vertical]:after:top-0 data-[orientation=vertical]:after:-right-px data-[orientation=vertical]:after:bottom-0 data-[orientation=vertical]:after:left-auto data-[orientation=vertical]:after:h-auto data-[orientation=vertical]:after:w-0.5",
-      // The active row is filled, with a bar at its inline start so it follows `dir`. Side by side,
-      // horizontal tabs have no leading edge to mark, so the fill alone shows the active one.
+      // WARNING: Keep the marker at logical inline start for RTL, and hide it for horizontal nav.
       nav: "rounded-md bg-selected-wash shadow-none before:absolute before:inset-y-2 before:inset-s-0 before:w-0.5 before:rounded-full before:bg-selected before:content-[''] data-[orientation=horizontal]:before:hidden",
     },
   },
@@ -123,8 +109,6 @@ function TabsList({
   const gridStyle: React.CSSProperties & { '--tabs-grid-columns': string | undefined } = {
     '--tabs-grid-columns': hasEqualColumns ? `repeat(${columns}, minmax(0, 1fr))` : undefined,
   };
-  // To make an overflowing strip drag-scrollable, wrap <TabsList> in <DragScrollArea> and add
-  // `w-max min-w-full` to size the list to its content. See the scrollable tabs demos.
   return (
     <TabsPrimitive.List
       activateOnFocus={activateOnFocus}
@@ -146,7 +130,6 @@ function TabsList({
       }
       {...props}
     >
-      {/* Base UI exposes the active tab's position/size as `--active-tab-*` vars; the perpendicular axis isn't transitioned so the highlight snaps across rows/columns. */}
       <TabsPrimitive.Indicator
         aria-hidden
         className={cn(
@@ -163,15 +146,11 @@ function TabsList({
 }
 
 type ScrollableTabsListProps = TabsListProps & {
-  // Classes for the scroll viewport (the DragScrollArea wrapper) — `className`/`style` go to the
-  // list itself, so use this to size or constrain the viewport, e.g. `scrollAreaClassName="max-w-sm"`.
   scrollAreaClassName?: string | undefined;
-  // Width of the edge fade in px (forwarded to DragScrollArea).
   fadeSize?: number | undefined;
 };
 
-// Keep the bottom 4px opaque through the edge fade so the baseline border and active indicator
-// (`after:-bottom-px after:h-0.5`, ~3px tall) stay crisp; still well below the label baseline.
+// WARNING: Keep the underline and active indicator outside the vertical edge fade.
 const UNDERLINE_OPAQUE_PX = 4;
 
 /**
@@ -194,21 +173,15 @@ function ScrollableTabsList({ className, scrollAreaClassName, fadeSize, variant,
 }
 
 const tabsTriggerVariants = cva(
-  // Base UI uses `aria-disabled`/`data-disabled` (not native `disabled`) and `data-active`.
-  // Height fills the strip, width comes from the label: a `w-full` here has every trigger claim the
-  // whole list, overriding `layout` and leaving `underline`'s `justify-start` nothing to align.
+  // WARNING: Full-width triggers defeat the list layout and underline alignment.
   'z-[1] inline-flex h-full cursor-pointer items-center justify-center rounded-sm text-body font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active]:text-foreground data-[orientation=vertical]:w-full data-[orientation=vertical]:justify-start motion-reduce:transition-none',
   {
     variants: {
       variant: {
-        // A trigger is transparent, so it tints in: an ink-only step between two greys is ~1.47 and
-        // reads as nothing. Scoped off the active tab, which its indicator already marks.
         default: 'px-3 py-1.5 hover:not-data-[active]:bg-accent hover:not-data-[active]:text-accent-foreground',
         underline:
           'px-4 py-2 text-subtle hover:not-data-[active]:bg-accent hover:not-data-[active]:text-accent-foreground focus-visible:ring-inset data-[active]:text-selected',
-        // Rows that tint on hover; the active one takes the selection colour. The weight stays put, so
-        // activating a row never changes its width, and the ring is inset because rows meet the
-        // list's edges, where a scrolling sidebar would clip an outer one.
+        // WARNING: Keep the row weight stable and its ring inset to avoid reflow and clipping.
         nav: 'rounded-md px-3 py-2 font-normal text-subtle hover:not-data-[active]:bg-accent hover:not-data-[active]:text-accent-foreground focus-visible:ring-inset data-[active]:text-selected',
       },
     },
@@ -225,7 +198,6 @@ type TabsTriggerProps = TabsPrimitive.Tab.Props &
 
 function TabsTrigger({ className, value: unsafeValue, variant, testId, render, ...props }: TabsTriggerProps) {
   const value: unknown = unsafeValue;
-  // For a non-button render (e.g. `<a href>` link tabs), tell Base UI to polyfill button semantics instead of asserting a native button.
   const isNonButtonElement = typeof render === 'object' && 'type' in render;
   const nativeButton =
     isNonButtonElement && typeof render.type === 'string' && render.type !== 'button' ? false : undefined;

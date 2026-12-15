@@ -18,8 +18,7 @@ interface RowUpdateError {
   source: readonly KeyValueRow[];
 }
 
-/** Error ownership follows the rejected document; this comparison never supplies row identity. */
-function errorAppliesToRows(error: RowUpdateError, rows: readonly KeyValueRow[]): boolean {
+function errorAppliesToRows(error: RowUpdateError, rows: readonly KeyValueRow[]) {
   return (
     rows.length === error.source.length &&
     rows.every((row, index) => {
@@ -34,7 +33,7 @@ function errorAppliesToRows(error: RowUpdateError, rows: readonly KeyValueRow[])
   );
 }
 
-function acceptedFocusRequest(rows: readonly KeyValueRow[], request: FocusRequest): boolean {
+function acceptedFocusRequest(rows: readonly KeyValueRow[], request: FocusRequest) {
   if (request.action.type === 'remove') {
     return rows.length === request.next.length && rows.every((row, index) => row.id === request.next[index]?.id);
   }

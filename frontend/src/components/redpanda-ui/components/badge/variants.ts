@@ -2,15 +2,16 @@
 
 import { cva, type VariantProps } from 'class-variance-authority';
 
+/**
+ * Variants choose border color, not width or priority, so consumers can override the edge.
+ * Use `[&:is(a,button)]` instead of shadcn's `[a&]` so badges rendered as buttons also get hover styles.
+ * Navigation or removal supplies click feedback.
+ */
 export const badgeStyleVariants = cva(
-  // No `!important` anywhere, so a consumer can restyle the edge: the width lives here and variants
-  // set only a colour. `text-decoration-color` transitions for the `link` variant's underline.
   'group/badge inline-flex max-w-full shrink-0 items-center justify-center truncate rounded-full border font-medium transition-[color,background-color,border-color,box-shadow,text-decoration-color] selection:bg-selection selection:text-selection-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-invalid motion-reduce:transition-none [&>svg]:pointer-events-none',
   {
     variants: {
       variant: {
-        // `:is(a, button)` rather than shadcn's `[a&]`, so a Badge rendered as a button reacts too.
-        // No `active:`: the click navigates or removes, which is the feedback.
         default: 'border-transparent bg-secondary text-secondary-foreground [&:is(a,button)]:hover:bg-secondary-hover',
         'default-inverted':
           'border-transparent bg-secondary-wash text-secondary [&:is(a,button)]:hover:bg-secondary-wash-pressed',
@@ -100,18 +101,18 @@ export interface BadgeAppearance {
   variant?: BadgeEmphasis | undefined;
 }
 
-function toneToVariant(tone: BadgeTone, emphasis: BadgeEmphasis): BadgeVariantKey {
+function toneToVariant(tone: BadgeTone, emphasis: BadgeEmphasis) {
   if (emphasis === 'solid') {
     return tone;
   }
-  return `${tone}-${emphasis === 'subtle' ? 'inverted' : 'outline'}`;
+  return `${tone}-${emphasis === 'subtle' ? 'inverted' : 'outline'}` satisfies BadgeVariantKey;
 }
 
 function isBadgeEmphasis(value: unknown): value is BadgeEmphasis {
   return value === 'solid' || value === 'subtle' || value === 'outline';
 }
 
-export function resolveBadgeVariant(tone: BadgeTone, variant: BadgeEmphasis, disabled: boolean): BadgeVariantKey {
+export function resolveBadgeVariant(tone: BadgeTone, variant: BadgeEmphasis, disabled: boolean) {
   if (!isBadgeEmphasis(variant)) {
     throw new RangeError('Badge variant must be solid, subtle, or outline.');
   }
@@ -122,17 +123,12 @@ export function resolveBadgeVariant(tone: BadgeTone, variant: BadgeEmphasis, dis
     if (variant === 'subtle') {
       return 'disabled-inverted';
     }
-    return variant === 'outline' ? 'disabled-outline' : 'disabled';
+    return (variant === 'outline' ? 'disabled-outline' : 'disabled') satisfies BadgeVariantKey;
   }
   return toneToVariant(tone, variant);
 }
 
 /** Build a badge recipe using the same tone, emphasis, size, and disabled contract as Badge. */
-export function badgeVariants({
-  tone = 'default',
-  variant = 'solid',
-  disabled = false,
-  size,
-}: BadgeAppearance = {}): string {
+export function badgeVariants({ tone = 'default', variant = 'solid', disabled = false, size }: BadgeAppearance = {}) {
   return badgeStyleVariants({ variant: resolveBadgeVariant(tone, variant, disabled), size });
 }

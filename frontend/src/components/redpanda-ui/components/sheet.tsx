@@ -54,10 +54,6 @@ function SheetOverlay({ className, ...props }: SheetOverlayProps) {
   );
 }
 
-/**
- * The width cap per size, and the single place the size names are declared. Only `left`/`right`
- * sheets take a cap: a `top`/`bottom` sheet spans the viewport, so its `size` has nothing to bound.
- */
 const SHEET_MAX_WIDTH = {
   sm: 'sm:max-w-sm',
   md: 'sm:max-w-md',
@@ -72,7 +68,6 @@ type SheetSize = keyof typeof SHEET_MAX_WIDTH;
 const sheetVariants = cva(
   cn(
     'fixed z-50 gap-4 bg-background px-10 py-8 shadow-lg',
-    // shadcn's asymmetric slide timing: 500ms in / 300ms out, full off-screen travel.
     'transition-transform duration-500 ease-in-out data-[ending-style]:duration-300 motion-reduce:transition-none',
     'data-[side=right]:data-[ending-style]:translate-x-full data-[side=right]:data-[starting-style]:translate-x-full',
     'data-[side=left]:data-[ending-style]:-translate-x-full data-[side=left]:data-[starting-style]:-translate-x-full',
@@ -131,7 +126,6 @@ function SheetContent({
       {showOverlay ? <SheetOverlay /> : null}
       <SheetPrimitive.Popup
         aria-modal="true"
-        // The close button ends 48px down; reserve one more gap-4 when clearance is requested.
         className={cn(
           sheetVariants({ side }),
           (side === 'left' || side === 'right') && SHEET_MAX_WIDTH[size],
@@ -175,7 +169,6 @@ type SheetTitleProps = Omit<SheetPrimitive.Title.Props, 'className'> & {
   level?: 1 | 2 | 3 | 4 | undefined;
 };
 
-// Maps a sheet title level (1–4) to its heading utility class (literals so Tailwind can scan them).
 const SHEET_HEADING_CLASS = {
   1: 'text-heading-xl',
   2: 'text-heading-lg',

@@ -118,14 +118,13 @@ function SimplePagination({
   className,
   testId,
 }: SimplePaginationProps) {
-  const generatePages = (): (number | string)[] => {
+  const generatePages = () => {
     const pages: (number | string)[] = [];
     const halfVisible = Math.floor(maxVisiblePages / 2);
 
     let startPage = Math.max(1, currentPage - halfVisible);
     let endPage = Math.min(totalPages, currentPage + halfVisible);
 
-    // Adjust if we're near the beginning or end
     if (endPage - startPage + 1 < maxVisiblePages) {
       if (startPage === 1) {
         endPage = Math.min(totalPages, startPage + maxVisiblePages - 1);

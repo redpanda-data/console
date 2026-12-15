@@ -15,7 +15,7 @@ export function resolveToastOptions<Data extends object>(options: string | Toast
 }
 
 /** Retain notifications until a viewport subscribes, including child mount effects. */
-export function createToastManager<Data extends object = object>(): ToastManager<Data> {
+export function createToastManager<Data extends object = object>() {
   const manager = ToastPrimitive.createToastManager<Data>();
   type Listener = Parameters<(typeof manager)[' subscribe']>[0];
   const listeners = new Set<Listener>();
@@ -31,7 +31,7 @@ export function createToastManager<Data extends object = object>(): ToastManager
     }
   });
 
-  return {
+  const bufferedManager: ToastManager<Data> = {
     ...manager,
     promise<Value, T extends Data = Data>(promise: Promise<Value>, options: ToastManagerPromiseOptions<Value, T>) {
       const id = manager.add({ ...resolveToastOptions(options.loading), type: 'loading' });
@@ -60,6 +60,7 @@ export function createToastManager<Data extends object = object>(): ToastManager
       };
     },
   };
+  return bufferedManager;
 }
 
 export const toast = createToastManager();

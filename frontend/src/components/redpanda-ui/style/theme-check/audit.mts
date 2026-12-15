@@ -1,22 +1,12 @@
 /// <reference types="node" />
 
-/**
- * Assert a palette override sheet against the registry's token surface. An override fails silently by
- * construction — a name theme.css does not declare compiles to nothing, leaving our value where the
- * sheet meant its own — so every check here needs the two files read together.
- *
- * Run by `cli.mts`, which ships with the theme.
- */
-
 import { readFileSync } from 'node:fs';
 import { describeHole, findOverrideHoles } from './rule.mts';
 
 const DECL = /^\s*(--color-[a-z0-9-]+)\s*:\s*([^;]+);/i;
-/** Either spelling opening a block: consumers still ship `.dark` sheets. */
 const DARK_SELECTOR = /(\[data-theme=['"]?dark['"]?\]|\.dark\b)[^{]*\{/;
 const COLOR_PREFIX = /^--color-/;
 const VAR_REF = /^var\((--[a-z0-9-]+)\)$/i;
-/** `static-dark` / `static-light` themselves, not their `-hover`/`-accent`/`-foreground` parts. */
 const STATIC_GROUND = /^--color-static-(?:dark|light)$/;
 
 type Block = 'light' | 'dark';
@@ -47,16 +37,11 @@ export interface AuditResult {
   semanticCount: number;
 }
 
-const count = (text: string, char: string): number => text.split(char).length - 1;
+const count = (text: string, char: string) => text.split(char).length - 1;
 
-/**
- * Every `--color-*` declaration with the block it is in. Depth-tracked rather than assuming one trailing
- * dark block, so anything a sheet puts *after* that block is not read as dark.
- */
-const parse = (file: string): Declaration[] => {
+const parse = (file: string) => {
   const declarations: Declaration[] = [];
   let depth = 0;
-  /** The depth the current dark block opened at; null outside one. */
   let darkDepth: number | null = null;
 
   const lines = readFileSync(file, 'utf8').split('\n');
@@ -82,26 +67,23 @@ const parse = (file: string): Declaration[] => {
   return declarations;
 };
 
-const bareName = (name: string): string => name.replace(COLOR_PREFIX, '');
+const bareName = (name: string) => name.replace(COLOR_PREFIX, '');
 
 interface Sheet {
   isPalette: (name: string) => boolean;
   overrides: Declaration[];
   registryNames: ReadonlySet<string>;
-  /** How the sheet's path is printed in messages. */
   rel: string;
 }
 
-/** dead — a name theme.css does not declare, so the declaration paints nothing. */
-const findDead = ({ rel, registryNames, overrides, isPalette }: Sheet): string[] =>
+const findDead = ({ rel, registryNames, overrides, isPalette }: Sheet) =>
   overrides.flatMap((declaration) =>
     isPalette(declaration.name) || registryNames.has(declaration.name)
       ? []
       : [`${rel}:${declaration.line}  dead override — theme.css does not declare ${declaration.name}`]
-  );
+  ) satisfies string[];
 
-/** duplicate — the same name twice in one block, so the first is unreachable. */
-const findDuplicates = ({ rel, overrides }: Sheet): string[] => {
+const findDuplicates = ({ rel, overrides }: Sheet) => {
   const failures: string[] = [];
   for (const block of ['light', 'dark'] as const) {
     const seen = new Map<string, number>();
@@ -122,12 +104,11 @@ const findDuplicates = ({ rel, overrides }: Sheet): string[] => {
   return failures;
 };
 
-/** unresolved — a `var()` chain with nothing behind it. The dark block inherits the light block's names. */
-const findUnresolved = ({ rel, registryNames, overrides }: Sheet): string[] => {
+const findUnresolved = ({ rel, registryNames, overrides }: Sheet) => {
   const lightNames = new Set(
     overrides.flatMap((declaration) => (declaration.block === 'light' ? [declaration.name] : []))
   );
-  const inScope = (declaration: Declaration, reference: string): boolean =>
+  const inScope = (declaration: Declaration, reference: string) =>
     lightNames.has(reference) ||
     registryNames.has(reference) ||
     overrides.some((other) => other.block === declaration.block && other.name === reference);
@@ -140,21 +121,19 @@ const findUnresolved = ({ rel, registryNames, overrides }: Sheet): string[] => {
     return [
       `${rel}:${declaration.line}  unresolved — ${declaration.name} points at ${match[1]}, which nothing declares`,
     ];
-  });
+  }) satisfies string[];
 };
 
-/** flipped — a `static-*` role in the dark block, which is the one family with no dark value. */
-const findFlippedStatics = ({ rel, overrides }: Sheet): string[] =>
+const findFlippedStatics = ({ rel, overrides }: Sheet) =>
   overrides.flatMap((declaration) =>
     declaration.block === 'dark' && declaration.name.startsWith('--color-static-')
       ? [
           `${rel}:${declaration.line}  flipped — ${declaration.name} is declared in the dark block, but the static-* family is the one family with no dark value by definition. Its paired -foreground does not flip either, so moving the ground here is what puts light ink on a light fill (or dark on dark) in exactly one theme.`,
         ]
       : []
-  );
+  ) satisfies string[];
 
-/** incomplete — a static ground with no ink. Light-block only: the dark block is `flipped` already. */
-const findIncompleteStatics = ({ rel, registryNames, overrides }: Sheet): string[] =>
+const findIncompleteStatics = ({ rel, registryNames, overrides }: Sheet) =>
   overrides.flatMap((ground) => {
     if (ground.block !== 'light' || !STATIC_GROUND.test(ground.name)) {
       return [];
@@ -165,13 +144,9 @@ const findIncompleteStatics = ({ rel, registryNames, overrides }: Sheet): string
           `${rel}:${ground.line}  incomplete — ${ground.name} is overridden but ${ground.name}-foreground is not, so the ink on this ground stays the registry's while the ground is yours`,
         ]
       : [];
-  });
+  }) satisfies string[];
 
-/**
- * hole — half a family, per `rule.mts`. Per block, because the dark block is its own complete sheet: a
- * rung set only in light leaves dark taking the registry's step.
- */
-const findHoles = ({ rel, registryNames }: Sheet, semantic: Declaration[]): string[] => {
+const findHoles = ({ rel, registryNames }: Sheet, semantic: Declaration[]) => {
   const failures: string[] = [];
   const declared = new Set([...registryNames].map(bareName));
 
@@ -183,12 +158,10 @@ const findHoles = ({ rel, registryNames }: Sheet, semantic: Declaration[]): stri
           : []
       )
     );
-    // Report against the block that is missing the rung, so the line number lands where it is set.
     const declaredHere = new Set(
       semantic.flatMap((declaration) => (declaration.block === block ? [bareName(declaration.name)] : []))
     );
     for (const hole of findOverrideHoles(declared, overridden)) {
-      // The obliging token is light-only, so the light block already reported it.
       if (block === 'dark' && !declaredHere.has(hole.because)) {
         continue;
       }
@@ -201,12 +174,7 @@ const findHoles = ({ rel, registryNames }: Sheet, semantic: Declaration[]): stri
   return failures;
 };
 
-export const auditThemeOverrides = ({
-  themePath,
-  overridesPath,
-  palettePrefixes = [],
-  label,
-}: AuditOptions): AuditResult => {
+export const auditThemeOverrides = ({ themePath, overridesPath, palettePrefixes = [], label }: AuditOptions) => {
   const sheet: Sheet = {
     isPalette: (name) => {
       const bare = bareName(name);
@@ -232,5 +200,5 @@ export const auditThemeOverrides = ({
     registryCount: sheet.registryNames.size,
     roleCount: covered.size,
     semanticCount: semantic.length,
-  };
+  } satisfies AuditResult;
 };

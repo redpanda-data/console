@@ -30,8 +30,7 @@ import { useSelectedValueRemoval } from './multi-select/use-selected-value-remov
 
 export type { MultiSelectOptionItem } from './multi-select/context';
 
-/** A node's own text, for search keywords. Anything richer than a string has none to offer. */
-const asText = (node: React.ReactNode): string | undefined => (typeof node === 'string' ? node : undefined);
+const asText = (node: React.ReactNode) => (typeof node === 'string' ? node : undefined);
 
 type MultiSelectProps = Omit<React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Root>, 'onOpenChange'> &
   SharedProps & {
@@ -182,7 +181,7 @@ export function MultiSelectControl({ className, testId, ...props }: MultiSelectC
     <div
       {...props}
       className={cn(
-        'flex min-h-9 w-fit items-center gap-1 rounded-md border !border-input bg-input-fill p-0.5 shadow-xs transition-[color,background-color,border-color,box-shadow] focus-within:!border-ring focus-within:ring-3 focus-within:ring-ring/50 has-[button[aria-invalid=true]]:!border-destructive has-[button[aria-invalid=true]]:ring-invalid data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-reduce:transition-none',
+        'flex min-h-9 w-fit items-center gap-1 rounded-md border border-input! bg-input-fill p-0.5 shadow-xs transition-[color,background-color,border-color,box-shadow] focus-within:border-ring! focus-within:ring-3 focus-within:ring-ring/50 has-[button[aria-invalid=true]]:border-destructive! has-[button[aria-invalid=true]]:ring-invalid data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-reduce:transition-none',
         className
       )}
       data-disabled={disabled === true || undefined}
@@ -347,7 +346,6 @@ const MultiSelectContent = ({
   );
   const popupRef = React.useRef<HTMLDivElement | null>(null);
 
-  // Focus with `preventScroll`; Base UI's default focus scrolls the page when the popup flips above the trigger.
   const initialFocus = (openType: string) => {
     const popup = popupRef.current;
     if (popup === null) {
@@ -427,7 +425,7 @@ function resolveMultiSelectItem({
   children: React.ReactNode;
   selectedTestId: string | undefined;
   testId: string | undefined;
-}): MultiSelectOptionItem | undefined {
+}) {
   if (value === undefined || value === '') {
     return;
   }
@@ -436,10 +434,10 @@ function resolveMultiSelectItem({
     label: [label, typeof children === 'string' ? children : undefined].find(hasSlotContent),
     selectedTestId,
     testId,
-  };
+  } satisfies MultiSelectOptionItem | undefined;
 }
 
-function hasReachedSelectionLimit(count: number, maximum: number | undefined): boolean {
+function hasReachedSelectionLimit(count: number, maximum: number | undefined) {
   return maximum !== undefined && maximum !== 0 && !Number.isNaN(maximum) && count >= maximum;
 }
 

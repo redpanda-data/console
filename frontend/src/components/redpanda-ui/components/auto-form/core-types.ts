@@ -4,7 +4,6 @@ import type React from 'react';
 import type { ReactNode } from 'react';
 import type { ParsedField, Renderable } from '../../lib/form-types';
 
-// Re-exported from the shared lib so consumers can keep importing from here.
 export type {
   FieldConfig,
   ParsedField,

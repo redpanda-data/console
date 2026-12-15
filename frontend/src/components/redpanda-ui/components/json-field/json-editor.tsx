@@ -38,9 +38,6 @@ export const JSONEditor = ({ value, onChange, error: externalError, placeholder 
       <div
         className={cn(
           'overflow-hidden rounded-md border border-input shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 motion-reduce:transition-none',
-          // `invalid` is the declared halo, and it has to carry `focus-within:` to reach the
-          // ring: unprefixed it loses to the base's own `focus-within:` colour and never paints.
-          // Every other field marks invalid the same way — a red border, and a red focus ring.
           externalError !== undefined && externalError !== ''
             ? 'border-destructive focus-within:ring-invalid'
             : externalError

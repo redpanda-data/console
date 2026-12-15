@@ -63,7 +63,6 @@ export const ListItem = ({
   </li>
 );
 
-// Emulates prose p-in-li behavior.
 interface ListItemTextProps extends React.HTMLAttributes<HTMLParagraphElement>, SharedProps {
   children: React.ReactNode;
 }
@@ -111,7 +110,6 @@ type BaseLinkProps = SharedProps & {
   tone?: 'action' | 'current' | undefined;
 };
 
-// TanStack Router variant uses explicit props because ComponentProps<typeof TanStackLink> ties params to a route literal, which breaks when `to` is a plain string.
 type LinkProps =
   | (BaseLinkProps &
       React.AnchorHTMLAttributes<HTMLAnchorElement> & {
@@ -129,15 +127,12 @@ type LinkProps =
       [key: string]: unknown;
     });
 
-// Figma link style: primary color, dotted underline with offset.
 const linkVariants = cva(
   'font-medium underline decoration-dotted underline-offset-[3px] transition-colors hover:decoration-solid focus-visible:decoration-solid has-[>svg]:inline-flex has-[>svg]:items-center has-[>svg]:gap-1 motion-reduce:transition-none [&>svg]:shrink-0',
   {
     variants: {
       tone: {
         action: 'text-action-primary hover:text-action-primary-hover',
-        // For a link on a filled ground. Both states pinned, so no `hover:text-*` outranks a
-        // caller's colour; the dotted -> solid underline carries the affordance.
         current: 'text-current hover:text-current',
       },
     },
@@ -148,7 +143,6 @@ const linkVariants = cva(
 );
 
 export const Link = ({ ref, ...componentProps }: LinkProps & { ref?: React.Ref<HTMLAnchorElement> | undefined }) => {
-  // Re-assert the union: forwardRef's PropsWithoutRef collapses the index-signature branch, widening className/children to `unknown`.
   const { className, children, testId, tone, ...props } = componentProps;
 
   if ('as' in props && props.as === TanStackLink) {
@@ -275,8 +269,6 @@ export const Summary = ({
   ...props
 }: SummaryProps & { ref?: React.Ref<HTMLElement> | undefined }) => (
   <summary
-    // Prose disclosure, so the ink steps rather than a fill appearing (Accordion's trigger has
-    // a fill and steps that instead). Opening the panel is the pressed feedback.
     className={cn(
       'cursor-pointer font-semibold tracking-tight transition-colors hover:text-strong motion-reduce:transition-none',
       className
@@ -305,7 +297,6 @@ export const Mark = ({
   </mark>
 );
 
-// displayName on each forwardRef so DevTools/stacks show the real name instead of "ForwardRef".
 Blockquote.displayName = 'Blockquote';
 List.displayName = 'List';
 ListItem.displayName = 'ListItem';

@@ -2,12 +2,12 @@
 
 // Copyright 2026 Redpanda Data, Inc.
 
-import { type ComponentPropsWithoutRef, type RefObject, useEffect, useRef } from 'react';
+import { type ComponentPropsWithoutRef, useEffect, useRef } from 'react';
 
 import { cn, type SharedProps } from '../lib/utils';
 import { replaceWithSanitizedHtml } from './sanitized-html/html';
 
-function useSanitizedHtml<T extends HTMLElement>(html: string): RefObject<T | null> {
+function useSanitizedHtml<T extends HTMLElement>(html: string) {
   const elementRef = useRef<T>(null);
 
   useEffect(
@@ -23,7 +23,7 @@ function useSanitizedHtml<T extends HTMLElement>(html: string): RefObject<T | nu
   return elementRef;
 }
 
-function stripUnsafeHtmlProps<T extends object>(props: T): T {
+function stripUnsafeHtmlProps<T extends object>(props: T) {
   Reflect.deleteProperty(props, 'children');
   Reflect.deleteProperty(props, 'dangerouslySetInnerHTML');
   return props;

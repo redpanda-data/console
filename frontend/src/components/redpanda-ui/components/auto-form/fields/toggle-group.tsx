@@ -19,7 +19,6 @@ function ToggleGroupFieldComponent({ error, field, id, inputProps, label }: Auto
       aria-describedby={error !== undefined && error !== '' ? errorId : undefined}
       aria-invalid={Boolean(error)}
       aria-label={getControlLabel(label, field)}
-      // Multi-select not supported yet — use multiselect field type instead
       onValueChange={(nextValue) => {
         const next = nextValue[0] ?? '';
         inputProps.onValueChange(numericOptions ? Number(next) : next);

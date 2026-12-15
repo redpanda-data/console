@@ -8,7 +8,8 @@ interface LottiePlayer {
 }
 
 /** Load the browser-only backend without importing its canvas initialization during SSR. */
-export async function loadLottiePlayer(): Promise<LottiePlayer> {
+export async function loadLottiePlayer() {
   const module = await import('lottie-web/build/player/lottie_light');
-  return module.default;
+  const player: LottiePlayer = module.default;
+  return player;
 }

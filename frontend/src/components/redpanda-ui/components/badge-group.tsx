@@ -59,7 +59,6 @@ function BadgeGroup<Item extends BadgeGroupItem>({
   const overflowItems = items.slice(maxVisible);
   const hasOverflow = overflowItems.length > 0;
 
-  /** `+N`, as a plain chip or — given `render` — as the tooltip's trigger. */
   const overflowBadge = (overrides?: Partial<BadgeProps>) => (
     <Badge aria-describedby={descriptionId} size={size} tone={tone} variant={variant} {...overrides}>
       +{overflowItems.length}
@@ -89,13 +88,6 @@ function BadgeGroup<Item extends BadgeGroupItem>({
         ) : (
           <TooltipProvider>
             <Tooltip>
-              {/* A real <button>, for two reasons: Base UI's Trigger defaults to
-                    nativeButton=true, so a non-button child warns and drops native button
-                    semantics — which is also what makes the badge keyboard-focusable, opening
-                    the tooltip on focus and not just hover. The Badge *is* that button rather
-                    than sitting inside one, because Badge scopes its hover to `:is(a, button)`:
-                    nested, the selector never matches and the one interactive badge in the
-                    group becomes the only one that doesn't react. */}
               <TooltipTrigger
                 render={overflowBadge({
                   className: 'cursor-pointer appearance-none',

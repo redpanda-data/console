@@ -7,7 +7,6 @@ export interface JSONDocumentChange {
   document: JSONValue;
 }
 
-// Comparison acknowledges one complete pending transaction; it never assigns identities to individual values.
 const MAX_DOCUMENT_COMPARISON_NODES = 100_000;
 
 type JSONDocumentPair = [JSONValue, JSONValue];
@@ -49,7 +48,7 @@ function queueJSONChildren(left: JSONValue, right: JSONValue, pending: JSONDocum
   return queueObjectChildren(left, right, pending, remaining);
 }
 
-function sameJSONDocument(left: JSONValue, right: JSONValue): boolean {
+function sameJSONDocument(left: JSONValue, right: JSONValue) {
   const pending: JSONDocumentPair[] = [[left, right]];
   let remaining = MAX_DOCUMENT_COMPARISON_NODES;
   while (pending.length > 0) {
@@ -95,19 +94,19 @@ export function useJSONDocumentIdentity(
       proposal: undefined,
     });
   }
-  const proposeFieldChange = (path: string[], value: JSONValue): JSONDocumentChange | undefined => {
+  const proposeFieldChange = (path: string[], value: JSONValue) => {
     let proposal: JSONDocumentChange | undefined;
     try {
       proposal = { document: path.length === 0 ? value : updateValueAtPath(document, path, value) };
       setIdentity((previous) => ({ ...previous, proposal }));
       onChange(proposal.document);
       onError(undefined);
-      return proposal;
     } catch (error) {
       setIdentity((previous) => (previous.proposal === proposal ? { ...previous, proposal: undefined } : previous));
       onError(error instanceof Error ? error.message : 'Could not update the JSON value.');
-      return undefined;
+      return;
     }
+    return proposal;
   };
   return { epoch: identity.epoch, proposeFieldChange };
 }
@@ -122,14 +121,14 @@ interface ArrayRowIdentity {
   rows: ArrayRows;
 }
 
-function initialArrayRows(length: number): ArrayRows {
+function initialArrayRows(length: number) {
   let nextId = 0;
   const ids = Array.from({ length }, () => {
     const id = nextId;
     nextId += 1;
     return id;
   });
-  return { ids, nextId };
+  return { ids, nextId } satisfies ArrayRows;
 }
 
 /** Row IDs never enter JSON data and are promoted only after the parent accepts the emitted document. */

@@ -111,6 +111,10 @@ export interface AutoFormProps<T extends Record<string, unknown> = Record<string
     | undefined;
   renderSummary?: ((payload: unknown, context: AutoFormSummaryContext<T>) => React.ReactNode) | undefined;
   resolver?: Resolver<Record<string, unknown>, unknown, T> | undefined;
+  /**
+   * Keep the descriptor or provider reference stable across renders.
+   * A new reference resets the form, including any unsaved input.
+   */
   schema: AutoFormSchemaInput<T>;
   showSummary?: boolean | undefined;
   /** Stable custom content placed at the current form/step start or next to a root field. */

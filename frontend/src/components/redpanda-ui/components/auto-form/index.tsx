@@ -243,8 +243,6 @@ function AutoFormInner<T extends Record<string, unknown> = Record<string, unknow
   );
 }
 
-// Note: `schema` must be a stable reference, such as a module-level constant.
-// Passing an inline `z.object({...})` will remount the form on every parent render.
 export function AutoForm<T extends Record<string, unknown> = Record<string, unknown>>(props: AutoFormProps<T>) {
   return (
     <AutoFormErrorBoundary resetKey={props.schema} slotsKey={props.slots}>
