@@ -86,15 +86,22 @@ async function expectRenderedMarkdown(page: Page) {
   await expect(page.getByText('Hello 😄')).toBeVisible();
   await expect(page.getByRole('link', { name: 'unsafe', exact: true })).toHaveAttribute('href', '');
   await expect(page.locator('.topicDocumentation [data-slot="code-block-code"]')).toHaveText('{"hello":"world"}');
+  await expect(page.locator('.topicDocumentation pre pre')).toHaveCount(0);
   // Plain fallback text appears before the grammar engine and its deferred assets are ready.
   await expect(
     page.locator('.topicDocumentation [data-slot="code-block-line-content"] span[style]').first()
   ).toBeVisible();
 }
 
-async function measureScriptsLoadedSince(scripts: ReturnType<typeof trackScripts>, before: Set<string>) {
+async function recordDocumentationAssets(
+  scripts: ReturnType<typeof trackScripts>,
+  before: Set<string>,
+  testInfo: TestArtifacts
+) {
   await scripts.waitForFinished();
-  return measure([...scripts].filter((path) => !before.has(path)));
+  const deferred = await measure([...scripts].filter((path) => !before.has(path)));
+  await attachJson(testInfo, 'documentation-assets.json', deferred);
+  return deferred;
 }
 
 async function waitForFiniteAnimations(page: Page) {
@@ -181,11 +188,11 @@ test('documentation downloads its renderer only when selected', async ({ page, e
   const before = await openTopicMessages(page, scripts);
   const rendererChunk = await requestDeferredDocumentation(page, before);
   await expectRenderedMarkdown(page);
-  const deferred = await measureScriptsLoadedSince(scripts, before);
-  await attachJson(testInfo, 'documentation-assets.json', deferred);
+  const deferred = await recordDocumentationAssets(scripts, before, testInfo);
   expect(errors).toStrictEqual([]);
   await captureSettledDocumentation(page, testInfo);
   expect(deferred.assets.map((asset) => asset.path)).toContain(rendererChunk);
+  expect(deferred.totals.raw).toBeLessThan(750_000);
   await expectDocumentationRevisitLoadsNoScripts(page, scripts);
 });
 
@@ -206,6 +213,8 @@ test('documentation direct links load without Messages or an editor', async ({ p
   await page.goto('/topics/bundle-test#documentation');
   await expect(tab(page, 'Documentation')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Bundle documentation' })).toBeVisible();
+  await expect(page.locator('.topicDocumentation p > code')).toHaveText('topic.list');
+  await expect(page.locator('.topicDocumentation pre > code').filter({ hasText: 'plain example' })).toBeVisible();
   expect(monacoScripts(scripts)).toStrictEqual([]);
   expect(errors).toStrictEqual([]);
 });

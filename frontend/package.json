@@ -38,7 +38,7 @@
     "start2": "REACT_APP_ENABLED_FEATURES=SINGLE_SIGN_ON,REASSIGN_PARTITIONS rsbuild dev",
     "test": "bun run test:ci",
     "test:browser": "TZ=GMT rstest --config=rstest.config.browser.ts",
-    "test:bundle": "TZ=GMT rstest --config tests/bundle/rstest.config.ts",
+    "test:bundle": "TZ=GMT UV_THREADPOOL_SIZE=8 rstest --config tests/bundle/rstest.config.ts",
     "test:ci": "bun run test:unit && bun run test:integration && bun run test:federation",
     "test:coverage": "bun run test:unit --coverage && bun run test:integration --coverage",
     "test:coverage:merge": "TZ=GMT rstest merge-reports --config=rstest.config.integration.ts --coverage",

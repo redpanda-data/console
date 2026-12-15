@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { brotliCompress, gzip } from 'node:zlib';
 import { test as base, type Page, type Request, type Route, type TestArtifacts } from '../shared/e2e';
 
 export const buildDirectory = resolve(process.env.BUNDLE_BUILD_DIR ?? 'build');
@@ -45,7 +46,7 @@ const responses: Record<string, unknown> = {
     documentation: {
       isEnabled: true,
       markdown: Buffer.from(
-        '# Bundle documentation\n\nHello :smile:\n\n```json\n{"hello":"world"}\n```\n\n[unsafe](javascript:alert(1))\n\n| Key | Value |\n| --- | --- |\n| x | y |'
+        '# Bundle documentation\n\nHello :smile:\n\n```json\n{"hello":"world"}\n```\n\nTry `topic.list`.\n\n```\nplain example\n```\n\n[unsafe](javascript:alert(1))\n\n| Key | Value |\n| --- | --- |\n| x | y |'
       ).toString('base64'),
     },
   },
@@ -206,11 +207,27 @@ export async function attachScreenshot(page: Page, testInfo: TestArtifacts, name
   await testInfo.attach(name, { path: testInfo.outputPath(name), contentType: 'image/png' });
 }
 
+const compressGzip = promisify(gzip);
+const compressBrotli = promisify(brotliCompress);
+
+type AssetSize = { path: string; raw: number; gzip: number; brotli: number };
+
+// All routes in a suite use the same production build. Keep only sizes, not the script buffers.
+const assetSizes = new Map<string, AssetSize>();
+
+async function readAsset(path: string) {
+  const cached = assetSizes.get(path);
+  if (cached) {
+    return cached;
+  }
+  const bytes = await readFile(resolve(buildDirectory, `.${path}`));
+  const [gzipped, brotli] = await Promise.all([compressGzip(bytes), compressBrotli(bytes)]);
+  const asset = { path, raw: bytes.length, gzip: gzipped.length, brotli: brotli.length };
+  assetSizes.set(path, asset);
+  return asset;
+}
+
 export async function measure(paths: Iterable<string>) {
-  const readAsset = async (path: string) => {
-    const bytes = await readFile(resolve(buildDirectory, `.${path}`));
-    return { path, raw: bytes.length, gzip: gzipSync(bytes).length, brotli: brotliCompressSync(bytes).length };
-  };
   const assets = await Promise.all(
     [...new Set(paths)].flatMap((path) => (path.endsWith('.js') ? [readAsset(path)] : []))
   );

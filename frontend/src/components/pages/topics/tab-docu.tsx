@@ -19,7 +19,7 @@ import {
   EmptyTitle,
 } from 'components/redpanda-ui/components/empty';
 import { motion } from 'motion/react';
-import { Component, type JSX } from 'react';
+import { Component, type ComponentProps, isValidElement, type JSX } from 'react';
 import ReactMarkdown, { defaultUrlTransform as baseUriTransformer, type Components } from 'react-markdown';
 import remarkEmoji from 'remark-emoji';
 import remarkGfm from 'remark-gfm';
@@ -64,19 +64,21 @@ function sanitizeUrl(uri: string): string {
 
 export class TopicDocumentation extends Component<{ topic: Topic }> {
   private readonly components: Components = {
-    code({ className, children, ...props }) {
-      const match = CODE_LANGUAGE_REGEX.exec(className ?? '');
-      return match ? (
+    // SimpleCodeBlock owns its <pre>. Replacing only <code> would nest two scroll containers.
+    pre({ children }) {
+      const code =
+        isValidElement<ComponentProps<'code'>>(children) && children.type === 'code' ? children.props : undefined;
+      const match = CODE_LANGUAGE_REGEX.exec(code?.className ?? '');
+      if (!match || typeof code?.children !== 'string') {
+        return <pre>{children}</pre>;
+      }
+      return (
         <SimpleCodeBlock
           allowCopy={false}
           className="my-0"
-          code={String(children).replace(TRAILING_NEWLINE_REGEX, '')}
+          code={code.children.replace(TRAILING_NEWLINE_REGEX, '')}
           language={match[1]}
         />
-      ) : (
-        <code className={className} {...props}>
-          {children}
-        </code>
       );
     },
   };
