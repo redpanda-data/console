@@ -1,4 +1,5 @@
 import { type Dispatch, type SetStateAction, useEffect, useState } from 'react';
+import { deferEffectUpdate } from 'utils/defer-effect-update';
 
 import { isNonEmptyString } from '../../../../utils/string-utils';
 import { getInitialSharedConfig } from '../acls/acl-rule-editing';
@@ -37,7 +38,7 @@ export function useAclSharedConfig(propSharedConfig: Partial<SharedConfig> | und
   useEffect(
     function clearPrincipalErrorOnTypedPrincipal() {
       if (parsePrincipal(sharedConfig.principal).type) {
-        queueMicrotask(() => setPrincipalError(''));
+        return deferEffectUpdate(() => setPrincipalError(''));
       }
     },
     [sharedConfig.principal]

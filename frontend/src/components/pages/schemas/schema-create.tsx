@@ -33,6 +33,7 @@ import { AlertCircle, InfoIcon, X } from 'lucide-react';
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { asyncEvent } from 'utils/async-event';
+import { deferEffectUpdate } from 'utils/defer-effect-update';
 import { reportActionError } from 'utils/toast.utils';
 
 import { ContextsNotSupportedPage } from './contexts-not-supported-page';
@@ -197,7 +198,7 @@ const SchemaAddVersionPageContent = ({ subjectName }: { subjectName: string }) =
     }
 
     const nextState = addVersionEditorState(subject.name, schema, srContextsEnabled);
-    queueMicrotask(() => setStateData(nextState));
+    return deferEffectUpdate(() => setStateData(nextState));
   }, [subject, stateData, srContextsEnabled]);
 
   if (!subject || stateData === null) {

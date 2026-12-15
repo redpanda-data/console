@@ -47,6 +47,7 @@ export default defineConfig({
   rules: {
     'react-doctor/forwarded-set-state-in-effect': 'error',
     'react-doctor/effect-raf-loop-needs-cancel': 'error',
+    'react-doctor/no-set-state-after-await-in-effect': 'error',
     'react-doctor/no-create-object-url-without-revoke': 'error',
     'oxc/bad-replace-all-arg': 'error',
     'unicorn/no-invalid-fetch-options': 'error',

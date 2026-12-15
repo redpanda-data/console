@@ -8,6 +8,7 @@ import {
 import { UpdateUserRequestSchema } from 'protogen/redpanda/api/dataplane/v1/user_pb';
 import { useEffect, useState } from 'react';
 import { asyncEvent } from 'utils/async-event';
+import { deferEffectUpdate } from 'utils/defer-effect-update';
 import { generatePassword } from 'utils/password';
 
 import { StateRoleSelector } from './user-create';
@@ -203,7 +204,7 @@ export const ChangeRolesModal = ({ userName, isOpen, setIsOpen }: ChangeRolesMod
 
   useEffect(() => {
     if (!isLoading && selectedRoles === undefined) {
-      queueMicrotask(() => setSelectedRoles([...originalRoles]));
+      return deferEffectUpdate(() => setSelectedRoles([...originalRoles]));
     }
   }, [originalRoles, isLoading, selectedRoles]);
 

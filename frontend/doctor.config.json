@@ -11,6 +11,7 @@
     ],
     "rules": [
       "react-doctor/effect-raf-loop-needs-cancel",
+      "react-doctor/no-set-state-after-await-in-effect",
       "react-doctor/no-create-object-url-without-revoke",
       "react-doctor/use-lazy-motion",
       "react-doctor/no-giant-component",
