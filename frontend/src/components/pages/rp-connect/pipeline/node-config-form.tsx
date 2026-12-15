@@ -65,6 +65,8 @@ export type InspectorChildItem = {
   isDefault?: boolean;
   isErrorPath?: boolean;
   lintCount?: number;
+  /** Where the node sits, e.g. "in branch". */
+  detail?: string;
 };
 
 const childItemConditionText = (item: InspectorChildItem): string | undefined => {
@@ -114,6 +116,7 @@ const ChildItemRow = ({
         <ElementTooltip content={item.name}>
           <span className="truncate text-body font-medium">{item.name}</span>
         </ElementTooltip>
+        {item.detail ? <span className="truncate text-body-sm text-muted-foreground">{item.detail}</span> : null}
       </div>
       {item.lintCount ? <CountDot count={item.lintCount} size="sm" variant="destructive" /> : null}
       <TonedIcon className="size-4 shrink-0" icon={ChevronRight} tone="muted" />

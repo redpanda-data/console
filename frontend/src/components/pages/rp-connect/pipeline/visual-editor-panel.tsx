@@ -184,22 +184,39 @@ function buildChildItems(
   return items;
 }
 
-const linkItem = (node: PipelineFlowNode): InspectorChildItem[] =>
-  node.editTarget
-    ? [
-        {
-          id: node.id,
-          target: node.editTarget,
-          name: node.labelText ? `${node.label} · ${node.labelText}` : node.label,
-        },
-      ]
-    : [];
+const isCaseWrapper = (node: PipelineFlowNode | undefined) => node?.editTarget?.kind === 'switchCase';
+
+// A node as a row that selects it, with the route into it and the container it sits in,
+// so two steps of the same name tell apart.
+function linkItem(node: PipelineFlowNode, byId: Map<string, PipelineFlowNode>): InspectorChildItem[] {
+  if (!node.editTarget) {
+    return [];
+  }
+  const parent = node.parentId ? byId.get(node.parentId) : undefined;
+  const routed = isCaseWrapper(parent) ? parent : node;
+  const container = isCaseWrapper(parent) && parent?.parentId ? byId.get(parent.parentId) : parent;
+  return [
+    {
+      id: node.id,
+      target: node.editTarget,
+      name: node.labelText ? `${node.label} · ${node.labelText}` : node.label,
+      condition: routed?.condition,
+      isDefault: routed?.isDefault,
+      isErrorPath: routed?.isErrorPath,
+      detail: container ? `in ${container.label}` : undefined,
+    },
+  ];
+}
 
 // The resource the selected node uses, or the nodes using it, as rows that select them.
 function buildResourceLinks(selectedId: string, flowNodes: PipelineFlowNode[]): ResourceLinks {
+  const byId = new Map(flowNodes.map((n) => [n.id, n]));
   const { uses, usedBy } = resourceLinksOf(flowNodes, selectedId);
-  const [item] = uses ? linkItem(uses.node) : [];
-  return { uses: item && uses ? { item, label: uses.label } : undefined, usedBy: usedBy.flatMap(linkItem) };
+  const [item] = uses ? linkItem(uses.node, byId) : [];
+  return {
+    uses: item && uses ? { item, label: uses.label } : undefined,
+    usedBy: usedBy.flatMap((node) => linkItem(node, byId)),
+  };
 }
 
 // The component's name (its single top-level key) at a target, or undefined when unresolvable.
