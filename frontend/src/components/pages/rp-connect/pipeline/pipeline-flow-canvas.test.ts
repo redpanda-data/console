@@ -21,6 +21,7 @@ import {
   selectionTargetForNode,
   shareInView,
   startViewport,
+  withUsedResources,
 } from './pipeline-flow-canvas';
 import { describe, expect, it, mock } from 'bun:test';
 
@@ -329,5 +330,21 @@ describe('shareInView', () => {
 
   it('counts an empty diagram as fully in view', () => {
     expect(shareInView({ minX: 0, minY: 0, maxX: 0, maxY: 0 }, view(0, 0, 100, 100))).toBe(1);
+  });
+});
+
+describe('withUsedResources', () => {
+  const scopes: Record<string, string[]> = { cached: ['cached', 'inner'], plain: ['plain'] };
+  const scopeOf = (id: string | undefined) => (id && scopes[id] ? new Set(scopes[id]) : undefined);
+  const graph = [
+    { id: 'ref-inner-resource-a', source: 'inner', target: 'resource-a' },
+    { id: 'flow-plain-cached', source: 'plain', target: 'cached' },
+  ] as Edge[];
+
+  it('adds the resources a scope uses, through its members, and no flow neighbours', () => {
+    const focusOf = withUsedResources(scopeOf, graph);
+    expect([...(focusOf('cached') ?? [])]).toEqual(['cached', 'inner', 'resource-a']);
+    expect([...(focusOf('plain') ?? [])]).toEqual(['plain']);
+    expect(focusOf(undefined)).toBeUndefined();
   });
 });

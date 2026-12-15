@@ -350,13 +350,9 @@ function nodeInScope(node: Node, scope: ReadonlySet<string>): boolean {
 }
 
 // Selecting a control-flow construct focuses its branch: nodes outside its scope fade back so its members read clearly.
-function focusDimNodes(
-  rfNodes: Node[],
-  selectedNodeId: string | undefined,
-  scopeOf: (id: string | undefined) => ReadonlySet<string> | undefined
-): Node[] {
+function focusDimNodes(rfNodes: Node[], selectedNodeId: string | undefined, focusOf: ScopeOf): Node[] {
   const selectedNode = selectedNodeId ? rfNodes.find((n) => n.id === selectedNodeId) : undefined;
-  const focus = selectedNode?.type === 'flowSplit' ? scopeOf(selectedNodeId) : undefined;
+  const focus = selectedNode?.type === 'flowSplit' ? focusOf(selectedNodeId) : undefined;
   if (!focus) {
     return rfNodes;
   }
@@ -1501,6 +1497,23 @@ function tryCatchPairsOf(layoutEdges: Edge[]): Map<string, string> {
   return pairs;
 }
 
+type ScopeOf = (id: string | undefined) => ReadonlySet<string> | undefined;
+
+/** A construct's scope plus the resources its members use, so selecting it keeps them lit. */
+export function withUsedResources(scopeOf: ScopeOf, edges: Edge[]): ScopeOf {
+  const uses = new Map<string, string[]>();
+  for (const edge of edges) {
+    if (edge.id.startsWith('ref-')) {
+      uses.set(edge.source, [...(uses.get(edge.source) ?? []), edge.target]);
+    }
+  }
+  return (id) => {
+    const scope = scopeOf(id);
+    const used = scope ? [...scope].flatMap((member) => uses.get(member) ?? []) : [];
+    return scope && used.length > 0 ? new Set([...scope, ...used]) : scope;
+  };
+}
+
 // Parses (debounced, holding the last good graph) and lays out the YAML, plus each node's scope.
 function useCanvasGraph(configYaml: string, editable: boolean, metricsRows: boolean) {
   const debouncedYaml = useLeadingDebouncedValue(configYaml, PARSE_DEBOUNCE_MS);
@@ -1531,7 +1544,8 @@ function useCanvasGraph(configYaml: string, editable: boolean, metricsRows: bool
   // never re-run layout.
   const layout = useMemo(() => layoutCanvasGraph(nodes, editable, metricsRows), [nodes, editable, metricsRows]);
   const tryCatchPairs = useMemo(() => tryCatchPairsOf(layout.layoutEdges), [layout.layoutEdges]);
-  return { ...layout, error, showingStale, scopeOf, tryCatchPairs };
+  const focusOf = useMemo(() => withUsedResources(scopeOf, layout.layoutEdges), [scopeOf, layout.layoutEdges]);
+  return { ...layout, error, showingStale, scopeOf, focusOf, tryCatchPairs };
 }
 
 // The zoom tool's armed mode and the interactive zoom-out floor, with the magnifier cursor painted
@@ -1550,7 +1564,8 @@ function useCanvasZoom() {
 
 type DecoratedNodesOptions = Omit<CanvasCallbacks, 'collapsedIds' | 'toggleCollapse' | 'previousIds'> & {
   layoutNodes: Node[];
-  scopeOf: (id: string | undefined) => ReadonlySet<string> | undefined;
+  /** What a selected construct keeps lit. */
+  focusOf: ScopeOf;
   showingStale: boolean;
 };
 
@@ -1581,7 +1596,7 @@ function useMeasuredNodes(nodes: Node[]) {
 // nodes, owning the collapse state and which nodes are new since the last commit.
 function useDecoratedNodes({
   layoutNodes,
-  scopeOf,
+  focusOf,
   onAddConnector,
   onAddTopic,
   onAddSasl,
@@ -1637,7 +1652,7 @@ function useDecoratedNodes({
     return focusDimNodes(
       layoutNodes.map((node: Node) => injectNodeData(node, callbacks)),
       selectedNodeId,
-      scopeOf
+      focusOf
     );
   }, [
     layoutNodes,
@@ -1656,7 +1671,7 @@ function useDecoratedNodes({
     onSlotInsert,
     onSetStopCondition,
     showingStale,
-    scopeOf,
+    focusOf,
     stepCards,
   ]);
 
@@ -1701,6 +1716,7 @@ export function PipelineFlowCanvas({
     error,
     showingStale,
     scopeOf,
+    focusOf,
     layoutNodes,
     layoutEdges,
     translateExtent,
@@ -1711,7 +1727,7 @@ export function PipelineFlowCanvas({
   } = useCanvasGraph(configYaml, Boolean(onSlotInsert), stepMetrics !== undefined);
   const rfNodes = useDecoratedNodes({
     layoutNodes,
-    scopeOf,
+    focusOf,
     onAddConnector,
     onAddTopic,
     onAddSasl,
