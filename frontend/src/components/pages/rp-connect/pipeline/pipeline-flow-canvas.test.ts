@@ -278,26 +278,40 @@ describe('opening view', () => {
     expect(fitZoomOf({ x: 0, y: 0, width: 1000, height: 400 }, 1200, 600)).toBeCloseTo(1);
   });
 
-  it('raises the bottom padding of a fit to clear the legend', () => {
+  it('pads a fit clear of the top controls and the legend', () => {
     // A 600 px pane pads each side 50 px; a 120 px legend needs more at the bottom.
-    expect(fitPadding(600, 120)).toEqual({ x: 0.2, top: 0.2, bottom: '120px' });
-    expect(fitPadding(600, 40)).toBe(0.2);
-    expect(fitPadding(600, 0)).toBe(0.2);
+    expect(fitPadding(600, 120)).toEqual({ x: 0.2, top: '50px', bottom: '120px' });
+    expect(fitPadding(600, 0)).toEqual({ x: 0.2, top: '50px', bottom: '50px' });
+    expect(fitPadding(300, 0)).toEqual({ x: 0.2, top: '48px', bottom: '25px' });
   });
 
-  it('opens a long graph at its first top-level card, readable, centred on the whole graph', () => {
-    const nodes = [card('child', -500, 0, 'b'), card('b', 600, 40), card('a', 100, 0)];
-    const bounds = { x: 100, y: 0, width: 4000, height: 300 };
-    const vp = startViewport(nodes, bounds, 600);
+  it('opens a long graph at its first card, centred above the legend when it fits there', () => {
+    const nodes = [card('a', 100, 0), card('b', 300, 220)];
+    // 300 tall at 0.6 is 180 px; 600 px pane, 120 px legend: centred in 48..480.
+    const vp = startViewport(nodes, { x: 100, y: 0, width: 4000, height: 300 }, 1200, 600, 120);
     expect(vp.zoom).toBe(0.6);
-    // The child's position is relative to its parent, so it doesn't count as the start.
     expect(vp.x).toBe(32 - 100 * 0.6);
-    expect(vp.y).toBe(300 - 150 * 0.6);
+    expect(vp.y).toBe(264 - 150 * 0.6);
   });
 
-  it('centres on the first card when the graph is too tall to fit', () => {
-    const nodes = [card('a', 0, 1000)];
-    const vp = startViewport(nodes, { x: 0, y: 0, width: 4000, height: 3000 }, 600);
+  it('places by the cards the view shows, not the whole graph', () => {
+    // The card at x 5000 is past the 2,000 flow-px window a 1200 px pane shows at 0.6.
+    const nodes = [card('a', 0, 0), card('far', 5000, 2000)];
+    const vp = startViewport(nodes, { x: 0, y: 0, width: 5160, height: 2080 }, 1200, 600, 120);
+    expect(vp.y).toBe(264 - 40 * 0.6);
+  });
+
+  it('raises cards that fit the pane but not above the legend as high as they go', () => {
+    // 800 tall is 480 px: over 432, under 536.
+    const nodes = [card('a', 0, 0), card('b', 200, 720)];
+    const vp = startViewport(nodes, { x: 0, y: 0, width: 4000, height: 800 }, 1200, 600, 120);
+    expect(vp.y).toBe(48);
+  });
+
+  it('centres cards taller than the pane on the first top-level card', () => {
+    // The child's position is relative to its parent, so it doesn't count as the start.
+    const nodes = [card('child', -500, 0, 'b'), card('b', 600, 40), card('a', 0, 1000), card('c', 200, 2920)];
+    const vp = startViewport(nodes, { x: 0, y: 0, width: 4000, height: 3000 }, 1200, 600, 120);
     expect(vp.y).toBe(300 - 1040 * 0.6);
   });
 });

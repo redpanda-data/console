@@ -521,17 +521,47 @@ type FlowRect = { x: number; y: number; width: number; height: number };
 export const fitZoomOf = (bounds: FlowRect, width: number, height: number): number =>
   Math.min(width / (bounds.width * (1 + FIT_PADDING)), height / (bounds.height * (1 + FIT_PADDING)));
 
-// The flow's start (its leftmost card) at the left edge, readable; centred on the whole graph when
-// it is short enough, else on that first card.
-export function startViewport(nodes: Node[], bounds: FlowRect, height: number) {
-  const zoom = READABLE_FIT_ZOOM;
+// Room kept above the graph for the controls over the canvas's top-left, and below it at the edge.
+const TOP_CLEARANCE_PX = 48;
+const EDGE_PX = 16;
+
+// The middle of the leftmost top-level card, where the flow starts; the graph's without one.
+function startCentreY(nodes: Node[], bounds: FlowRect): number {
   const first = nodes
     .filter((node) => !node.parentId)
     .reduce<Node | undefined>((best, node) => (best && best.position.x <= node.position.x ? best : node), undefined);
-  const firstHeight = first?.measured?.height ?? first?.height ?? 0;
-  const centreY =
-    bounds.height * zoom <= height || !first ? bounds.y + bounds.height / 2 : first.position.y + firstHeight / 2;
-  return { x: START_INSET_PX - bounds.x * zoom, y: height / 2 - centreY * zoom, zoom };
+  return first ? first.position.y + (first.measured?.height ?? first.height ?? 0) / 2 : bounds.y + bounds.height / 2;
+}
+
+// The vertical extent of the top-level cards between flow x `left` and `right`; `bounds` without any.
+function windowBounds(nodes: Node[], bounds: FlowRect, left: number, right: number): FlowRect {
+  let top = Number.POSITIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const node of nodes) {
+    const width = node.measured?.width ?? node.width ?? 0;
+    if (!node.parentId && node.position.x <= right && node.position.x + width >= left) {
+      top = Math.min(top, node.position.y);
+      bottom = Math.max(bottom, node.position.y + (node.measured?.height ?? node.height ?? 0));
+    }
+  }
+  return top < bottom ? { ...bounds, y: top, height: bottom - top } : bounds;
+}
+
+// The flow's start at the left edge, readable. Vertically, by the cards that view shows: centred
+// above the bottom `inset` the legend covers when they fit there, else as high as the top controls
+// allow when they fit the pane, else centred on the first card.
+export function startViewport(nodes: Node[], bounds: FlowRect, width: number, height: number, inset = 0) {
+  const zoom = READABLE_FIT_ZOOM;
+  const x = START_INSET_PX - bounds.x * zoom;
+  const shown = windowBounds(nodes, bounds, -x / zoom, (width - x) / zoom);
+  const bottom = height - Math.max(inset, EDGE_PX);
+  if (shown.height * zoom <= bottom - TOP_CLEARANCE_PX) {
+    return { x, y: (TOP_CLEARANCE_PX + bottom) / 2 - (shown.y + shown.height / 2) * zoom, zoom };
+  }
+  if (shown.height * zoom <= height - TOP_CLEARANCE_PX - EDGE_PX) {
+    return { x, y: TOP_CLEARANCE_PX - shown.y * zoom, zoom };
+  }
+  return { x, y: height / 2 - startCentreY(nodes, bounds) * zoom, zoom };
 }
 
 // Space kept between the legend's top and the first view's cards, past its own bottom offset.
@@ -559,16 +589,21 @@ function frameGraph(
   }
   // Too big to fit legibly: open at its start, readable; the rest is a pan (or Fit view) away.
   if (fitZoomOf(bounds, width, usable) < READABLE_FIT_ZOOM) {
-    return flow.setViewport(startViewport(flow.getNodes(), bounds, usable));
+    return flow.setViewport(startViewport(flow.getNodes(), bounds, width, height, inset));
   }
   // Small graphs stay capped so a few nodes aren't blown up.
   return flow.fitView({ padding: fitPadding(height, inset), maxZoom: 1 });
 }
 
-// The plain fit padding, with the bottom raised to `inset` where that is more.
+// The plain fit padding, raised at the top to clear the controls there and at the bottom to clear
+// the legend.
 export function fitPadding(height: number, inset: number): FitViewOptions['padding'] {
   const side = (height - height / (1 + FIT_PADDING)) / 2;
-  return inset > side ? { x: FIT_PADDING, top: FIT_PADDING, bottom: `${inset}px` } : FIT_PADDING;
+  return {
+    x: FIT_PADDING,
+    top: `${Math.round(Math.max(side, TOP_CLEARANCE_PX))}px`,
+    bottom: `${Math.round(Math.max(side, inset))}px`,
+  };
 }
 
 // Frame the graph on first load: centered and zoomed to fit, or at its start when that is too small
