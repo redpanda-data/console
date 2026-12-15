@@ -16,49 +16,37 @@ import {
   type DataTableColumnDef,
   DataTableColumnHeader,
 } from 'components/redpanda-ui/components/data-table';
-import {
-  type Dispatch,
-  Fragment,
-  type RefObject,
-  type SetStateAction,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { showToast } from 'utils/toast.utils';
+import { useLogMessages } from 'hooks/use-log-messages';
+import { Fragment, useMemo, useState } from 'react';
+import { isFilterMatch } from 'utils/message-table-helpers';
+import { reportActionError } from 'utils/toast.utils';
 
+import { deleteTransformAndRefresh } from './delete-transform';
 import { openDeleteModal } from './modals';
 import { PartitionStatus } from './transforms-list';
-import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
 import {
   type PartitionTransformStatus,
   PartitionTransformStatus_PartitionStatus,
   type TransformMetadata,
 } from '../../../protogen/redpanda/api/dataplane/v1/transform_pb';
 import { appGlobal } from '../../../state/app-global';
-import {
-  api,
-  createMessageSearch,
-  type MessageSearch,
-  type MessageSearchRequest,
-  transformsApi,
-} from '../../../state/backend-api';
+import { api, type MessageSearch, type MessageSearchRequest, transformsApi } from '../../../state/backend-api';
 import type { TopicMessage } from '../../../state/rest-interfaces';
-import { PartitionOffsetOrigin } from '../../../state/ui';
-import { sanitizeString } from '../../../utils/filter-helper';
+import { arrayFirst, arrayGenericJoin } from '../../../utils/array-utils';
 import { DefaultSkeleton, quickTable, TimestampDisplay } from '../../../utils/tsx-utils';
-import { decodeURIComponentPercents, encodeBase64 } from '../../../utils/utils';
+import { decodeURIComponentPercents } from '../../../utils/utils';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
-import PageContent from '../../misc/page-content';
+import { PageContent } from '../../misc/page-content';
 import { SearchInput } from '../../misc/search-input';
-import Section from '../../misc/section';
-import Tabs from '../../misc/tabs/tabs';
+import { Section } from '../../misc/section';
+import { Tabs } from '../../misc/tabs/tabs';
 import { PageComponent, type PageInitHelper } from '../page';
 import { ExpandedMessage } from '../topics/Tab.Messages/message-display/expanded-message';
 import { MessagePreview } from '../topics/Tab.Messages/message-display/message-preview';
 
-class TransformDetails extends PageComponent<{ transformName: string }> {
+class TransformDetails extends PageComponent<{
+  transformName: string;
+}> {
   initPage(p: PageInitHelper): void {
     const transformName = decodeURIComponentPercents(this.props.transformName);
     p.title = transformName;
@@ -73,7 +61,7 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
   }
 
   refreshData(force: boolean) {
-    transformsApi.refreshTransforms(force);
+    transformsApi.refreshTransforms(force).catch(reportActionError);
   }
 
   render() {
@@ -98,23 +86,7 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
             className="mt-2"
             onClick={() =>
               openDeleteModal(transformName, () => {
-                transformsApi
-                  .deleteTransform(transformName)
-                  .then(() => {
-                    showToast({
-                      status: 'success',
-                      duration: 4000,
-                      title: 'Transform deleted',
-                    });
-                    transformsApi.refreshTransforms(true);
-                  })
-                  .catch((err) => {
-                    showToast({
-                      status: 'error',
-                      title: 'Failed to delete transform',
-                      description: String(err),
-                    });
-                  });
+                deleteTransformAndRefresh(transformName).catch(reportActionError);
               })
             }
             variant="destructive-outline"
@@ -133,7 +105,8 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
     );
   }
 }
-export default TransformDetails;
+
+export { TransformDetails };
 
 // Legacy table parity: 50 rows a page, pager only past that. No column-visibility UI, so hiding is off.
 const TABLE_OPTIONS = {
@@ -169,11 +142,12 @@ const partitionStatusColumns: DataTableColumnDef<PartitionTransformStatus>[] = [
 
 const OverviewTab = (p: { transform: TransformMetadata }) => {
   let overallStatus: React.ReactNode;
-  if (p.transform.statuses.all((x) => x.status === PartitionTransformStatus_PartitionStatus.RUNNING)) {
+  if (p.transform.statuses.every((x) => x.status === PartitionTransformStatus_PartitionStatus.RUNNING)) {
     overallStatus = <PartitionStatus status={PartitionTransformStatus_PartitionStatus.RUNNING} />;
   } else {
     // biome-ignore lint/style/noNonNullAssertion: not touching to avoid breaking code during migration
-    const partitionTransformStatus = p.transform.statuses.first(
+    const partitionTransformStatus = arrayFirst(
+      p.transform.statuses,
       (x) => x.status !== PartitionTransformStatus_PartitionStatus.RUNNING
     )!;
     overallStatus = <PartitionStatus status={partitionTransformStatus.status} />;
@@ -190,18 +164,19 @@ const OverviewTab = (p: { transform: TransformMetadata }) => {
               key: 'Output topics',
               value: (
                 <>
-                  {p.transform.outputTopicNames
-                    .map((x) => <Fragment key={x}>{x}</Fragment>)
-                    .genericJoin(() => (
+                  {arrayGenericJoin(
+                    p.transform.outputTopicNames.map((x) => <Fragment key={x}>{x}</Fragment>),
+                    () => (
                       <br />
-                    ))}
+                    )
+                  )}
                 </>
               ),
             },
             // { key: '', value: p.transform.environmentVariables }
           ],
           {
-            keyStyle: { fontWeight: 600, verticalAlign: 'baseline' },
+            keyClassName: 'font-semibold align-baseline',
             keyAlign: 'left',
             gapHeight: '.5rem',
             gapWidth: '4rem',
@@ -223,94 +198,13 @@ const OverviewTab = (p: { transform: TransformMetadata }) => {
 
 const TRANSFORM_LOGS_TOPIC = '_redpanda.transform_logs';
 
-type TransformLogState = { messages: TopicMessage[]; isComplete: boolean };
-
-const EMPTY_TRANSFORM_LOGS: TransformLogState = { messages: [], isComplete: false };
-
-// Stops the running log search and starts a fresh one for `transformName`.
-function restartTransformLogSearch(
-  searchRef: RefObject<MessageSearch | null>,
-  transformName: string,
-  setLogState: Dispatch<SetStateAction<TransformLogState>>
-) {
-  searchRef.current?.stopSearch();
-  const search = createMessageSearch();
-  searchRef.current = search;
-  executeMessageSearch(search, TRANSFORM_LOGS_TOPIC, transformName).finally(() => {
-    setLogState({ messages: [...search.messages], isComplete: true });
-  });
-}
-
-// Streams the transform's log messages, restarting for another transform; `refresh` restarts the search.
-const useTransformLogs = (transformName: string) => {
-  const [logState, setLogState] = useState<TransformLogState>(EMPTY_TRANSFORM_LOGS);
-  const searchRef = useRef<MessageSearch | null>(null);
-
-  useEffect(() => {
-    queueMicrotask(() => setLogState(EMPTY_TRANSFORM_LOGS));
-    restartTransformLogSearch(searchRef, transformName, setLogState);
-    return () => {
-      // `refresh` may have replaced the search this run started, so stop whichever is current.
-      searchRef.current?.stopSearch();
-    };
-  }, [transformName]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const search = searchRef.current;
-      if (search) {
-        setLogState((prev) => ({ ...prev, messages: [...search.messages] }));
-      }
-    }, 200);
-    return () => clearInterval(interval);
-  }, []);
-
-  const loadLargeMessage = async (msgTopicName: string, partitionID: number, offset: number) => {
-    const search = createMessageSearch();
-    const searchReq: MessageSearchRequest = {
-      filterInterpreterCode: '',
-      maxResults: 1,
-      partitionId: partitionID,
-      startOffset: offset,
-      startTimestamp: 0,
-      topicName: msgTopicName,
-      includeRawPayload: true,
-      ignoreSizeLimit: true,
-      keyDeserializer: PayloadEncoding.UNSPECIFIED,
-      valueDeserializer: PayloadEncoding.UNSPECIFIED,
-    };
-    const loadedMessages = await search.startSearch(searchReq);
-
-    if (loadedMessages && loadedMessages.length === 1) {
-      setLogState((prev) => {
-        const idx = prev.messages.findIndex((x) => x.partitionID === partitionID && x.offset === offset);
-        if (idx === -1) {
-          return prev;
-        }
-        const updated = [...prev.messages];
-        updated[idx] = loadedMessages[0];
-        return { ...prev, messages: updated };
-      });
-    } else {
-      // biome-ignore lint/suspicious/noConsole: intentional console usage
-      console.error('LoadLargeMessage: messages response is empty', { loadedMessages });
-      throw new Error("LoadLargeMessage: Couldn't load the message content, the response was empty");
-    }
-  };
-
-  const refresh = () => {
-    setLogState(EMPTY_TRANSFORM_LOGS);
-    restartTransformLogSearch(searchRef, transformName, setLogState);
-  };
-  const loadLargeMessageOf = (msg: TopicMessage) =>
-    loadLargeMessage(searchRef.current?.searchRequest?.topicName ?? '', msg.partitionID, msg.offset);
-
-  return { ...logState, refresh, loadLargeMessageOf };
-};
-
 const LogsTab = (p: { transform: TransformMetadata }) => {
-  const topic = api.topics?.first((x) => x.topicName === TRANSFORM_LOGS_TOPIC);
-  const { messages, isComplete, refresh, loadLargeMessageOf } = useTransformLogs(p.transform.name);
+  const topic = api.topics?.find((x) => x.topicName === TRANSFORM_LOGS_TOPIC);
+  const { messages, isComplete, refresh, loadLargeMessage } = useLogMessages(
+    TRANSFORM_LOGS_TOPIC,
+    p.transform.name,
+    executeMessageSearch
+  );
   const [logsQuickSearch, setLogsQuickSearch] = useState('');
 
   const messageTableColumns: DataTableColumnDef<TopicMessage>[] = useMemo(
@@ -402,7 +296,10 @@ const LogsTab = (p: { transform: TransformMetadata }) => {
           // todo: message rendering should be extracted from TopicMessagesTab into a standalone component, in its own folder,
           //       to make it clear that it does not depend on other functinoality from TopicMessagesTab
           subComponent={({ row: { original } }) => (
-            <ExpandedMessage loadLargeMessage={() => loadLargeMessageOf(original)} msg={original} />
+            <ExpandedMessage
+              loadLargeMessage={() => loadLargeMessage(original.partitionID, original.offset)}
+              msg={original}
+            />
           )}
           tableOptions={LOGS_TABLE_OPTIONS}
         />
@@ -411,51 +308,17 @@ const LogsTab = (p: { transform: TransformMetadata }) => {
   );
 };
 
-function isFilterMatch(str: string, m: TopicMessage) {
-  const lowerStr = str.toLowerCase();
-  if (m.offset.toString().toLowerCase().includes(lowerStr)) {
-    return true;
-  }
-  if (m.keyJson?.toLowerCase().includes(lowerStr)) {
-    return true;
-  }
-  if (m.valueJson?.toLowerCase().includes(lowerStr)) {
-    return true;
-  }
-  return false;
-}
-
-function executeMessageSearch(search: MessageSearch, topicName: string, transformName: string) {
-  const filterCode: string = `return key == "${transformName}";`;
-
-  const lastXHours = 5;
-  const startTime = new Date();
-  startTime.setHours(startTime.getHours() - lastXHours);
-
-  const request = {
-    topicName,
-    partitionId: -1,
-
-    startOffset: PartitionOffsetOrigin.Timestamp,
-    startTimestamp: startTime.getTime(),
-    maxResults: 1000,
-    filterInterpreterCode: encodeBase64(sanitizeString(filterCode)),
-    includeRawPayload: false,
-
-    keyDeserializer: PayloadEncoding.UNSPECIFIED,
-    valueDeserializer: PayloadEncoding.UNSPECIFIED,
-  } as MessageSearchRequest;
-
+function executeMessageSearch(search: MessageSearch, request: MessageSearchRequest) {
   try {
-    return search.startSearch(request).catch((err) => {
-      const msg = (err as Error).message ?? String(err);
+    return search.startSearch(request).catch((error: unknown) => {
+      const msg = error instanceof Error ? error.message : String(error);
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error(`error in transformLogsMessageSearch: ${msg}`);
       return [];
     });
   } catch (error: unknown) {
     // biome-ignore lint/suspicious/noConsole: intentional console usage
-    console.error(`error in transformLogsMessageSearch: ${(error as Error).message ?? String(error)}`);
+    console.error(`error in transformLogsMessageSearch: ${error instanceof Error ? error.message : String(error)}`);
     return Promise.resolve([]);
   }
 }

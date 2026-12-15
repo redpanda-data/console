@@ -38,7 +38,7 @@ const BYTE_EXTENSIONS = [
   '.replication.throttled.rate',
   '.reassignment.throttled.rate',
 ];
-const LISTENER_NAMES = ['advertised.listeners', 'listener.security.protocol.map', 'listeners'];
+const LISTENER_NAMES = new Set(['advertised.listeners', 'listener.security.protocol.map', 'listeners']);
 
 export function formatConfigValue(
   name: string,
@@ -51,7 +51,7 @@ export function formatConfigValue(
   if (formatType !== 'friendly' && formatType !== 'both') {
     return value;
   }
-  if (value && LISTENER_NAMES.includes(name)) {
+  if (value && LISTENER_NAMES.has(name)) {
     return value.split(',').join('\n');
   }
   const num = Number(value);
@@ -68,7 +68,7 @@ function formatNumericConfigValue(name: string, value: string, num: number, suff
   if (name.endsWith('.bytes.per.second')) {
     return num >= Number.MAX_SAFE_INTEGER ? `Infinite${suffix}` : `${prettyBytesOrNA(num)}/s${suffix}`;
   }
-  if (CONFIG_INFINITE_VALUES[name] && num >= CONFIG_INFINITE_VALUES[name]) {
+  if (Boolean(CONFIG_INFINITE_VALUES[name]) && num >= CONFIG_INFINITE_VALUES[name]) {
     return `Infinite${suffix}`;
   }
   const timeExtension = TIME_EXTENSIONS.find(([extension]) => name.endsWith(extension));

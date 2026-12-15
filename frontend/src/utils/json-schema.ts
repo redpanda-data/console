@@ -46,12 +46,11 @@ export type JsonSchemaType = {
 /**
  * Generates a default value based on a JSON schema type
  *
- * @param schema The JSON schema definition
- * @param propertyName Optional property name for checking if it's required in parent schema
- * @param parentSchema Optional parent schema to check required array
+ * @param schema - The JSON schema definition
+ * @param propertyName - Optional property name for checking if it's required in parent schema
+ * @param parentSchema - Optional parent schema to check required array
  * @returns A default value matching the schema type
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: legacy code
 export function generateDefaultFromJsonSchema(
   schema: JsonSchemaType,
   propertyName?: string,
@@ -62,7 +61,10 @@ export function generateDefaultFromJsonSchema(
   }
 
   // Check if this property is required in the parent schema
-  const isRequired = propertyName && parentSchema ? isPropertyRequired(propertyName, parentSchema) : false;
+  const isRequired =
+    propertyName !== null && propertyName !== undefined && propertyName !== '' && parentSchema
+      ? isPropertyRequired(propertyName, parentSchema)
+      : false;
 
   switch (schema.type) {
     case 'string':
@@ -78,6 +80,7 @@ export function generateDefaultFromJsonSchema(
       return generateObjectDefault(schema);
     case 'null':
       return null;
+    case undefined:
     default:
       return;
   }
@@ -85,8 +88,8 @@ export function generateDefaultFromJsonSchema(
 
 /**
  * Helper function to check if a property is required in a schema
- * @param propertyName The name of the property to check
- * @param schema The parent schema containing the required array
+ * @param propertyName - The name of the property to check
+ * @param schema - The parent schema containing the required array
  * @returns true if the property is required, false otherwise
  */
 export function isPropertyRequired(propertyName: string, schema: JsonSchemaType): boolean {
@@ -95,12 +98,14 @@ export function isPropertyRequired(propertyName: string, schema: JsonSchemaType)
 
 function generateObjectDefault(schema: JsonSchemaType): JsonObject {
   const result: JsonObject = {};
-  for (const [key, property] of Object.entries(schema.properties ?? {})) {
-    if (isPropertyRequired(key, schema)) {
-      const value = generateDefaultFromJsonSchema(property, key, schema);
-      if (value !== undefined) {
-        result[key] = value;
-      }
+  const schemaProperties = Object.entries(schema.properties ?? {});
+  for (const [key, property] of schemaProperties) {
+    if (!isPropertyRequired(key, schema)) {
+      continue;
+    }
+    const value = generateDefaultFromJsonSchema(property, key, schema);
+    if (value !== undefined) {
+      result[key] = value;
     }
   }
   return result;

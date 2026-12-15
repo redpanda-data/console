@@ -34,12 +34,7 @@ import type { BrokerProgress, FencePhase, FenceSummary, LinkIdentity } from './c
  * - `error`: anything else.
  */
 export type PeerFenceUnavailableReason =
-  | 'unsupported'
-  | 'forbidden'
-  | 'inactive'
-  | 'no-leader'
-  | 'not-running'
-  | 'error';
+  'unsupported' | 'forbidden' | 'inactive' | 'no-leader' | 'not-running' | 'error';
 
 /** One broker's copy of another cluster's fence. */
 export type ShadowLinkPeerFenceBroker = Pick<BrokerProgress, 'nodeId' | 'status'>;

@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
-import { act, render, screen } from 'test-utils';
 
-import KafkaConnectorDetails from './connector-details';
+import { KafkaConnectorDetails } from './connector-details';
+import { TabKafkaConnect } from './kafka-connect-tab';
+import { appGlobal } from '../../../state/app-global';
 import { type MessageSearchRequest, useApiStore } from '../../../state/backend-api';
 import { ConnectClusterStore } from '../../../state/connect/state';
-import type { ClusterConnectorInfo, ClusterConnectors, Topic, TopicMessage } from '../../../state/rest-interfaces';
+import type { Topic, TopicMessage } from '../../../state/rest-interfaces';
+import { act, render, screen } from '../../../test-utils';
+import type { ClusterConnectorInfo, ClusterConnectors } from '../../../types/kafka-connect';
 
-/** Every log search the page started, in order; each stays open until stopped, like the real stream. */
+/** Stopped searches can settle after the next search has started. */
 const { logSearches } = rs.hoisted(() => ({ logSearches: [] as FakeLogSearch[] }));
 
 rs.mock('../../../state/backend-api', () => ({
@@ -18,14 +21,14 @@ rs.mock('../../../state/backend-api', () => ({
 type FakeLogSearch = ReturnType<typeof createFakeLogSearch>;
 
 function createFakeLogSearch() {
+  const { promise, resolve } = Promise.withResolvers<TopicMessage[]>();
   const search = {
+    finish: () => resolve([]),
     messages: [] as TopicMessage[],
     searchRequest: null as MessageSearchRequest | null,
     startSearch: rs.fn((request: MessageSearchRequest) => {
       search.searchRequest = request;
-      return new Promise<TopicMessage[]>(() => {
-        // stays open until stopped
-      });
+      return promise;
     }),
     stopSearch: rs.fn(),
   };
@@ -128,7 +131,7 @@ test('restarts the log search for the connector the page now shows', async () =>
   rerender(<KafkaConnectorDetails clusterName="cluster" connector="other" matchedPath="/" />);
 
   expect(lastLogFilter()).toBe('return key == "other";');
-  expect(exampleSearch?.stopSearch).toHaveBeenCalled();
+  expect(exampleSearch?.stopSearch).toHaveBeenCalledWith();
 });
 
 test('refreshing the logs stops the running search and starts a new one', async () => {
@@ -139,6 +142,51 @@ test('refreshing the logs stops the running search and starts a new one', async 
   await user.click(screen.getByRole('button', { name: 'Refresh logs' }));
 
   expect(logSearches.at(-1)).not.toBe(firstSearch);
-  expect(firstSearch?.stopSearch).toHaveBeenCalled();
+  expect(firstSearch?.stopSearch).toHaveBeenCalledWith();
   expect(lastLogFilter()).toBe('return key == "example";');
+});
+
+test('a stopped log search cannot mark its replacement complete', async () => {
+  const user = userEvent.setup();
+  await openExampleLogs(user);
+  await user.click(screen.getByRole('button', { name: 'Refresh logs' }));
+  const [stopped, current] = logSearches;
+
+  await act(() => stopped.finish());
+  expect(screen.queryByText('No messages')).not.toBeInTheDocument();
+
+  await act(() => current.finish());
+  expect(await screen.findByText('No messages')).toBeInTheDocument();
+});
+
+function clusterWithTask(): ClusterConnectors {
+  return {
+    clusterName: 'west coast',
+    clusterAddress: 'broker:9092',
+    clusterInfo: { version: '3.9.0', commit: 'example', kafka_cluster_id: 'demo' },
+    totalConnectors: 1,
+    runningConnectors: 1,
+    allowedActions: ['all'],
+    connectors: [
+      {
+        ...connectorNamed('orders/archive'),
+        totalTasks: 1,
+        runningTasks: 1,
+        tasks: [{ taskId: 0, state: 'RUNNING', workerId: 'worker:8083' }],
+      },
+    ],
+  };
+}
+
+test('reaches a connector from Tasks with Tab and Enter, encoding each route segment', async () => {
+  const user = userEvent.setup();
+  const navigate = rs.spyOn(appGlobal, 'historyPush').mockReturnValue(undefined);
+  useApiStore.setState({ connectConnectors: { isConfigured: true, clusters: [clusterWithTask()] } });
+  render(<TabKafkaConnect />);
+  await user.click(screen.getByRole('tab', { name: 'Tasks' }));
+  screen.getByRole('button', { name: 'Worker' }).focus();
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'orders/archive' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(navigate).toHaveBeenCalledWith('/connect-clusters/west%20coast/orders%2Farchive');
 });

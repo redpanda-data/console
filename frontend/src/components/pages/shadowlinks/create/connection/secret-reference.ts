@@ -11,6 +11,6 @@
 
 const SECRET_REFERENCE_REGEX = /^\$\{secrets\.([^}]+)\}$/;
 
-export const extractSecretId = (raw: string | undefined): string => raw?.match(SECRET_REFERENCE_REGEX)?.[1] ?? '';
+export const extractSecretId = (raw: string | undefined): string => SECRET_REFERENCE_REGEX.exec(raw ?? '')?.[1] ?? '';
 
 export const toSecretReference = (id: string): string => `\${secrets.${id}}`;

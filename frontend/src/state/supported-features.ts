@@ -19,6 +19,7 @@
 import { create } from 'zustand';
 
 import type { EndpointCompatibility } from './rest-interfaces';
+import { isNonEmptyString } from '../utils/string-utils';
 
 export type FeatureEntry = {
   endpoint: string;
@@ -153,7 +154,7 @@ function computeSupported(f: FeatureEntry, c: EndpointCompatibility | null): { s
 export function isSupported(f: FeatureEntry): boolean {
   const state = useSupportedFeaturesStore.getState();
   const result = computeSupported(f, state.endpointCompatibility);
-  if (result.error) {
+  if (isNonEmptyString(result.error)) {
     state.addFeatureError(result.error);
   }
   return result.supported;
@@ -162,9 +163,9 @@ export function isSupported(f: FeatureEntry): boolean {
 /**
  * A list of features we should hide instead of showing a disabled message.
  */
-const HIDE_IF_NOT_SUPPORTED_FEATURES = [Feature.GetQuotas, Feature.SQLService];
+const HIDE_IF_NOT_SUPPORTED_FEATURES = new Set<FeatureEntry>([Feature.GetQuotas, Feature.SQLService]);
 export function shouldHideIfNotSupported(f: FeatureEntry): boolean {
-  return HIDE_IF_NOT_SUPPORTED_FEATURES.includes(f);
+  return HIDE_IF_NOT_SUPPORTED_FEATURES.has(f);
 }
 
 /** Compute all feature flags from endpoint compatibility data */
@@ -172,7 +173,7 @@ function computeAllFeatures(c: EndpointCompatibility | null) {
   const errors: string[] = [];
   const compute = (f: FeatureEntry) => {
     const result = computeSupported(f, c);
-    if (result.error) {
+    if (isNonEmptyString(result.error)) {
       errors.push(result.error);
     }
     return result.supported;

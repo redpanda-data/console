@@ -9,7 +9,7 @@ async function attemptBeforeDeadline<T>(assertion: () => T | Promise<T>, remaini
   try {
     return await Promise.race([
       Promise.resolve().then(assertion),
-      new Promise<never>((_, reject) => {
+      new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error(`Assertion did not pass within ${timeout}ms`)),
           Math.max(0, remaining)
@@ -45,7 +45,9 @@ export function retryAssertion<T>(
 export async function step<T>(name: string, action: () => T | Promise<T>): Promise<T> {
   try {
     return await action();
-  } catch (cause) {
-    throw new Error(`Step failed: ${name}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+  } catch (error) {
+    throw new Error(`Step failed: ${name}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
   }
 }

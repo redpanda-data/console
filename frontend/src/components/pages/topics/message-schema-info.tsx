@@ -13,6 +13,7 @@ import { Link as RouterLink } from '@tanstack/react-router';
 import { CopyButton } from 'components/redpanda-ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { Link } from 'components/redpanda-ui/components/typography';
+import { isNonEmptyString } from 'utils/string-utils';
 
 import { useSchemaUsagesByIdQuery } from '../../../react-query/api/schema-registry';
 import type { Payload, SchemaVersion } from '../../../state/rest-interfaces';
@@ -27,7 +28,7 @@ export function describeSchemaLocator(payload: Pick<Payload, 'schemaGuid' | 'sch
     return;
   }
   const place = payload.schemaIdLocation === 'header' ? 'in the record header' : 'in the payload';
-  return payload.schemaGuid ? `from the GUID ${place}` : place;
+  return isNonEmptyString(payload.schemaGuid) ? `from the GUID ${place}` : place;
 }
 
 /** What the record carries and where, for example "GUID in header". */
@@ -35,7 +36,7 @@ export function describeRecordLocator(payload: Pick<Payload, 'schemaGuid' | 'sch
   if (!payload.schemaIdLocation) {
     return;
   }
-  return `${payload.schemaGuid ? 'GUID' : 'ID'} in ${payload.schemaIdLocation}`;
+  return `${isNonEmptyString(payload.schemaGuid) ? 'GUID' : 'ID'} in ${payload.schemaIdLocation}`;
 }
 
 /** A schema GUID with a copy button. */
@@ -63,7 +64,7 @@ type SchemaInfoProps = {
 /** The schema that decoded a key or value: its subject, ID, GUID and where the record carries it. */
 export const SchemaInfo = ({ payload, subject, lookupFailed, testId }: SchemaInfoProps) => {
   const locator = describeSchemaLocator(payload);
-  const noSubject = lookupFailed ? SUBJECT_LOOKUP_FAILED : UNKNOWN_SUBJECT;
+  const noSubject = lookupFailed === true ? SUBJECT_LOOKUP_FAILED : UNKNOWN_SUBJECT;
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
       <div>
@@ -82,9 +83,9 @@ export const SchemaInfo = ({ payload, subject, lookupFailed, testId }: SchemaInf
       </div>
       <div className="text-sm text-muted-foreground">
         ID {payload.schemaId}
-        {locator ? `, ${locator}` : ''}
+        {locator === undefined ? '' : `, ${locator}`}
       </div>
-      {payload.schemaGuid ? (
+      {isNonEmptyString(payload.schemaGuid) ? (
         <div className="flex items-center gap-1 text-sm text-muted-foreground">
           <span>GUID</span>
           <SchemaGuid guid={payload.schemaGuid} />
@@ -98,7 +99,7 @@ export const SchemaInfo = ({ payload, subject, lookupFailed, testId }: SchemaInf
 export function useSchemaSubject(payload: Payload): { subject?: SchemaVersion; lookupFailed: boolean } {
   const { data: subjects, isError } = useSchemaUsagesByIdQuery(payload.schemaId > 0 ? payload.schemaId : null);
   // The same schema ID can name different schemas in different contexts.
-  const subject = subjects?.length ? pickSubjectForContext(subjects, payload.schemaContext ?? '.') : undefined;
+  const subject = pickSubjectForContext(subjects ?? [], payload.schemaContext ?? '.');
   return { subject, lookupFailed: isError };
 }
 

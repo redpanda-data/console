@@ -14,9 +14,7 @@
  * Provides sidebar item generation and visibility management.
  */
 
-import type { LucideIcon } from 'lucide-react';
 import { Database } from 'lucide-react';
-import type { JSX, ReactNode, SVGProps } from 'react';
 
 import { type AppFeature, AppFeatures } from './env';
 import {
@@ -33,9 +31,10 @@ import {
   ShieldCheckIcon,
   ShieldIcon,
 } from '../components/icons';
-import { isEmbedded, isFeatureFlagEnabled, isServerless } from '../config';
+import { isEmbedded, isFeatureFlagEnabled, isServerless } from '../runtime-config';
 import { api } from '../state/backend-api';
 import { Feature, isSupported, shouldHideIfNotSupported } from '../state/supported-features';
+import type { SidebarIconComponent } from '../types/navigation';
 
 const SidebarSection = {
   STREAMING: 'Streaming',
@@ -44,13 +43,11 @@ const SidebarSection = {
 
 type SidebarSectionName = (typeof SidebarSection)[keyof typeof SidebarSection];
 
-type SidebarItemIcon = LucideIcon | ((props: SVGProps<SVGSVGElement>) => JSX.Element);
-
 // Shape the sidebar renders each nav link from. Grouping lives on SidebarGroupedItems, not here.
 type NavLinkProps = {
   title: string;
   to: string;
-  icon: SidebarItemIcon;
+  icon: SidebarIconComponent;
   isDisabled?: boolean;
   disabledText?: string;
 };
@@ -58,8 +55,8 @@ type NavLinkProps = {
 // Sidebar item definition
 export type SidebarItem = {
   path: string;
-  title: string | ReactNode;
-  icon?: SidebarItemIcon;
+  title: string;
+  icon?: SidebarIconComponent;
   visibilityCheck?: () => MenuItemState;
   group: SidebarSectionName;
 };
@@ -301,10 +298,10 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
 ];
 
 // Routes that should be hidden in embedded mode
-const routesIgnoredInEmbedded = ['/overview', '/reassign-partitions', '/admin'];
+const routesIgnoredInEmbedded = new Set(['/overview', '/reassign-partitions', '/admin']);
 
 // Routes that should be hidden in serverless mode
-const routesIgnoredInServerless = ['/overview', '/quotas', '/reassign-partitions', '/admin', '/transforms'];
+const routesIgnoredInServerless = new Set(['/overview', '/quotas', '/reassign-partitions', '/admin', '/transforms']);
 
 /** Nav link for one sidebar item, or null when it has no icon or is not visible. */
 function processSidebarItem(item: SidebarItem): NavLinkProps | null {
@@ -321,7 +318,7 @@ function processSidebarItem(item: SidebarItem): NavLinkProps | null {
   const disabledText = getDisabledText(visibility.disabledReasons);
 
   return {
-    title: String(item.title),
+    title: item.title,
     to: item.path,
     icon: item.icon,
     isDisabled: !isEnabled,
@@ -369,10 +366,13 @@ export function createGroupedSidebarItems(): SidebarGroupedItems[] {
     }
   }
 
-  return SECTION_ORDER.map((section) => ({
-    group: section,
-    items: groupMap.get(section) ?? [],
-  })).filter((g) => g.items.length > 0);
+  return SECTION_ORDER.flatMap((section) => {
+    const sidebarGroup = {
+      group: section,
+      items: groupMap.get(section) ?? [],
+    };
+    return sidebarGroup.items.length > 0 ? [sidebarGroup] : [];
+  });
 }
 
 /**
@@ -381,7 +381,7 @@ export function createGroupedSidebarItems(): SidebarGroupedItems[] {
  */
 export function getEmbeddedAvailableRoutes(): SidebarItem[] {
   return SIDEBAR_ITEMS.filter((x) => x.icon !== null && x.icon !== undefined) // Routes without icon are "nested"
-    .filter((x) => !routesIgnoredInEmbedded.includes(x.path)) // Things that should not be visible in embedded/cloud mode
+    .filter((x) => !routesIgnoredInEmbedded.has(x.path)) // Things that should not be visible in embedded/cloud mode
     .filter((x) => {
       if (x.visibilityCheck) {
         const state = x.visibilityCheck();
@@ -389,7 +389,7 @@ export function getEmbeddedAvailableRoutes(): SidebarItem[] {
       }
       return true;
     })
-    .filter((x) => !(isServerless() && routesIgnoredInServerless.includes(x.path)));
+    .filter((x) => !(isServerless() && routesIgnoredInServerless.has(x.path)));
 }
 
 // Re-export types for backwards compatibility

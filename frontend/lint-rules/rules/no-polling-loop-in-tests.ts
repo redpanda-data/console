@@ -5,11 +5,7 @@ import { isTestCode } from '../test-code.ts';
 import { isWait } from '../waits.ts';
 
 type Loop =
-  | ESTree.DoWhileStatement
-  | ESTree.ForInStatement
-  | ESTree.ForOfStatement
-  | ESTree.ForStatement
-  | ESTree.WhileStatement;
+  ESTree.DoWhileStatement | ESTree.ForInStatement | ESTree.ForOfStatement | ESTree.ForStatement | ESTree.WhileStatement;
 
 const COUNTER_OPERATORS = new Set(['<', '<=', '>', '>=']);
 const COLLECTION_SIZES = new Set(['length', 'size']);

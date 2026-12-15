@@ -12,7 +12,7 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type Transport } from '@connectrpc/connect';
 import { callUnaryMethod, createConnectQueryKey, useQuery, useTransport } from '@connectrpc/connect-query';
-import { type QueryClient, useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type UseQueryResult, useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   type BrokerProgress,
   type FencePhase,
@@ -28,7 +28,10 @@ import {
   UNFENCED_SUMMARY,
 } from 'components/cluster-fence/cluster-fence-model';
 import { isEmbedded, isFeatureFlagEnabled, isServerless } from 'config';
-import type { GetClusterFenceStatusResponse } from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
+import type {
+  GetClusterFenceBrokerStatusResponse,
+  GetClusterFenceStatusResponse,
+} from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
 import {
   fence,
   getClusterFenceBrokerStatus,
@@ -109,17 +112,8 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
     () => (brokers.length > 0 ? brokers.map((broker) => broker.nodeId) : [undefined]),
     [brokers]
   );
-  const results = useQueries({
-    queries: targets.map((nodeId) => ({
-      queryKey: ['cluster-fence-broker-status', nodeId ?? 'self', since],
-      queryFn: () => callUnaryMethod(transport, getClusterFenceBrokerStatus, { nodeId }),
-      enabled,
-      retry: false,
-      refetchInterval: NO_LEADER_POLL_MS,
-    })),
-  });
-  return useMemo<BrokerOwnCopy[]>(
-    () =>
+  const combine = useCallback(
+    (results: UseQueryResult<GetClusterFenceBrokerStatusResponse>[]): BrokerOwnCopy[] =>
       enabled
         ? results.map((result, index) => {
             const broker = result.data?.broker;
@@ -137,8 +131,26 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
             };
           })
         : [],
-    [enabled, results, targets]
+    [enabled, targets]
   );
+  return useQueries({
+    queries: targets.map((nodeId) => ({
+      queryKey: [
+        ...createConnectQueryKey({
+          schema: getClusterFenceBrokerStatus,
+          transport,
+          input: { nodeId },
+          cardinality: 'finite',
+        }),
+        since,
+      ],
+      queryFn: () => callUnaryMethod(transport, getClusterFenceBrokerStatus, { nodeId }),
+      enabled,
+      retry: false,
+      refetchInterval: NO_LEADER_POLL_MS,
+    })),
+    combine,
+  });
 };
 
 /**
@@ -147,8 +159,8 @@ const useBrokerOwnCopies = (enabled: boolean, brokers: BrokerProgress[], since: 
  * guards don't drop while the copies load or can't be read.
  */
 const ownCopiesBlock = (copies: BrokerOwnCopy[], lastRead: FenceSummary | undefined): boolean =>
-  copies.some((copy) => copy.phase && isBlockingPhase(copy.phase)) ||
-  (lastRead !== undefined && isBlockingPhase(lastRead.phase) && !copies.every((copy) => copy.phase));
+  copies.some((copy) => copy.phase !== undefined && isBlockingPhase(copy.phase)) ||
+  (lastRead !== undefined && isBlockingPhase(lastRead.phase) && copies.some((copy) => copy.phase === undefined));
 
 /** The status query, polled at the pace the fence's state calls for. */
 const useClusterFenceStatusRead = (available: boolean) =>
@@ -366,14 +378,14 @@ export const describeClusterFenceReadError = (error: unknown): string => {
   if (!(error instanceof ConnectError)) {
     return describeClusterFenceError(error);
   }
-  switch (error.code) {
-    case Code.PermissionDenied:
-      return 'You don’t have permission to view this cluster’s fence.';
-    case Code.Unavailable:
-      return 'This cluster has no controller leader right now, so its fence can’t be read. Console keeps trying.';
-    case Code.DeadlineExceeded:
-      return 'The cluster didn’t answer in time.';
-    default:
-      return describeClusterFenceError(error);
+  if (error.code === Code.PermissionDenied) {
+    return 'You don’t have permission to view this cluster’s fence.';
   }
+  if (error.code === Code.Unavailable) {
+    return 'This cluster has no controller leader right now, so its fence can’t be read. Console keeps trying.';
+  }
+  if (error.code === Code.DeadlineExceeded) {
+    return 'The cluster didn’t answer in time.';
+  }
+  return describeClusterFenceError(error);
 };

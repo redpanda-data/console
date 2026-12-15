@@ -24,10 +24,11 @@ const quotaBatch = (label: string): QuotaBatch => ({ label, prefix: `${label}-${
  */
 const createNumberedQuotas = async (batch: QuotaBatch, count: number, producerByteRate: number) => {
   const quotaIds = Array.from({ length: count }, (_, i) => `${batch.prefix}-${(i + 1).toString().padStart(3, '0')}`);
-  await quotaIds.reduce<Promise<unknown>>(
+  const createQuotas: Promise<unknown> = quotaIds.reduce<Promise<unknown>>(
     (previousQuota, clientId) => previousQuota.then(() => createClientIdQuota({ clientId, producerByteRate })),
     Promise.resolve()
   );
+  await createQuotas;
   return quotaIds;
 };
 

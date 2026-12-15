@@ -21,7 +21,7 @@ import { base64ToUInt8Array, encodeBase64 } from '../../../../utils/utils';
 import { formatPipelineError } from '../errors';
 
 // Regex for validating secret ID format
-const SECRET_NAME_REGEX = /^[A-Za-z][A-Za-z0-9_]*$/;
+const SECRET_NAME_REGEX = /^[A-Z][A-Z0-9_]*$/i;
 const SECRET_NAME_MAX_LENGTH = 255;
 
 // Returns the validation message for a secret name, or '' when it is empty or valid.
@@ -57,11 +57,11 @@ const createSecret = (secretId: string, secretValue: string) =>
       await rpcnSecretManagerApi.refreshSecrets(true);
       return true;
     })
-    .catch((err) => {
+    .catch((error: unknown) => {
       showToast({
         status: 'error',
         title: 'Failed to create secret',
-        description: formatPipelineError(err),
+        description: formatPipelineError(error),
       });
       return false;
     });

@@ -12,14 +12,14 @@ function buildFederatedRemote(react19: boolean): Promise<void> {
     stdio: 'inherit',
   });
 
-  return new Promise((resolveBuild, rejectBuild) => {
-    child.once('error', rejectBuild);
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
     child.once('exit', (code) => {
       if (code === 0) {
-        resolveBuild();
+        resolve();
         return;
       }
-      rejectBuild(new Error(`federation remote build exited with code ${code ?? 'unknown'}`));
+      reject(new Error(`federation remote build exited with code ${code ?? 'unknown'}`));
     });
   });
 }
