@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 
 import { KafkaConnectorDetails } from './connector-details';
+import { TabKafkaConnect } from './kafka-connect-tab';
+import { appGlobal } from '../../../state/app-global';
 import { type MessageSearchRequest, useApiStore } from '../../../state/backend-api';
 import { ConnectClusterStore } from '../../../state/connect/state';
 import type { Topic, TopicMessage } from '../../../state/rest-interfaces';
@@ -155,4 +157,36 @@ test('a stopped log search cannot mark its replacement complete', async () => {
 
   await act(() => current.finish());
   expect(await screen.findByText('No messages')).toBeInTheDocument();
+});
+
+function clusterWithTask(): ClusterConnectors {
+  return {
+    clusterName: 'west coast',
+    clusterAddress: 'broker:9092',
+    clusterInfo: { version: '3.9.0', commit: 'example', kafka_cluster_id: 'demo' },
+    totalConnectors: 1,
+    runningConnectors: 1,
+    allowedActions: ['all'],
+    connectors: [
+      {
+        ...connectorNamed('orders/archive'),
+        totalTasks: 1,
+        runningTasks: 1,
+        tasks: [{ taskId: 0, state: 'RUNNING', workerId: 'worker:8083' }],
+      },
+    ],
+  };
+}
+
+test('reaches a connector from Tasks with Tab and Enter, encoding each route segment', async () => {
+  const user = userEvent.setup();
+  const navigate = rs.spyOn(appGlobal, 'historyPush').mockReturnValue(undefined);
+  useApiStore.setState({ connectConnectors: { isConfigured: true, clusters: [clusterWithTask()] } });
+  render(<TabKafkaConnect />);
+  await user.click(screen.getByRole('tab', { name: 'Tasks' }));
+  screen.getByRole('button', { name: 'Worker' }).focus();
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'orders/archive' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(navigate).toHaveBeenCalledWith('/connect-clusters/west%20coast/orders%2Farchive');
 });
