@@ -875,7 +875,18 @@ function parseObjectComponent(
   if (childNodes.length === 0) {
     return childlessComponentNodes(componentName, config, ctx);
   }
-  return [withBranchMeta(makeGroup(componentName, ctx), componentName, config), ...childNodes];
+  return [withResourceRef(withBranchMeta(makeGroup(componentName, ctx), componentName, config), config), ...childNodes];
+}
+
+// A container names a resource too, e.g. `cached` its `cache`.
+function withResourceRef(group: PipelineFlowNode, config: Record<string, unknown>): PipelineFlowNode {
+  const candidates = extractRefCandidates(config);
+  const ref = extractResourceRef(config);
+  return {
+    ...group,
+    ...(ref ? { resourceRef: ref } : {}),
+    ...(candidates ? { resourceRefCandidates: candidates } : {}),
+  };
 }
 
 // A `workflow`: its branches (keyed by name) fan out, each a `branch`-like sub-pipeline. A branch has
@@ -932,7 +943,7 @@ function childlessComponentNodes(
   if (!NESTED_PROC_CONTAINERS.has(componentName)) {
     return [makeLeaf(componentName, ctx, config)];
   }
-  const group = withBranchMeta(makeGroup(componentName, ctx), componentName, config);
+  const group = withResourceRef(withBranchMeta(makeGroup(componentName, ctx), componentName, config), config);
   group.insertSlot = { containerPath: [...ctx.path, componentName, 'processors'], accepts: 'processor' };
   return [group];
 }

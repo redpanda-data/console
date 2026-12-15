@@ -1693,6 +1693,25 @@ cache_resources:
       expect(resource?.usedByCount).toBe(2);
     });
 
+    it('links a container to the resource it names, e.g. `cached` its cache', () => {
+      const yaml = `pipeline:
+  processors:
+    - cached:
+        cache: speeds
+        key: k
+        processors:
+          - mapping: root = this
+cache_resources:
+  - label: speeds
+    memory: {}`;
+      const { nodes } = parsePipelineFlowTree(yaml);
+      const cached = nodes.find((n) => n.label === 'cached');
+      expect(cached).toMatchObject({ kind: 'group', resourceRef: 'speeds' });
+      expect(nodes.find((n) => n.labelText === 'speeds')?.usedByCount).toBe(1);
+      const layout = computeGraphLayout(nodes);
+      expect(layout.rfEdges.some((e) => e.id === `ref-${cached?.id}-resource-cache_resources-0`)).toBe(true);
+    });
+
     it('links a node to the resource it names, and a resource to the nodes naming it', () => {
       const yaml = `pipeline:
   processors:
