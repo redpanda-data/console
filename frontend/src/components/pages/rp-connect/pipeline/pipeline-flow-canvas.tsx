@@ -14,6 +14,7 @@ import {
   BackgroundVariant,
   Controls,
   type Edge,
+  type FitViewOptions,
   type Node,
   type NodeChange,
   ReactFlow,
@@ -21,6 +22,7 @@ import {
   useReactFlow,
   useStore,
   useStoreApi,
+  type Viewport,
   ViewportPortal,
 } from '@xyflow/react';
 import { cn } from 'components/redpanda-ui/lib/utils';
@@ -532,30 +534,64 @@ export function startViewport(nodes: Node[], bounds: FlowRect, height: number) {
   return { x: START_INSET_PX - bounds.x * zoom, y: height / 2 - centreY * zoom, zoom };
 }
 
-// Frames the graph in a `width`×`height` pane; false while the pane or nodes are unmeasured.
-function frameGraph(flow: ReturnType<typeof useReactFlow>, width: number, height: number): boolean {
+// Space kept between the legend's top and the first view's cards, past its own bottom offset.
+const LEGEND_CLEARANCE_PX = 20;
+
+// The bottom strip of the pane the legend covers.
+const legendInset = (legend: HTMLElement | null): number =>
+  legend?.offsetHeight ? legend.offsetHeight + LEGEND_CLEARANCE_PX : 0;
+
+const sameViewport = (a: Viewport, b: Viewport): boolean =>
+  Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.zoom - b.zoom) < 0.001;
+
+// Frames the graph in a `width`×`height` pane, above the bottom `inset` the legend covers; nothing
+// while the pane or nodes are unmeasured.
+function frameGraph(
+  flow: ReturnType<typeof useReactFlow>,
+  width: number,
+  height: number,
+  inset: number
+): Promise<boolean> | undefined {
   const bounds = flow.getNodesBounds(flow.getNodes());
-  if (!(width > 0 && height > 0 && bounds.width > 0 && bounds.height > 0)) {
-    return false;
+  const usable = height - inset;
+  if (!(width > 0 && usable > 0 && bounds.width > 0 && bounds.height > 0)) {
+    return;
   }
   // Too big to fit legibly: open at its start, readable; the rest is a pan (or Fit view) away.
-  if (fitZoomOf(bounds, width, height) < READABLE_FIT_ZOOM) {
-    flow.setViewport(startViewport(flow.getNodes(), bounds, height)).catch(reportViewportMoveFailure);
-  } else {
-    // Small graphs stay capped so a few nodes aren't blown up.
-    flow.fitView({ padding: FIT_PADDING, maxZoom: 1 }).catch(reportViewportMoveFailure);
+  if (fitZoomOf(bounds, width, usable) < READABLE_FIT_ZOOM) {
+    return flow.setViewport(startViewport(flow.getNodes(), bounds, usable));
   }
-  return true;
+  // Small graphs stay capped so a few nodes aren't blown up.
+  return flow.fitView({ padding: fitPadding(height, inset), maxZoom: 1 });
+}
+
+// The plain fit padding, with the bottom raised to `inset` where that is more.
+export function fitPadding(height: number, inset: number): FitViewOptions['padding'] {
+  const side = (height - height / (1 + FIT_PADDING)) / 2;
+  return inset > side ? { x: FIT_PADDING, top: FIT_PADDING, bottom: `${inset}px` } : FIT_PADDING;
 }
 
 // Frame the graph on first load: centered and zoomed to fit, or at its start when that is too small
 // to read. Retries each frame until pane size and node bounds are real, so it fires ASAP rather than
-// waiting for a later resize (a visible "snap").
-function FitOnInit() {
+// waiting for a later resize (a visible "snap"). The legend can appear (metrics load) or resize
+// after that: it frames again for it, unless the view has been moved since.
+function FitOnInit({ legendRef }: { legendRef: RefObject<HTMLDivElement | null> }) {
   const nodeCount = useStore((s) => s.nodes.length);
   const storeApi = useStoreApi();
   const flow = useReactFlow();
   const doneRef = useRef(false);
+  // The view this last set.
+  const placedRef = useRef<Viewport | null>(null);
+  const frame = useCallback(() => {
+    const { width, height } = storeApi.getState();
+    const moved = frameGraph(flow, width, height, legendInset(legendRef.current));
+    moved
+      ?.then(() => {
+        placedRef.current = flow.getViewport();
+      })
+      .catch(reportViewportMoveFailure);
+    return moved !== undefined;
+  }, [storeApi, flow, legendRef]);
   useEffect(() => {
     if (doneRef.current || nodeCount === 0) {
       return;
@@ -563,8 +599,7 @@ function FitOnInit() {
     let raf = 0;
     let tries = 0;
     const place = () => {
-      const { width, height } = storeApi.getState();
-      if (frameGraph(flow, width, height)) {
+      if (frame()) {
         doneRef.current = true;
         return;
       }
@@ -575,7 +610,21 @@ function FitOnInit() {
     };
     raf = requestAnimationFrame(place);
     return () => cancelAnimationFrame(raf);
-  }, [nodeCount, storeApi, flow]);
+  }, [nodeCount, frame]);
+  useEffect(() => {
+    const legend = legendRef.current;
+    if (!legend || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      const placed = placedRef.current;
+      if (placed && sameViewport(placed, flow.getViewport())) {
+        frame();
+      }
+    });
+    observer.observe(legend);
+    return () => observer.disconnect();
+  }, [legendRef, flow, frame]);
   return null;
 }
 
@@ -1181,47 +1230,62 @@ const LegendItem = ({ swatch, children }: { swatch: ReactNode; children: ReactNo
 );
 
 // Explains the diagram vocabulary; only the kinds present in the current diagram are listed.
-function FlowLegend({ flags, extra }: { flags: LegendFlags; extra?: ReactNode }) {
+function FlowLegend({
+  flags,
+  extra,
+  ref,
+}: {
+  flags: LegendFlags;
+  extra?: ReactNode;
+  ref?: RefObject<HTMLDivElement | null>;
+}) {
   const open = useCanvasViewPrefs((s) => s.legendOpen);
   const setOpen = useCanvasViewPrefs((s) => s.setLegendOpen);
-  if (!(flags.condition || flags.error || flags.reference || extra)) {
-    return null;
-  }
+  const empty = !(flags.condition || flags.error || flags.reference || extra);
   return (
+    // Mounted even when empty, so the first fit can see it appear.
     <div
-      className="nodrag nopan absolute bottom-3 left-3 z-10 flex max-w-[min(20rem,calc(100%-1.5rem))] flex-col rounded-md border border-border bg-background/90 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm"
-      data-testid="flow-legend"
+      className={cn(
+        'nodrag nopan absolute bottom-3 left-3 z-10 flex max-w-[min(20rem,calc(100%-1.5rem))] flex-col rounded-md border border-border bg-background/90 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm',
+        empty && 'hidden'
+      )}
+      data-testid={empty ? undefined : 'flow-legend'}
+      ref={ref}
     >
-      <button
-        aria-expanded={open}
-        className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-2xs font-semibold tracking-wide text-muted-foreground/80 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-        onClick={() => setOpen(!open)}
-        type="button"
-      >
-        Legend
-        <span className={cn('flex transition-transform', open ? '' : '-rotate-90')}>
-          <ChevronDown className="size-3" />
-        </span>
-      </button>
-      {open ? (
-        <div className="flex flex-col gap-1.5 px-2.5 pb-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <LegendItem swatch={<LegendSwatch color="var(--color-primary)" />}>Flow</LegendItem>
-            {flags.condition ? (
-              <LegendItem swatch={<LegendChipSwatch color="var(--color-warning)" />}>Routing</LegendItem>
-            ) : null}
-            {flags.error ? (
-              <LegendItem swatch={<LegendSwatch color="var(--color-destructive)" dashed />}>Error path</LegendItem>
-            ) : null}
-            {flags.reference ? (
-              <LegendItem swatch={<LegendSwatch color="var(--color-muted-foreground)" dashed />}>
-                Uses resource
-              </LegendItem>
-            ) : null}
-          </div>
-          {extra}
-        </div>
-      ) : null}
+      {empty ? null : (
+        <>
+          <button
+            aria-expanded={open}
+            className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-2xs font-semibold tracking-wide text-muted-foreground/80 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            onClick={() => setOpen(!open)}
+            type="button"
+          >
+            Legend
+            <span className={cn('flex transition-transform', open ? '' : '-rotate-90')}>
+              <ChevronDown className="size-3" />
+            </span>
+          </button>
+          {open ? (
+            <div className="flex flex-col gap-1.5 px-2.5 pb-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <LegendItem swatch={<LegendSwatch color="var(--color-primary)" />}>Flow</LegendItem>
+                {flags.condition ? (
+                  <LegendItem swatch={<LegendChipSwatch color="var(--color-warning)" />}>Routing</LegendItem>
+                ) : null}
+                {flags.error ? (
+                  <LegendItem swatch={<LegendSwatch color="var(--color-destructive)" dashed />}>Error path</LegendItem>
+                ) : null}
+                {flags.reference ? (
+                  <LegendItem swatch={<LegendSwatch color="var(--color-muted-foreground)" dashed />}>
+                    Uses resource
+                  </LegendItem>
+                ) : null}
+              </div>
+              {extra}
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -1443,8 +1507,10 @@ function useCanvasZoom() {
   // Interactive zoom-out floor — lowered for graphs too big to fit at MIN_ZOOM (MinZoomController).
   const [minZoom, setMinZoom] = useState(MIN_ZOOM);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // The legend, which the first fit keeps clear of.
+  const legendRef = useRef<HTMLDivElement>(null);
   useZoomCursor(zoomMode, wrapperRef);
-  return { wrapperRef, zoomMode, setZoomMode, minZoom, setMinZoom };
+  return { wrapperRef, legendRef, zoomMode, setZoomMode, minZoom, setMinZoom };
 }
 
 type DecoratedNodesOptions = Omit<CanvasCallbacks, 'collapsedIds' | 'toggleCollapse' | 'previousIds'> & {
@@ -1590,7 +1656,7 @@ export function PipelineFlowCanvas({
 }: PipelineFlowCanvasProps) {
   // Hovering a node lights up its (otherwise faint) resource-reference edges.
   const [hoveredNodeId, setHoveredNodeId] = useState<string | undefined>();
-  const { wrapperRef, zoomMode, setZoomMode, minZoom, setMinZoom } = useCanvasZoom();
+  const { wrapperRef, legendRef, zoomMode, setZoomMode, minZoom, setMinZoom } = useCanvasZoom();
   // Must be told: react-flow stamps a bare `light`/`dark` class, and its `light` default re-declares
   // the light palette over the whole subtree.
   const appearance = useThemeAppearance();
@@ -1716,14 +1782,14 @@ export function PipelineFlowCanvas({
             selectedId={selectedNodeId}
             tryCatchPairs={tryCatchPairs}
           />
-          <FitOnInit />
+          <FitOnInit legendRef={legendRef} />
           <MinZoomController graphHeight={contentHeight} graphWidth={contentWidth} onChange={setMinZoom} />
           <KeepSelectionInView focusToken={focusToken} selectedNodeId={selectedNodeId} />
           <FocusNode nodeId={focusNodeId} token={focusToken} />
           <ZoomTool minZoom={minZoom} mode={zoomMode} setMode={setZoomMode} />
         </ReactFlow>
       </ReactFlowProvider>
-      <FlowLegend extra={stepMetrics?.legend} flags={legend} />
+      <FlowLegend extra={stepMetrics?.legend} flags={legend} ref={legendRef} />
     </div>
   );
 }

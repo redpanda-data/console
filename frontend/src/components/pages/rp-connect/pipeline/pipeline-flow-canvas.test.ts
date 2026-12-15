@@ -13,6 +13,7 @@ import type { Edge, Node } from '@xyflow/react';
 
 import {
   decorateEdges,
+  fitPadding,
   fitZoomOf,
   injectNodeData,
   regionGeometry,
@@ -275,6 +276,13 @@ describe('opening view', () => {
   it('fits a short graph at the zoom a padded fit takes', () => {
     // 1000×400 flow in a 1200×600 pane: width-bound, 1200 / 1200.
     expect(fitZoomOf({ x: 0, y: 0, width: 1000, height: 400 }, 1200, 600)).toBeCloseTo(1);
+  });
+
+  it('raises the bottom padding of a fit to clear the legend', () => {
+    // A 600 px pane pads each side 50 px; a 120 px legend needs more at the bottom.
+    expect(fitPadding(600, 120)).toEqual({ x: 0.2, top: 0.2, bottom: '120px' });
+    expect(fitPadding(600, 40)).toBe(0.2);
+    expect(fitPadding(600, 0)).toBe(0.2);
   });
 
   it('opens a long graph at its first top-level card, readable, centred on the whole graph', () => {
