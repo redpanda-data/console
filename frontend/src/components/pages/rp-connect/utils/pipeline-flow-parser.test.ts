@@ -1882,8 +1882,9 @@ describe('summarizeComponent', () => {
     ]);
   });
 
-  it('handles bare-string configs like mappings', () => {
+  it('handles bare-string configs like mappings, and the resource a `resource:` runs', () => {
     expect(summarizeComponent('mapping', 'root = this.foo')).toEqual([{ label: 'expr', value: 'root = this.foo' }]);
+    expect(summarizeComponent('resource', 'normalize')).toEqual([{ label: 'runs', value: 'normalize' }]);
   });
 
   it('falls back to the first scalar fields for unknown components', () => {

@@ -97,11 +97,19 @@ describe('componentConfigView', () => {
     });
   });
 
-  test('reads long or multi-line strings as code blocks', () => {
+  test('reads long or multi-line strings, and a bare mapping, as code blocks', () => {
     const mapping = spec('mapping', 'processor', field('', 'string'));
     expect(componentConfigView({ mapping: 'root = this\nroot.at = now()\n' }, 'mapping', mapping)).toEqual({
       kind: 'value',
       value: { kind: 'text', text: 'root = this\nroot.at = now()', block: true },
+    });
+    expect(componentConfigView({ mapping: 'root = this' }, 'mapping', mapping)).toEqual({
+      kind: 'value',
+      value: { kind: 'text', text: 'root = this', block: true },
+    });
+    expect(componentConfigView({ resource: 'enrich' }, 'resource')).toEqual({
+      kind: 'value',
+      value: { kind: 'text', text: 'enrich', block: false },
     });
     const long = 'x'.repeat(80);
     expect(rowsOf(componentConfigView({ http_client: { url: long } }, 'http_client', HTTP_CLIENT))[0].value).toEqual({

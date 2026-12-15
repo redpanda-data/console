@@ -210,8 +210,12 @@ export function componentConfigView(
   const siblings = siblingRows(component, componentName);
   // A bare value (a mapping, a resource name, a list of outputs) reads best on its own.
   if (siblings.length === 0 && ((isScalar(inner) && inner !== null) || Array.isArray(inner))) {
-    const [row] = ownRows(inner, componentName, spec?.config);
-    return { kind: 'value', value: row.value };
+    const [{ value }] = ownRows(inner, componentName, spec?.config);
+    // A bare string is code (a mapping), but for a `resource:`, which names one.
+    return {
+      kind: 'value',
+      value: value.kind === 'text' && componentName !== 'resource' ? { ...value, block: true } : value,
+    };
   }
   const rows = [...ownRows(inner, componentName, spec?.config), ...siblings];
   const defaults =

@@ -247,7 +247,13 @@ const NOTHING_SET = 'Nothing set: it runs with its defaults.';
 
 function ConfigFields({ view, hasChildList, link }: { view: ConfigView; hasChildList: boolean; link?: ConfigLink }) {
   if (view.kind === 'value') {
-    return linksTo(view.value, link) ? <ResourceLinkValue link={link} /> : <ValueBody value={view.value} />;
+    return linksTo(view.value, link) ? (
+      <p className="text-body-sm text-muted-foreground">
+        Runs the resource <ResourceLinkValue link={link} />
+      </p>
+    ) : (
+      <ValueBody value={view.value} />
+    );
   }
   // A listed child stands in for the count of it.
   const rows = view.kind === 'fields' ? view.rows.filter((row) => !(hasChildList && row.value.kind === 'nested')) : [];
