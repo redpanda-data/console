@@ -92,6 +92,7 @@ const useShadowLinkUpdateFeedback = (
   controlplaneUpdate: EditShadowLink['controlplaneUpdate']
 ) => {
   const navigate = useNavigate();
+  const updateFailedToastId = `shadowlink-update-failed-${name}`;
 
   // Set up mutation callbacks
   useEffect(() => {
@@ -107,19 +108,25 @@ const useShadowLinkUpdateFeedback = (
   // Handle success/error for mutations
   useEffect(() => {
     if (dataplaneUpdate.isSuccess || controlplaneUpdate.isSuccess) {
+      closeToast(updateFailedToastId);
       showToast({ status: 'success', title: 'Shadow link updated' });
       navigate({ to: `/shadowlinks/${name}` }).catch((error: unknown) => {
         showToast({ status: 'error', title: 'Failed to navigate', description: String(error) });
       });
     }
-  }, [dataplaneUpdate.isSuccess, controlplaneUpdate.isSuccess, navigate, name]);
+  }, [dataplaneUpdate.isSuccess, controlplaneUpdate.isSuccess, navigate, name, updateFailedToastId]);
 
   useEffect(() => {
     const error = dataplaneUpdate.error || controlplaneUpdate.error;
     if (error) {
-      showToast({ status: 'error', title: 'Shadow link update failed', description: error.message });
+      showToast({
+        id: updateFailedToastId,
+        status: 'error',
+        title: 'Shadow link update failed',
+        description: error.message,
+      });
     }
-  }, [dataplaneUpdate.error, controlplaneUpdate.error]);
+  }, [dataplaneUpdate.error, controlplaneUpdate.error, updateFailedToastId]);
 };
 
 const VALIDATION_ERRORS_TOAST_ID = 'shadowlink-validation-errors';
