@@ -23,7 +23,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { RefreshButton } from 'components/ui/refresh-button';
-import { ChevronRight, Gauge } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Area, AreaChart, YAxis } from 'recharts';
@@ -92,12 +92,11 @@ function useAgo(at: number | undefined): string | undefined {
   return seconds < 5 ? 'just now' : `${formatWindow(seconds)} ago`;
 }
 
-function replicasText(replicas: number | undefined): string | undefined {
-  if (replicas === undefined) {
-    return;
-  }
-  return replicas > 1 ? `All ${replicas} replicas` : '1 replica';
-}
+// Only worth saying when the numbers combine several replicas.
+const replicasText = (replicas: number | undefined): string | undefined =>
+  replicas !== undefined && replicas > 1 ? `All ${replicas} replicas` : undefined;
+
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 function statusText(state: StepMetricsState, ago: string | undefined): string {
   switch (state.status) {
@@ -112,13 +111,15 @@ function statusText(state: StepMetricsState, ago: string | undefined): string {
     case 'empty':
       return 'No metrics in this window. Is the pipeline running?';
     default: {
-      return [
-        replicasText(state.model?.replicas),
-        state.window.clamped ? `since the config update ${formatWindow(state.window.seconds)} ago` : undefined,
-        ago ? `updated ${ago}` : undefined,
-      ]
-        .filter(Boolean)
-        .join(' · ');
+      return capitalized(
+        [
+          replicasText(state.model?.replicas),
+          state.window.clamped ? `since the config update ${formatWindow(state.window.seconds)} ago` : undefined,
+          ago ? `updated ${ago}` : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      );
     }
   }
 }
@@ -140,14 +141,11 @@ export function StepMetricsToolbar({
   return (
     <div
       className={cn(
-        'flex items-center gap-2',
+        'flex items-center gap-3',
         inTabRow ? 'pointer-events-auto min-w-0' : 'flex-wrap border-b border-border bg-background px-3 py-2'
       )}
       data-testid="step-metrics-toolbar"
     >
-      <span aria-hidden className="flex text-muted-foreground">
-        <Gauge className="size-4" />
-      </span>
       <ToggleGroup
         aria-label="Metric"
         onValueChange={([mode]) => {
@@ -197,20 +195,22 @@ export function StepMetricsToolbar({
           ))}
         </SelectContent>
       </Select>
-      <ElementTooltip content={inTabRow ? text : undefined}>
-        <span
-          aria-live="polite"
-          className={cn(
-            'min-w-0 truncate text-body-sm text-muted-foreground',
-            inTabRow ? 'order-first shrink' : 'ml-auto',
-            state.status === 'error' && 'text-destructive'
-          )}
-          data-testid="step-metrics-status"
-        >
-          {text}
-        </span>
-      </ElementTooltip>
-      <RefreshButton loading={state.isFetching} onClick={state.refresh} />
+      {/* How fresh the numbers are, beside the button that refreshes them. */}
+      <span className={cn('flex min-w-0 items-center gap-1', inTabRow ? 'order-first shrink' : 'ml-auto')}>
+        <ElementTooltip content={inTabRow ? text : undefined}>
+          <span
+            aria-live="polite"
+            className={cn(
+              'min-w-0 truncate text-body-sm text-muted-foreground',
+              state.status === 'error' && 'text-destructive'
+            )}
+            data-testid="step-metrics-status"
+          >
+            {text}
+          </span>
+        </ElementTooltip>
+        <RefreshButton loading={state.isFetching} onClick={state.refresh} />
+      </span>
     </div>
   );
 }

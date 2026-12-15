@@ -1798,7 +1798,7 @@ function PipelineLaneTabs({
     <div className="relative shrink-0" ref={rowRef}>
       {lanes.length > 0 ? (
         <Tabs value={page.config.mode === 'view' ? activeViewLane : activeEditLane}>
-          <TabsList className="[&_[data-slot=tabs-trigger]]:w-auto" variant="underline">
+          <TabsList className="h-12 [&_[data-slot=tabs-trigger]]:w-auto" variant="underline">
             {lanes.map((lane) => (
               <TabsTrigger
                 disabled={lane.disabled}
@@ -1821,7 +1821,7 @@ function PipelineLaneTabs({
           </TabsList>
         </Tabs>
       ) : (
-        <div className="h-9 border-b border-border!" />
+        <div className="h-12 border-b border-border!" />
       )}
       {/* Click-through outside its controls, so it never covers a tab before it is measured. */}
       <div className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center gap-2" style={{ left: start }}>
