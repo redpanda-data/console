@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { type ComponentList, ComponentStatus } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { type ReactNode, useState } from 'react';
-import { render, screen, waitForElementToBeRemoved } from 'test-utils';
+import { render, screen, waitForElementToBeRemoved, within } from 'test-utils';
 
+import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { PipelineEditorProvider, usePipelineEditorStore } from './use-pipeline-editor-store';
 import { VisualEditorPanel } from './visual-editor-panel';
 import { mockComponents } from '../utils/__fixtures__/component-schemas';
@@ -81,6 +82,22 @@ function MockPipelineFlowCanvas(props: {
         type="button"
       >
         select-cache-resource
+      </button>
+      <button
+        onClick={() =>
+          props.onSelectNode?.(
+            'case-entry',
+            {
+              kind: 'path',
+              path: ['pipeline', 'processors', 0, 'switch', 0, 'processors', 0],
+              componentType: 'processor',
+            },
+            { kind: 'switchCase', path: ['pipeline', 'processors', 0, 'switch', 0] }
+          )
+        }
+        type="button"
+      >
+        select-case-entry
       </button>
       <button onClick={() => props.onInsert?.(1)} type="button">
         insert-end
@@ -283,6 +300,7 @@ describe('the VisualEditorPanel', () => {
   beforeEach(() => {
     rs.clearAllMocks();
     mockSecretsData = undefined;
+    useCanvasViewPrefs.setState({ configView: 'fields' });
   });
 
   describe('a deprecated component in use', () => {
@@ -727,10 +745,58 @@ output:
 
       await user.click(screen.getByText('select-input'));
       // The component is shown (read-only), but there's no way to apply or remove it.
-      await screen.findByTestId('node-yaml');
+      await screen.findByTestId('node-config-view');
       expect(screen.queryByRole('button', { name: 'Apply changes' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
       expect(onYamlChange).not.toHaveBeenCalled();
+    });
+
+    test('view mode lists the fields a node sets', async () => {
+      const user = userEvent.setup();
+      renderPanel({ mode: 'view' });
+
+      await user.click(screen.getByText('select-proc0'));
+      const config = await screen.findByTestId('node-config-view');
+      expect(within(config).getByText('message')).toBeInTheDocument();
+      expect(within(config).getByText('hi')).toBeInTheDocument();
+      expect(within(config).queryByTestId('node-yaml')).not.toBeInTheDocument();
+    });
+
+    test('view mode shows YAML on request, and keeps it for the next node', async () => {
+      const user = userEvent.setup();
+      renderPanel({ mode: 'view' });
+
+      await user.click(screen.getByText('select-proc0'));
+      const config = await screen.findByTestId('node-config-view');
+      await user.click(within(config).getByRole('button', { name: 'YAML' }));
+      expect(within(config).getByTestId('node-yaml')).toHaveValue('log:\n  message: hi');
+      await user.click(screen.getByText('select-input'));
+      expect(within(await screen.findByTestId('node-config-view')).getByTestId('node-yaml')).toBeInTheDocument();
+    });
+
+    test("view mode shows a case entry's routing condition read-only, above its config", async () => {
+      const user = userEvent.setup();
+      renderPanel({
+        mode: 'view',
+        yamlContent: `input:
+  generate:
+    mapping: 'root = {}'
+pipeline:
+  processors:
+    - switch:
+        - check: this.region == "us"
+          processors:
+            - log:
+                message: hi
+output:
+  drop: {}`,
+      });
+
+      await user.click(screen.getByText('select-case-entry'));
+      const condition = await screen.findByTestId('case-condition-view');
+      expect(condition).toHaveTextContent('this.region == "us"');
+      expect(within(condition).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(within(screen.getByTestId('node-config-view')).getByText('hi')).toBeInTheDocument();
     });
 
     test('offers the template entry point for a genuinely blank config', () => {

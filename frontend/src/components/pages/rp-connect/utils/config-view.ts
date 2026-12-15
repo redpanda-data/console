@@ -1,0 +1,201 @@
+/**
+ * Copyright 2026 Redpanda Data, Inc.
+ *
+ * Use of this software is governed by the Business Source License
+ * included in the file https://github.com/redpanda-data/redpanda/blob/dev/licenses/bsl.md
+ *
+ * As of the Change Date specified in that file, in accordance with
+ * the Business Source License, use of this software will be governed
+ * by the Apache License, Version 2.0
+ */
+
+import { stringify as yamlStringify } from 'yaml';
+
+import { asciidocToMarkdown, markdownToPlainText } from './asciidoc';
+import { isComponentField, isSecretField } from './schema';
+import type { ConnectComponentSpec, RawFieldSpec } from '../types/schema';
+
+/** How one configured value reads. */
+export type ConfigValue =
+  | { kind: 'text'; text: string; block: boolean }
+  /** Masked unless it is a `${…}` reference. */
+  | { kind: 'secret'; text: string }
+  | { kind: 'list'; items: string[] }
+  | { kind: 'group'; rows: ConfigRow[] }
+  | { kind: 'yaml'; text: string }
+  /** Components held in it, counted; their own config is theirs. */
+  | { kind: 'nested'; count: number; noun: string };
+
+/** A configured key: its name as written, a plain-text hint from the schema, and its value. */
+export type ConfigRow = { key: string; name: string; hint?: string; value: ConfigValue };
+
+/** A component's configuration as the read-only inspector shows it. */
+export type ConfigView =
+  | { kind: 'fields'; rows: ConfigRow[] }
+  | { kind: 'value'; value: ConfigValue }
+  | { kind: 'empty' };
+
+// Strings past this length, or with a line break, read as a code block.
+const INLINE_TEXT_MAX = 64;
+const HINT_MAX = 220;
+const PARAGRAPH_BREAK = /\n\s*\n/;
+
+type Scalar = string | number | boolean | null;
+
+const isScalar = (value: unknown): value is Scalar =>
+  value === null || ['string', 'number', 'boolean'].includes(typeof value);
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// Shortest useful help: the plain short description, else the long one's first paragraph, capped.
+export function fieldHint(field: RawFieldSpec): string | undefined {
+  const short = field.shortDescription?.trim();
+  if (short) {
+    return short;
+  }
+  const [first = ''] = asciidocToMarkdown(field.description ?? '').split(PARAGRAPH_BREAK);
+  const text = markdownToPlainText(first);
+  if (!text) {
+    return;
+  }
+  return text.length > HINT_MAX ? `${text.slice(0, HINT_MAX - 1).trimEnd()}…` : text;
+}
+
+/** What a secret shows: a `${…}` reference as written, a literal masked. */
+export const secretDisplay = (text: string): string => (text.includes('${') ? text : '••••••••');
+
+// A field that is a component, or a list or map of entries that each hold one (cases, branches).
+function holdsComponents(field: RawFieldSpec): boolean {
+  if (isComponentField(field)) {
+    return true;
+  }
+  const entries = field.kind === 'array' || field.kind === 'map';
+  return entries && (field.children ?? []).some(isComponentField);
+}
+
+const countOf = (value: unknown): number => {
+  if (Array.isArray(value)) {
+    return value.length;
+  }
+  if (isPlainObject(value)) {
+    return Object.keys(value).length;
+  }
+  return value === null || value === undefined ? 0 : 1;
+};
+
+const SINGULAR_ES = /(ch|sh|ss|x)es$/;
+const ES_SUFFIX = /es$/;
+const S_SUFFIX = /s$/;
+
+// What the entries are: a component field's type, `cases` for entries with a `check`, else the key.
+function pluralNoun(field: RawFieldSpec): string {
+  if (isComponentField(field)) {
+    return `${field.type}s`;
+  }
+  return (field.children ?? []).some((child) => child.name === 'check') ? 'cases' : field.name;
+}
+
+// `processors` → `processor`, `branches` → `branch`.
+function nounOf(field: RawFieldSpec, count: number): string {
+  const plural = pluralNoun(field);
+  if (count !== 1) {
+    return plural;
+  }
+  return SINGULAR_ES.test(plural) ? plural.replace(ES_SUFFIX, '') : plural.replace(S_SUFFIX, '');
+}
+
+function scalarValue(value: Scalar, field?: RawFieldSpec): ConfigValue {
+  if (typeof value !== 'string') {
+    return { kind: 'text', text: String(value), block: false };
+  }
+  if (field && isSecretField(field)) {
+    return { kind: 'secret', text: value };
+  }
+  const text = value.trimEnd();
+  return { kind: 'text', text, block: text.includes('\n') || text.length > INLINE_TEXT_MAX };
+}
+
+// A list of scalars, or of scalar lists (a workflow's `order` tiers), one item per line.
+function listItems(value: unknown[]): string[] | undefined {
+  const items = value.map((item) => {
+    if (isScalar(item)) {
+      return String(item);
+    }
+    return Array.isArray(item) && item.every(isScalar) ? item.map(String).join(', ') : undefined;
+  });
+  return items.every((item) => item !== undefined) ? (items as string[]) : undefined;
+}
+
+function nestedValue(value: unknown, field: RawFieldSpec): ConfigValue {
+  const count = countOf(value);
+  return { kind: 'nested', count, noun: nounOf(field, count) };
+}
+
+function configValue(value: unknown, field?: RawFieldSpec): ConfigValue {
+  if (field && holdsComponents(field)) {
+    return nestedValue(value, field);
+  }
+  if (isScalar(value)) {
+    return scalarValue(value, field);
+  }
+  const items = Array.isArray(value) ? listItems(value) : undefined;
+  if (items) {
+    return { kind: 'list', items };
+  }
+  if (isPlainObject(value) && Object.keys(value).length > 0 && field?.children?.length && field.kind !== 'map') {
+    return { kind: 'group', rows: rowsOf(value, field.children) };
+  }
+  return { kind: 'yaml', text: yamlStringify(value).trimEnd() };
+}
+
+function rowOf(key: string, value: unknown, field?: RawFieldSpec): ConfigRow {
+  return { key, name: key, hint: field ? fieldHint(field) : undefined, value: configValue(value, field) };
+}
+
+// In the order written, each matched to its schema field when there is one.
+function rowsOf(config: Record<string, unknown>, fields: RawFieldSpec[]): ConfigRow[] {
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  return Object.entries(config)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => rowOf(key, value, byName.get(key)));
+}
+
+// Keys beside the component's own (an input's or output's `processors`).
+const SIBLING_FIELDS: Record<string, RawFieldSpec> = {
+  processors: { name: 'processors', type: 'processor', kind: 'array' } as RawFieldSpec,
+};
+
+function siblingRows(component: Record<string, unknown>, componentName: string): ConfigRow[] {
+  return Object.entries(component)
+    .filter(([key, value]) => key !== componentName && key !== 'label' && value !== undefined)
+    .map(([key, value]) => rowOf(key, value, SIBLING_FIELDS[key]));
+}
+
+// The component's own value: an object of fields, a list (fallback, try), or a scalar (mapping).
+function ownRows(inner: unknown, componentName: string, root?: RawFieldSpec): ConfigRow[] {
+  if (isPlainObject(inner)) {
+    return rowsOf(inner, root?.children ?? []);
+  }
+  if (inner === null || inner === undefined) {
+    return [];
+  }
+  return [rowOf(componentName, inner, root ? { ...root, name: componentName } : undefined)];
+}
+
+/** The read-only view of `component` (`{ label?, [componentName]: config, … }`). */
+export function componentConfigView(
+  component: Record<string, unknown>,
+  componentName: string,
+  spec?: ConnectComponentSpec
+): ConfigView {
+  const inner = component[componentName];
+  const siblings = siblingRows(component, componentName);
+  // A bare value (a mapping, a resource name, a list of outputs) reads best on its own.
+  if (siblings.length === 0 && ((isScalar(inner) && inner !== null) || Array.isArray(inner))) {
+    const [row] = ownRows(inner, componentName, spec?.config);
+    return { kind: 'value', value: row.value };
+  }
+  const rows = [...ownRows(inner, componentName, spec?.config), ...siblings];
+  return rows.length > 0 ? { kind: 'fields', rows } : { kind: 'empty' };
+}

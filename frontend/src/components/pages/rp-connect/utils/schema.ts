@@ -474,6 +474,14 @@ export function fieldHasOptions(spec: RawFieldSpec): boolean {
   return (spec.annotatedOptions?.length ?? 0) > 0;
 }
 
+// Mask fields the schema flags as secret (stamped from the raw config schema; the proto has no
+// secret field), plus a name heuristic as the union — the flag misses plausibly-sensitive fields
+// like AWS session tokens and SAS tokens, and the heuristic is all we have on older dataplanes.
+const SECRET_NAME_RE = /(password|secret|token|private_key|api_key|passphrase)$/i;
+
+export const isSecretField = (spec: RawFieldSpec): boolean =>
+  spec.secret === true || (spec.type === 'string' && !fieldHasOptions(spec) && SECRET_NAME_RE.test(spec.name ?? ''));
+
 // A scalar string that links to a cache/rate_limit resource by label rather than nesting a component.
 export function isResourceRefField(spec: RawFieldSpec): boolean {
   return (

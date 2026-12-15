@@ -23,7 +23,9 @@ import {
   useStoreApi,
   ViewportPortal,
 } from '@xyflow/react';
+import { cn } from 'components/redpanda-ui/lib/utils';
 import { useThemeAppearance } from 'hooks/use-theme-appearance';
+import { ChevronDown } from 'lucide-react';
 import {
   memo,
   type ReactNode,
@@ -37,6 +39,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 
+import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { InvalidConfigNotice } from './invalid-config-notice';
 import type { FlowCardData } from './pipeline-flow-canvas-nodes';
 import { flowEdgeTypes, flowNodeTypes, sectionAccent } from './pipeline-flow-canvas-nodes';
@@ -222,6 +225,33 @@ function miniMapPanCentre(layout: MiniMapLayout, px: number, py: number): { cx: 
     cx: canPanX ? clampValue(fx, ext.minX + vp.width / 2, ext.maxX - vp.width / 2) : (ext.minX + ext.maxX) / 2,
     cy: canPanY ? clampValue(fy, ext.minY + vp.height / 2, ext.maxY - vp.height / 2) : (ext.minY + ext.maxY) / 2,
   };
+}
+
+// Under this share of the diagram on screen, the minimap shows where the view is.
+const MINIMAP_SHOWN_BELOW = 0.75;
+
+// The share of the diagram's area inside the viewport.
+export function shareInView(bounds: ScopeBounds, vp: FlowViewport): number {
+  const area = (bounds.maxX - bounds.minX) * (bounds.maxY - bounds.minY);
+  if (area <= 0) {
+    return 1;
+  }
+  const w = Math.min(bounds.maxX, vp.left + vp.width) - Math.max(bounds.minX, vp.left);
+  const h = Math.min(bounds.maxY, vp.top + vp.height) - Math.max(bounds.minY, vp.top);
+  return (Math.max(0, w) * Math.max(0, h)) / area;
+}
+
+// The minimap once a good part of the diagram is out of view; with most of it on screen it would
+// only repeat it, and cover cards.
+function OverviewMiniMap({ nodes, translateExtent }: { nodes: Node[]; translateExtent: FlowExtent }) {
+  const transform = useStore((s) => s.transform);
+  const paneWidth = useStore((s) => s.width);
+  const paneHeight = useStore((s) => s.height);
+  const bounds = useMemo(() => contentBounds(nodes), [nodes]);
+  if (shareInView(bounds, flowViewport(transform, paneWidth, paneHeight)) >= MINIMAP_SHOWN_BELOW) {
+    return null;
+  }
+  return <PipelineMiniMap nodes={nodes} translateExtent={translateExtent} />;
 }
 
 // Overview minimap; draws only the pan-reachable world (see `miniMapWorld`). Click/drag re-centres.
@@ -477,12 +507,54 @@ function ZoomTool({ mode, setMode, minZoom }: { mode: ZoomMode; setMode: (next: 
   return null;
 }
 
-// Frame the graph on first load: centered and zoomed to fit. Retries each frame until pane size and
-// node bounds are real, so it fires ASAP rather than waiting for a later resize (a visible "snap").
+const FIT_PADDING = 0.2;
+// Below this a card's text is too small to read.
+const READABLE_FIT_ZOOM = 0.6;
+// Room left of the first card when the view opens at the start.
+const START_INSET_PX = 32;
+
+type FlowRect = { x: number; y: number; width: number; height: number };
+
+// The zoom a padded fit of `bounds` would take.
+export const fitZoomOf = (bounds: FlowRect, width: number, height: number): number =>
+  Math.min(width / (bounds.width * (1 + FIT_PADDING)), height / (bounds.height * (1 + FIT_PADDING)));
+
+// The flow's start (its leftmost card) at the left edge, readable; centred on the whole graph when
+// it is short enough, else on that first card.
+export function startViewport(nodes: Node[], bounds: FlowRect, height: number) {
+  const zoom = READABLE_FIT_ZOOM;
+  const first = nodes
+    .filter((node) => !node.parentId)
+    .reduce<Node | undefined>((best, node) => (best && best.position.x <= node.position.x ? best : node), undefined);
+  const firstHeight = first?.measured?.height ?? first?.height ?? 0;
+  const centreY =
+    bounds.height * zoom <= height || !first ? bounds.y + bounds.height / 2 : first.position.y + firstHeight / 2;
+  return { x: START_INSET_PX - bounds.x * zoom, y: height / 2 - centreY * zoom, zoom };
+}
+
+// Frames the graph in a `width`×`height` pane; false while the pane or nodes are unmeasured.
+function frameGraph(flow: ReturnType<typeof useReactFlow>, width: number, height: number): boolean {
+  const bounds = flow.getNodesBounds(flow.getNodes());
+  if (!(width > 0 && height > 0 && bounds.width > 0 && bounds.height > 0)) {
+    return false;
+  }
+  // Too big to fit legibly: open at its start, readable; the rest is a pan (or Fit view) away.
+  if (fitZoomOf(bounds, width, height) < READABLE_FIT_ZOOM) {
+    flow.setViewport(startViewport(flow.getNodes(), bounds, height)).catch(reportViewportMoveFailure);
+  } else {
+    // Small graphs stay capped so a few nodes aren't blown up.
+    flow.fitView({ padding: FIT_PADDING, maxZoom: 1 }).catch(reportViewportMoveFailure);
+  }
+  return true;
+}
+
+// Frame the graph on first load: centered and zoomed to fit, or at its start when that is too small
+// to read. Retries each frame until pane size and node bounds are real, so it fires ASAP rather than
+// waiting for a later resize (a visible "snap").
 function FitOnInit() {
   const nodeCount = useStore((s) => s.nodes.length);
   const storeApi = useStoreApi();
-  const { getNodes, getNodesBounds, fitView } = useReactFlow();
+  const flow = useReactFlow();
   const doneRef = useRef(false);
   useEffect(() => {
     if (doneRef.current || nodeCount === 0) {
@@ -492,13 +564,8 @@ function FitOnInit() {
     let tries = 0;
     const place = () => {
       const { width, height } = storeApi.getState();
-      const bounds = getNodesBounds(getNodes());
-      if (width > 0 && height > 0 && bounds.width > 0 && bounds.height > 0) {
+      if (frameGraph(flow, width, height)) {
         doneRef.current = true;
-        // Big graphs may fit below MIN_ZOOM; small graphs stay capped so a few nodes aren't blown up.
-        fitView({ padding: 0.2, minZoom: fitMinZoom(bounds.width, bounds.height, width, height), maxZoom: 1 }).catch(
-          reportViewportMoveFailure
-        );
         return;
       }
       tries += 1;
@@ -508,7 +575,7 @@ function FitOnInit() {
     };
     raf = requestAnimationFrame(place);
     return () => cancelAnimationFrame(raf);
-  }, [nodeCount, storeApi, getNodes, getNodesBounds, fitView]);
+  }, [nodeCount, storeApi, flow]);
   return null;
 }
 
@@ -1106,37 +1173,55 @@ function LegendChipSwatch({ color }: { color: string }) {
   );
 }
 
+const LegendItem = ({ swatch, children }: { swatch: ReactNode; children: ReactNode }) => (
+  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+    {swatch}
+    {children}
+  </span>
+);
+
 // Explains the diagram vocabulary; only the kinds present in the current diagram are listed.
 function FlowLegend({ flags, extra }: { flags: LegendFlags; extra?: ReactNode }) {
+  const open = useCanvasViewPrefs((s) => s.legendOpen);
+  const setOpen = useCanvasViewPrefs((s) => s.setLegendOpen);
   if (!(flags.condition || flags.error || flags.reference || extra)) {
     return null;
   }
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-col gap-1.5 rounded-md border border-border bg-background/90 px-3 py-2 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm">
-      <div className="text-2xs font-semibold tracking-wide text-muted-foreground/70 uppercase">Legend</div>
-      <div className="flex items-center gap-2">
-        <LegendSwatch color="var(--color-primary)" />
-        Data flow
-      </div>
-      {flags.condition ? (
-        <div className="flex items-center gap-2">
-          <LegendChipSwatch color="var(--color-warning)" />
-          Routing condition
+    <div
+      className="nodrag nopan absolute bottom-3 left-3 z-10 flex max-w-[min(20rem,calc(100%-1.5rem))] flex-col rounded-md border border-border bg-background/90 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm"
+      data-testid="flow-legend"
+    >
+      <button
+        aria-expanded={open}
+        className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-2xs font-semibold tracking-wide text-muted-foreground/80 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+        onClick={() => setOpen(!open)}
+        type="button"
+      >
+        Legend
+        <span className={cn('flex transition-transform', open ? '' : '-rotate-90')}>
+          <ChevronDown className="size-3" />
+        </span>
+      </button>
+      {open ? (
+        <div className="flex flex-col gap-1.5 px-2.5 pb-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <LegendItem swatch={<LegendSwatch color="var(--color-primary)" />}>Flow</LegendItem>
+            {flags.condition ? (
+              <LegendItem swatch={<LegendChipSwatch color="var(--color-warning)" />}>Routing</LegendItem>
+            ) : null}
+            {flags.error ? (
+              <LegendItem swatch={<LegendSwatch color="var(--color-destructive)" dashed />}>Error path</LegendItem>
+            ) : null}
+            {flags.reference ? (
+              <LegendItem swatch={<LegendSwatch color="var(--color-muted-foreground)" dashed />}>
+                Uses resource
+              </LegendItem>
+            ) : null}
+          </div>
+          {extra}
         </div>
       ) : null}
-      {flags.error ? (
-        <div className="flex items-center gap-2">
-          <LegendSwatch color="var(--color-destructive)" dashed />
-          Error / dead-letter
-        </div>
-      ) : null}
-      {flags.reference ? (
-        <div className="flex items-center gap-2">
-          <LegendSwatch color="var(--color-muted-foreground)" dashed />
-          Uses resource
-        </div>
-      ) : null}
-      {extra}
     </div>
   );
 }
@@ -1622,7 +1707,7 @@ export function PipelineFlowCanvas({
             variant={BackgroundVariant.Cross}
           />
           <Controls position="bottom-right" showInteractive={false} />
-          <PipelineMiniMap nodes={rfNodes} translateExtent={translateExtent} />
+          <OverviewMiniMap nodes={rfNodes} translateExtent={translateExtent} />
           {/* Renders only for control-flow markers (flowSplit/flowMerge). */}
           <ScopeRegions
             hoveredId={hoveredNodeId}

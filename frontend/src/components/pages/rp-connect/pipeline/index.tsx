@@ -80,6 +80,7 @@ import {
 import { EditorTipsBar, type TipContext } from './editor-tips-bar';
 import { useEgressGatewayNames } from './egress-gateway-field';
 import { storedEgressGatewayIds } from './egress-gateways';
+import { LaneToolbarSlotContext } from './lane-toolbar-slot';
 import { PipelineCommandMenu } from './pipeline-command-menu';
 import { PipelineEditHeader, PipelineViewHeader } from './pipeline-header';
 import { PipelineStructureTree } from './pipeline-structure-tree';
@@ -1724,13 +1725,77 @@ function PipelinePageNotices({ page, expanded }: PageSectionProps) {
   );
 }
 
-function PipelineLaneTabs({ page, expanded, onToggleExpanded }: PageSectionProps & { onToggleExpanded: () => void }) {
+// Narrower than this, a lane's controls keep their own bar above the lane.
+const LANE_TOOLBAR_MIN_PX = 520;
+// The fullscreen toggle and the gaps around the controls.
+const LANE_TOOLBAR_RESERVED_PX = 56;
+const LANE_TOOLBAR_GAP_PX = 16;
+
+const TAB_TRIGGER = '[data-slot="tabs-trigger"]';
+
+// Where the controls can start: just past the last tab.
+function laneToolbarStart(row: HTMLElement): number {
+  const triggers = row.querySelectorAll(TAB_TRIGGER);
+  const last = triggers.item(triggers.length - 1);
+  return last ? last.getBoundingClientRect().right - row.getBoundingClientRect().left + LANE_TOOLBAR_GAP_PX : 0;
+}
+
+// Calls `measure` when the row or any tab resizes; returns the cleanup.
+function observeTabRow(row: HTMLElement, measure: () => void): () => void {
+  if (typeof ResizeObserver === 'undefined') {
+    return () => undefined;
+  }
+  const observer = new ResizeObserver(measure);
+  observer.observe(row);
+  for (const trigger of row.querySelectorAll(TAB_TRIGGER)) {
+    observer.observe(trigger);
+  }
+  return () => observer.disconnect();
+}
+
+// Where the controls start and whether they fit: the slot is offered only then.
+function useLaneToolbarRoom(onSlot: (slot: HTMLElement | null) => void, tabsKey: string) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const [start, setStart] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tabsKey re-measures when the tabs change, which needn't resize the row.
+  useEffect(() => {
+    const row = rowRef.current;
+    const slot = slotRef.current;
+    if (!(row && slot)) {
+      return;
+    }
+    const measure = () => {
+      const end = laneToolbarStart(row);
+      setStart(end);
+      onSlot(row.clientWidth - end - LANE_TOOLBAR_RESERVED_PX >= LANE_TOOLBAR_MIN_PX ? slot : null);
+    };
+    measure();
+    const stopObserving = observeTabRow(row, measure);
+    return () => {
+      stopObserving();
+      onSlot(null);
+    };
+  }, [onSlot, tabsKey]);
+  return { rowRef, slotRef, start };
+}
+
+function PipelineLaneTabs({
+  page,
+  expanded,
+  onToggleExpanded,
+  onToolbarSlot,
+}: PageSectionProps & { onToggleExpanded: () => void; onToolbarSlot: (slot: HTMLElement | null) => void }) {
   const { lanes } = page.lanes;
   const { activeViewLane, activeEditLane } = page.editorState;
+  const { rowRef, slotRef, start } = useLaneToolbarRoom(
+    onToolbarSlot,
+    lanes.map((lane) => `${lane.value}:${lane.count ?? ''}:${lane.showDot ?? ''}`).join()
+  );
   return (
-    // Lane tabs with the fullscreen toggle overlaid at the right end. Lane-less modes keep an empty
-    // strip so it stays put.
-    <div className="relative shrink-0">
+    // Lane tabs with the lane's controls and the fullscreen toggle overlaid at the right end.
+    // Lane-less modes keep an empty strip so it stays put.
+    <div className="relative shrink-0" ref={rowRef}>
       {lanes.length > 0 ? (
         <Tabs value={page.config.mode === 'view' ? activeViewLane : activeEditLane}>
           <TabsList className="[&_[data-slot=tabs-trigger]]:w-auto" variant="underline">
@@ -1758,8 +1823,12 @@ function PipelineLaneTabs({ page, expanded, onToggleExpanded }: PageSectionProps
       ) : (
         <div className="h-9 border-b border-border!" />
       )}
-      <div className="absolute inset-y-0 right-1.5 flex items-center">
-        <ExpandedPageToggle expanded={expanded} onToggle={onToggleExpanded} />
+      {/* Click-through outside its controls, so it never covers a tab before it is measured. */}
+      <div className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center gap-2" style={{ left: start }}>
+        <div className="flex min-w-0 flex-1 items-center justify-end" ref={slotRef} />
+        <span className="pointer-events-auto flex">
+          <ExpandedPageToggle expanded={expanded} onToggle={onToggleExpanded} />
+        </span>
       </div>
     </div>
   );
@@ -1872,10 +1941,12 @@ function PipelineEditorSurface({
   onToggleExpanded,
 }: PageSectionProps & { onToggleExpanded: () => void }) {
   const { tipsContext } = page.lanes;
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
   return (
     // Editor frame flexes to fill the column; the tips strip is pinned just beneath so it stays visible.
-    // Monaco needs a bounded box: the frame fills this floor and never grows with content.
-    <div className="flex min-h-[600px] min-w-0 flex-1 flex-col gap-2">
+    // Monaco needs a bounded box: the frame fills this floor and never grows with content. The floor
+    // stays under a 13" laptop's viewport, so the page itself needn't scroll there.
+    <div className="flex min-h-[28rem] min-w-0 flex-1 flex-col gap-2">
       {/* Boxed: rounded frame. Fullscreen: flush sides, top/bottom borders kept so the
           clipped scroll area still has a visible edge. */}
       <div
@@ -1884,8 +1955,15 @@ function PipelineEditorSurface({
           expanded ? 'rounded-none border-x-transparent!' : 'rounded-lg'
         )}
       >
-        <PipelineLaneTabs expanded={expanded} onToggleExpanded={onToggleExpanded} page={page} />
-        <PipelineLaneContent page={page} />
+        <PipelineLaneTabs
+          expanded={expanded}
+          onToggleExpanded={onToggleExpanded}
+          onToolbarSlot={setToolbarSlot}
+          page={page}
+        />
+        <LaneToolbarSlotContext.Provider value={toolbarSlot}>
+          <PipelineLaneContent page={page} />
+        </LaneToolbarSlotContext.Provider>
       </div>
       {tipsContext ? (
         // Match the header's fullscreen inset.

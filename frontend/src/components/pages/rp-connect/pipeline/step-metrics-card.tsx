@@ -81,12 +81,10 @@ export const StepMetricsRow = ({ metrics }: { metrics?: CardStepMetrics }) => {
   );
 };
 
-/** Floats above the slowest step's card. */
+/** Marks the slowest step at the end of its card's header row. */
 export const SlowestStepBadge = ({ show }: { show?: boolean }) =>
   show ? (
-    <div className="pointer-events-none absolute -top-7 left-0 z-10">
-      <Badge size="sm" tone="destructive" variant="solid">
-        Slowest step
-      </Badge>
-    </div>
+    <Badge className="ml-auto shrink-0" size="sm" tone="destructive" variant="solid">
+      Slowest
+    </Badge>
   ) : null;

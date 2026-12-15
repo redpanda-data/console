@@ -33,11 +33,14 @@ import {
 import type { ReactNode } from 'react';
 import { render, screen, waitFor, within } from 'test-utils';
 
+import { useCanvasViewPrefs } from './canvas-view-prefs';
 import type { CanvasStepMetrics } from './pipeline-flow-canvas';
 import { type StepMetricsSource, stepLink } from './step-metrics-panel';
 import { PipelineEditorProvider } from './use-pipeline-editor-store';
 import { VisualEditorPanel } from './visual-editor-panel';
 import type { StepBinding } from '../utils/step-metrics';
+
+const DETAILS_RE = /Details/;
 
 // React Flow can't measure under Happy DOM: list each card's metrics footer and offer node selection.
 function MockPipelineFlowCanvas(props: {
@@ -193,9 +196,18 @@ function renderView({
   return { instant, range, onNavigateToYaml };
 }
 
+// Selects proc-1 and returns its metrics section.
+async function selectEnrich(user: ReturnType<typeof userEvent.setup>) {
+  renderView();
+  await screen.findByText('900 µs end to end | 50/s');
+  await user.click(screen.getByText('select-proc1'));
+  return screen.findByTestId('step-metrics-detail');
+}
+
 describe('per-step metrics on the Visual tab', () => {
   beforeEach(() => {
     rs.setSystemTime(NOW);
+    useCanvasViewPrefs.setState({ metricsDetailsOpen: false });
   });
 
   afterEach(() => {
@@ -224,22 +236,30 @@ describe('per-step metrics on the Visual tab', () => {
     expect(screen.getByTestId('card-proc-1')).toHaveAttribute('data-slowest', 'no');
   });
 
-  test('shows the selected step its path, label, share and replicas', async () => {
-    const user = userEvent.setup();
-    renderView();
-    await screen.findByText('900 µs end to end | 50/s');
-    await user.click(screen.getByText('select-proc1'));
-    const detail = await screen.findByTestId('step-metrics-detail');
-    expect(within(detail).getByTestId('step-metrics-path')).toHaveTextContent(
-      'root.pipeline.processors.1 · label enrich'
-    );
-    expect(within(detail).getByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
-    expect(within(detail).getByText('Replicas').nextSibling).toHaveTextContent('2');
-    expect(
-      within(detail).getByText(
-        'A share is the step’s own time over end to end, never split with steps that nest or run at once, so shares needn’t add up to 100%.'
-      )
-    ).toBeInTheDocument();
+  describe('the selected step', () => {
+    test('leads with its rates, errors, chosen latency and share', async () => {
+      const detail = await selectEnrich(userEvent.setup());
+      expect(within(detail).getByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
+      expect(within(detail).getByText('p99').nextSibling).toHaveTextContent('380 µs');
+      // Where it sits and the rest wait behind Details.
+      expect(within(detail).queryByTestId('step-metrics-path')).not.toBeInTheDocument();
+      expect(within(detail).queryByText('Replicas')).not.toBeInTheDocument();
+    });
+
+    test('shows its path, label and replicas under Details', async () => {
+      const user = userEvent.setup();
+      const detail = await selectEnrich(user);
+      await user.click(within(detail).getByRole('button', { name: DETAILS_RE }));
+      expect(within(detail).getByTestId('step-metrics-path')).toHaveTextContent(
+        'root.pipeline.processors.1 · label enrich'
+      );
+      expect(within(detail).getByText('Replicas').nextSibling).toHaveTextContent('2');
+      expect(
+        within(detail).getByText(
+          'A share is the step’s own time over end to end, never split with steps that nest or run at once, so shares needn’t add up to 100%.'
+        )
+      ).toBeInTheDocument();
+    });
   });
 
   test('charts the selected step by its own path and label, and opens it in YAML', async () => {
@@ -251,7 +271,8 @@ describe('per-step metrics on the Visual tab', () => {
     expect(range.mock.calls[0]?.[0]).toMatchObject({
       params: { filters: { path: 'root.pipeline.processors.1', label: 'enrich' } },
     });
-    await user.click(screen.getByRole('button', { name: 'Show in YAML' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'View in YAML' }));
     expect(onNavigateToYaml).toHaveBeenCalled();
   });
 
@@ -272,9 +293,7 @@ describe('per-step metrics on the Visual tab', () => {
     renderView({
       source: { pipeline: deployed(), initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' } },
     });
-    expect(await screen.findByTestId('step-metrics-path')).toHaveTextContent(
-      'root.pipeline.processors.1 · label enrich'
-    );
+    expect(await screen.findByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
   });
 
   test('waits for two minutes of data after a config update', async () => {

@@ -500,6 +500,7 @@ const ComponentCard = ({ data }: { data: FlowCardData }) => {
           <LintBadge errors={data.lintErrors} />
           <DeprecatedBadge messages={data.deprecations} />
           <UnsavedDot show={data.unsaved} />
+          <SlowestStepBadge show={data.stepMetrics?.slowest} />
         </div>
         <div className="flex w-full items-center gap-2 px-3 pb-2.5 text-left">
           <LogoTile name={data.label} />
@@ -529,7 +530,6 @@ const FlowCardNode = ({ data }: { data: FlowCardData }) => {
   return (
     <div className={cn('group relative', data.appeared && APPEAR_ANIM)} ref={ref} style={{ width: FLOW_CARD_WIDTH }}>
       <NodeHandles />
-      <SlowestStepBadge show={data.stepMetrics?.slowest} />
       {card}
       {data.flash ? <FlashPulse token={data.flashToken} /> : null}
     </div>

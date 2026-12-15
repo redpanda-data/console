@@ -1,0 +1,208 @@
+/**
+ * Copyright 2026 Redpanda Data, Inc.
+ *
+ * Use of this software is governed by the Business Source License
+ * included in the file https://github.com/redpanda-data/redpanda/blob/dev/licenses/bsl.md
+ *
+ * As of the Change Date specified in that file, in accordance with
+ * the Business Source License, use of this software will be governed
+ * by the Apache License, Version 2.0
+ */
+
+import { type ConfigRow, componentConfigView, fieldHint, secretDisplay } from './config-view';
+import { describe, expect, test } from 'bun:test';
+import type { ConnectComponentSpec, RawFieldSpec } from '../types/schema';
+
+const field = (name: string, type: string, kind = 'scalar', extra: Partial<RawFieldSpec> = {}): RawFieldSpec =>
+  ({ name, type, kind, description: '', ...extra }) as RawFieldSpec;
+
+const spec = (name: string, type: string, config: RawFieldSpec): ConnectComponentSpec =>
+  ({ name, type, config }) as unknown as ConnectComponentSpec;
+
+const HTTP_CLIENT = spec(
+  'http_client',
+  'output',
+  field('', 'object', 'scalar', {
+    children: [
+      field('url', 'string', 'scalar', { shortDescription: 'The URL to connect to.' }),
+      field('verb', 'string'),
+      field('headers', 'string', 'map'),
+      field('basic_auth', 'object', 'scalar', {
+        children: [field('enabled', 'bool'), field('username', 'string'), field('password', 'string')],
+      }),
+      field('batching', 'object', 'scalar', {
+        children: [field('count', 'int'), field('processors', 'processor', 'array')],
+      }),
+      field('max_in_flight', 'int'),
+    ],
+  })
+);
+
+const rowsOf = (view: ReturnType<typeof componentConfigView>): ConfigRow[] => (view.kind === 'fields' ? view.rows : []);
+
+describe('componentConfigView', () => {
+  test('lists the keys as written, matched to their schema fields', () => {
+    const view = componentConfigView(
+      {
+        label: 'audit',
+        http_client: {
+          verb: 'POST',
+          url: 'http://audit:8080/events',
+          max_in_flight: 4,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      },
+      'http_client',
+      HTTP_CLIENT
+    );
+    const rows = rowsOf(view);
+    expect(rows.map((r) => r.name)).toEqual(['verb', 'url', 'max_in_flight', 'headers']);
+    expect(rows[1]).toEqual({
+      key: 'url',
+      name: 'url',
+      hint: 'The URL to connect to.',
+      value: { kind: 'text', text: 'http://audit:8080/events', block: false },
+    });
+    expect(rows[2].value).toEqual({ kind: 'text', text: '4', block: false });
+    // A map has no fields of its own to list: it reads as YAML.
+    expect(rows[3].value).toEqual({ kind: 'yaml', text: 'Content-Type: application/json' });
+  });
+
+  test('nests groups, masks secrets and counts the components a field holds', () => {
+    const rows = rowsOf(
+      componentConfigView(
+        {
+          http_client: {
+            basic_auth: { enabled: true, username: 'svc', password: 'hunter2' },
+            batching: { count: 10, processors: [{ archive: { format: 'lines' } }] },
+          },
+        },
+        'http_client',
+        HTTP_CLIENT
+      )
+    );
+    const auth = rows[0].value;
+    expect(auth.kind).toBe('group');
+    const authRows = auth.kind === 'group' ? auth.rows : [];
+    expect(authRows.map((r) => r.value)).toEqual([
+      { kind: 'text', text: 'true', block: false },
+      { kind: 'text', text: 'svc', block: false },
+      { kind: 'secret', text: 'hunter2' },
+    ]);
+    const batching = rows[1].value;
+    expect(batching.kind === 'group' ? batching.rows[1].value : undefined).toEqual({
+      kind: 'nested',
+      count: 1,
+      noun: 'processor',
+    });
+  });
+
+  test('reads long or multi-line strings as code blocks', () => {
+    const mapping = spec('mapping', 'processor', field('', 'string'));
+    expect(componentConfigView({ mapping: 'root = this\nroot.at = now()\n' }, 'mapping', mapping)).toEqual({
+      kind: 'value',
+      value: { kind: 'text', text: 'root = this\nroot.at = now()', block: true },
+    });
+    const long = 'x'.repeat(80);
+    expect(rowsOf(componentConfigView({ http_client: { url: long } }, 'http_client', HTTP_CLIENT))[0].value).toEqual({
+      kind: 'text',
+      text: long,
+      block: true,
+    });
+  });
+
+  test('counts a list of components and the cases or branches a container holds', () => {
+    const fallback = spec('fallback', 'output', field('', 'output', 'array'));
+    expect(componentConfigView({ fallback: [{ drop: {} }, { drop: {} }] }, 'fallback', fallback)).toEqual({
+      kind: 'value',
+      value: { kind: 'nested', count: 2, noun: 'outputs' },
+    });
+    const switchOutput = spec(
+      'switch',
+      'output',
+      field('', 'object', 'scalar', {
+        children: [
+          field('cases', 'object', 'array', {
+            children: [field('check', 'string'), field('output', 'output'), field('continue', 'bool')],
+          }),
+          field('strict_mode', 'bool'),
+        ],
+      })
+    );
+    const rows = rowsOf(
+      componentConfigView(
+        { switch: { strict_mode: true, cases: [{ check: 'true', output: { drop: {} } }] } },
+        'switch',
+        switchOutput
+      )
+    );
+    expect(rows.map((r) => r.value)).toEqual([
+      { kind: 'text', text: 'true', block: false },
+      { kind: 'nested', count: 1, noun: 'case' },
+    ]);
+    const workflow = spec(
+      'workflow',
+      'processor',
+      field('', 'object', 'scalar', {
+        children: [
+          field('order', 'string', '2darray'),
+          field('branches', 'object', 'map', {
+            children: [field('request_map', 'string'), field('processors', 'processor', 'array')],
+          }),
+        ],
+      })
+    );
+    const wfRows = rowsOf(
+      componentConfigView(
+        { workflow: { order: [['a', 'b'], ['c']], branches: { a: {}, b: {}, c: {} } } },
+        'workflow',
+        workflow
+      )
+    );
+    expect(wfRows.map((r) => r.value)).toEqual([
+      { kind: 'list', items: ['a, b', 'c'] },
+      { kind: 'nested', count: 3, noun: 'branches' },
+    ]);
+  });
+
+  test('keeps keys beside the component, and keys the schema does not know', () => {
+    const rows = rowsOf(
+      componentConfigView(
+        { label: 'in', http_client: { custom: ['a', 'b'] }, processors: [{ mapping: 'root = this' }] },
+        'http_client',
+        HTTP_CLIENT
+      )
+    );
+    expect(rows.map((r) => [r.name, r.hint, r.value])).toEqual([
+      ['custom', undefined, { kind: 'list', items: ['a', 'b'] }],
+      ['processors', undefined, { kind: 'nested', count: 1, noun: 'processor' }],
+    ]);
+  });
+
+  test('is empty for a component with nothing set, and without a schema still reads', () => {
+    expect(componentConfigView({ drop: {} }, 'drop')).toEqual({ kind: 'empty' });
+    expect(componentConfigView({ label: 'x', noop: null }, 'noop')).toEqual({ kind: 'empty' });
+    expect(rowsOf(componentConfigView({ log: { level: 'INFO', fields: { a: 1 } } }, 'log'))).toEqual([
+      { key: 'level', name: 'level', hint: undefined, value: { kind: 'text', text: 'INFO', block: false } },
+      { key: 'fields', name: 'fields', hint: undefined, value: { kind: 'yaml', text: 'a: 1' } },
+    ]);
+  });
+});
+
+describe('fieldHint', () => {
+  test('prefers the short description, else the first paragraph of the long one', () => {
+    expect(fieldHint(field('a', 'string', 'scalar', { shortDescription: ' Short. ' }))).toBe('Short.');
+    expect(fieldHint(field('a', 'string', 'scalar', { description: 'The `url` to hit.\n\nMore detail here.' }))).toBe(
+      'The url to hit.'
+    );
+    expect(fieldHint(field('a', 'string', 'scalar', { description: 'y'.repeat(300) }))?.length).toBe(220);
+    expect(fieldHint(field('a', 'string'))).toBeUndefined();
+  });
+});
+
+describe('secretDisplay', () => {
+  test('masks literals and shows references as written', () => {
+    expect(secretDisplay('hunter2')).toBe('••••••••');
+    expect(secretDisplay('${secrets.API_KEY}')).toBe('${secrets.API_KEY}');
+  });
+});

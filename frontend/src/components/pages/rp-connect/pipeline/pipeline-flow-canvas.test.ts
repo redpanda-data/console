@@ -13,10 +13,13 @@ import type { Edge, Node } from '@xyflow/react';
 
 import {
   decorateEdges,
+  fitZoomOf,
   injectNodeData,
   regionGeometry,
   scopeBounds,
   selectionTargetForNode,
+  shareInView,
+  startViewport,
 } from './pipeline-flow-canvas';
 import { describe, expect, it, mock } from 'bun:test';
 
@@ -257,5 +260,52 @@ describe('injectNodeData — appearance', () => {
       unsavedNodeIds: new Set(['other']),
     });
     expect((clean.data as { unsaved?: boolean }).unsaved).toBeUndefined();
+  });
+});
+
+describe('opening view', () => {
+  const card = (id: string, x: number, y: number, parentId?: string): Node => ({
+    id,
+    position: { x, y },
+    data: {},
+    measured: { width: 160, height: 80 },
+    ...(parentId ? { parentId } : {}),
+  });
+
+  it('fits a short graph at the zoom a padded fit takes', () => {
+    // 1000×400 flow in a 1200×600 pane: width-bound, 1200 / 1200.
+    expect(fitZoomOf({ x: 0, y: 0, width: 1000, height: 400 }, 1200, 600)).toBeCloseTo(1);
+  });
+
+  it('opens a long graph at its first top-level card, readable, centred on the whole graph', () => {
+    const nodes = [card('child', -500, 0, 'b'), card('b', 600, 40), card('a', 100, 0)];
+    const bounds = { x: 100, y: 0, width: 4000, height: 300 };
+    const vp = startViewport(nodes, bounds, 600);
+    expect(vp.zoom).toBe(0.6);
+    // The child's position is relative to its parent, so it doesn't count as the start.
+    expect(vp.x).toBe(32 - 100 * 0.6);
+    expect(vp.y).toBe(300 - 150 * 0.6);
+  });
+
+  it('centres on the first card when the graph is too tall to fit', () => {
+    const nodes = [card('a', 0, 1000)];
+    const vp = startViewport(nodes, { x: 0, y: 0, width: 4000, height: 3000 }, 600);
+    expect(vp.y).toBe(300 - 1040 * 0.6);
+  });
+});
+
+describe('shareInView', () => {
+  const bounds = { minX: 0, minY: 0, maxX: 1000, maxY: 500 };
+  const view = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, zoom: 1 });
+
+  it('is the share of the diagram on screen', () => {
+    expect(shareInView(bounds, view(0, 0, 2000, 1000))).toBe(1);
+    expect(shareInView(bounds, view(500, 0, 2000, 1000))).toBe(0.5);
+    expect(shareInView(bounds, view(250, 125, 500, 250))).toBe(0.25);
+    expect(shareInView(bounds, view(2000, 0, 500, 500))).toBe(0);
+  });
+
+  it('counts an empty diagram as fully in view', () => {
+    expect(shareInView({ minX: 0, minY: 0, maxX: 0, maxY: 0 }, view(0, 0, 100, 100))).toBe(1);
   });
 });

@@ -15,6 +15,7 @@ import { ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import { useEffect } from 'react';
 import { render, screen, waitFor } from 'test-utils';
 
+import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
 import type { CardStepMetrics } from './step-metrics-card';
 
@@ -463,6 +464,10 @@ output:
 });
 
 describe('the PipelineFlowCanvas — per-step metrics', () => {
+  beforeEach(() => {
+    useCanvasViewPrefs.setState({ legendOpen: true });
+  });
+
   it('gives each card its metrics footer, badges the slowest step, and widens edges by rate', async () => {
     render(
       <PipelineFlowCanvas
@@ -481,10 +486,28 @@ describe('the PipelineFlowCanvas — per-step metrics', () => {
     expect(rows.map((row) => row.textContent)).toEqual(
       expect.arrayContaining([expect.stringContaining('900 µs end to end'), expect.stringContaining('380 µs · ≈ 42%')])
     );
-    expect(screen.getByText('Slowest step')).toBeInTheDocument();
+    // Inside the slowest card's header, where it covers nothing.
+    expect(screen.getByText('Slowest')).toBeInTheDocument();
     // The footer's meaning is spoken, not only shown.
     expect(screen.getByText('380 µs · ≈ 42% described')).toHaveClass('sr-only');
     expect(screen.getByText('Line width = messages per second')).toBeInTheDocument();
+  });
+
+  it('collapses the legend, and keeps it collapsed next time', async () => {
+    const user = userEvent.setup();
+    const canvas = (
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{ cards: new Map(), legend: <span>Width</span> }}
+      />
+    );
+    const { unmount } = render(canvas);
+    await user.click(await screen.findByRole('button', { name: 'Legend' }));
+    expect(screen.queryByText('Width')).not.toBeInTheDocument();
+
+    unmount();
+    render(canvas);
+    expect(await screen.findByRole('button', { name: 'Legend' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('draws no footers without metrics', async () => {

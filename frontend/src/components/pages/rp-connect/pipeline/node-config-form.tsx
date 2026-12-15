@@ -49,6 +49,7 @@ import {
   isObjectGroupField,
   isScalarArrayField,
   isScalarField,
+  isSecretField,
 } from '../utils/schema';
 import { isTopicField } from '../utils/wizard';
 import type { EditTarget, ResourceKind } from '../utils/yaml';
@@ -573,14 +574,6 @@ const FieldLabel = ({ spec, htmlFor }: { spec: RawFieldSpec; htmlFor?: string })
     ) : null}
   </div>
 );
-
-// Mask fields the schema flags as secret (stamped from the raw config schema; the proto has no
-// secret field), plus a name heuristic as the union — the flag misses plausibly-sensitive fields
-// like AWS session tokens and SAS tokens, and the heuristic is all we have on older dataplanes.
-const SECRET_NAME_RE = /(password|secret|token|private_key|api_key|passphrase)$/i;
-
-const isSecretField = (spec: RawFieldSpec): boolean =>
-  spec.secret === true || (spec.type === 'string' && !fieldHasOptions(spec) && SECRET_NAME_RE.test(spec.name ?? ''));
 
 // Masked credential input. `type="password"` gives the registry Input's reveal toggle; a `${…}`
 // interpolation isn't a literal credential, so it's shown in the clear.

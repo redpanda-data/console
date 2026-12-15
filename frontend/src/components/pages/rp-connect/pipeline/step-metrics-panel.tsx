@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { Button } from 'components/redpanda-ui/components/button';
+import { ElementTooltip } from 'components/misc/element-tooltip';
 import { type ChartConfig, ChartContainer, ChartTooltip } from 'components/redpanda-ui/components/chart';
 import { CopyButton } from 'components/redpanda-ui/components/copy-button';
 import { Progress } from 'components/redpanda-ui/components/progress';
@@ -23,12 +23,13 @@ import {
 import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { RefreshButton } from 'components/ui/refresh-button';
-import { CodeXml, Gauge } from 'lucide-react';
+import { ChevronRight, Gauge } from 'lucide-react';
 import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Area, AreaChart, YAxis } from 'recharts';
 import type { TimeRange } from 'utils/time-range';
 
+import { useCanvasViewPrefs } from './canvas-view-prefs';
 import type { CanvasStepMetrics } from './pipeline-flow-canvas';
 import type { CardStepMetrics } from './step-metrics-card';
 import {
@@ -122,21 +123,26 @@ function statusText(state: StepMetricsState, ago: string | undefined): string {
   }
 }
 
-/** Mode, percentile and window controls above the canvas, with what the numbers cover. */
+/** Mode, percentile and window controls, with what the numbers cover: in the tab row, or a bar above the canvas. */
 export function StepMetricsToolbar({
   settings,
   onSettingsChange,
   state,
+  inTabRow = false,
 }: {
   settings: StepMetricsSettings;
   onSettingsChange: (next: StepMetricsSettings) => void;
   state: StepMetricsState;
+  inTabRow?: boolean;
 }) {
   const ago = useAgo(state.updatedAt);
   const text = statusText(state, ago);
   return (
     <div
-      className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2"
+      className={cn(
+        'flex items-center gap-2',
+        inTabRow ? 'pointer-events-auto min-w-0' : 'flex-wrap border-b border-border bg-background px-3 py-2'
+      )}
       data-testid="step-metrics-toolbar"
     >
       <span aria-hidden className="flex text-muted-foreground">
@@ -191,16 +197,19 @@ export function StepMetricsToolbar({
           ))}
         </SelectContent>
       </Select>
-      <span
-        aria-live="polite"
-        className={cn(
-          'ml-auto min-w-0 truncate text-body-sm text-muted-foreground',
-          state.status === 'error' && 'text-destructive'
-        )}
-        data-testid="step-metrics-status"
-      >
-        {text}
-      </span>
+      <ElementTooltip content={inTabRow ? text : undefined}>
+        <span
+          aria-live="polite"
+          className={cn(
+            'min-w-0 truncate text-body-sm text-muted-foreground',
+            inTabRow ? 'order-first shrink' : 'ml-auto',
+            state.status === 'error' && 'text-destructive'
+          )}
+          data-testid="step-metrics-status"
+        >
+          {text}
+        </span>
+      </ElementTooltip>
       <RefreshButton loading={state.isFetching} onClick={state.refresh} />
     </div>
   );
@@ -208,50 +217,60 @@ export function StepMetricsToolbar({
 
 // ── Legend ───────────────────────────────────────────────────────────────
 
-const Swatch = ({ color, strength }: { color: string; strength: number }) => (
+const Swatch = ({ color, strength, border }: { color: string; strength: number; border?: string }) => (
   <span
-    className="inline-block h-3 w-5 shrink-0 rounded-sm border border-border"
+    className={cn('inline-block h-3 w-4 shrink-0 rounded-sm border', border ?? 'border-border')}
     style={{ backgroundColor: `color-mix(in srgb, ${color} ${strength}%, var(--color-card))` }}
   />
+);
+
+// The footer tints and card borders, from a small part of the slowest step's time to the slowest itself.
+const LATENCY_SCALE: { color: string; strength: number; border?: string; hint: string }[] = [
+  { color: 'var(--color-warning)', strength: 0, hint: 'Under 5% of the slowest step’s time' },
+  { color: 'var(--color-warning)', strength: 10, hint: '5–40% of the slowest step’s time' },
+  {
+    color: 'var(--color-warning)',
+    strength: 24,
+    border: 'border-warning/70',
+    hint: '40% or more of the slowest step’s time',
+  },
+  { color: 'var(--color-destructive)', strength: 16, border: 'border-destructive', hint: 'The slowest step' },
+];
+
+const LatencyScale = () => (
+  <div className="flex items-center gap-1.5">
+    Time
+    <span className="flex items-center gap-0.5">
+      {LATENCY_SCALE.map((step) => (
+        <ElementTooltip content={step.hint} key={step.hint}>
+          <span aria-label={step.hint} className="flex" role="img">
+            <Swatch border={step.border} color={step.color} strength={step.strength} />
+          </span>
+        </ElementTooltip>
+      ))}
+    </span>
+    slowest
+  </div>
 );
 
 /** The metrics half of the canvas legend. */
 export function StepMetricsLegend({ mode }: { mode: StepMetricsMode }) {
   return (
     <>
-      <div className="mt-1 text-2xs font-semibold tracking-wide text-muted-foreground/70 uppercase">Metrics</div>
-      {mode === 'latency' ? (
-        <>
-          <div className="flex items-center gap-2">
-            <Swatch color="var(--color-warning)" strength={0} />
-            Under 5% of the slowest step
-          </div>
-          <div className="flex items-center gap-2">
-            <Swatch color="var(--color-warning)" strength={10} />
-            5–40%
-          </div>
-          <div className="flex items-center gap-2">
-            <Swatch color="var(--color-warning)" strength={24} />
-            40% and more
-          </div>
-          <div className="flex items-center gap-2">
-            <Swatch color="var(--color-destructive)" strength={16} />
-            Slowest step
-          </div>
-          <div>≈ % = share of end to end; nested and parallel steps overlap</div>
-        </>
-      ) : null}
+      {mode === 'latency' ? <LatencyScale /> : null}
       {mode === 'errors' ? (
-        <div className="flex items-center gap-2">
-          <Swatch color="var(--color-destructive)" strength={10} />
-          Errors in the window
+        <div className="flex items-center gap-1.5">
+          <Swatch border="border-destructive/60" color="var(--color-destructive)" strength={10} />
+          Has errors in the window
         </div>
       ) : null}
-      <div className="flex items-center gap-2">
-        <span className="inline-block h-1.5 w-5 shrink-0 rounded-full bg-primary" />
-        Line width = messages per second
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {mode === 'latency' ? <span>% = share of end to end</span> : null}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-1.5 w-4 shrink-0 rounded-full bg-primary" />
+          Width = msg/s
+        </span>
       </div>
-      <div>Select any node for its detail</div>
     </>
   );
 }
@@ -397,8 +416,30 @@ function statCells(m: StepMetrics, replicas: number | undefined): StatCell[] {
   }
 }
 
-const StatGrid = ({ cells }: { cells: StatCell[] }) => (
-  <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
+const LATENCY_LABELS = new Set(LATENCY_CELLS.map((c) => c.label));
+
+// The rates, errors and the chosen latency lead; the other latencies, batch size and replicas are
+// detail. An input's latency is end to end, which the line under them gives, so its batch size leads.
+function splitCells(
+  cells: StatCell[],
+  percentile: StepPercentile,
+  role: StepBinding['role']
+): { headline: StatCell[]; detail: StatCell[] } {
+  const chosen = LATENCY_CELLS.find((c) => c.percentile === percentile)?.label;
+  const leads = (cell: StatCell) => {
+    if (LATENCY_LABELS.has(cell.label)) {
+      return role !== 'input' && cell.label === chosen;
+    }
+    if (cell.label === 'Batch size') {
+      return role === 'input' && cell.value !== '—';
+    }
+    return cell.label !== 'Replicas';
+  };
+  return { headline: cells.filter(leads), detail: cells.filter((cell) => !leads(cell)) };
+}
+
+const StatGrid = ({ cells, columns = 3 }: { cells: StatCell[]; columns?: number }) => (
+  <dl className="grid gap-x-3 gap-y-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
     {cells.map((cell) => (
       <div className="flex min-w-0 flex-col gap-0.5" key={cell.label}>
         <dt className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{cell.label}</dt>
@@ -459,7 +500,7 @@ function Sparkline({
   const id = useId().replaceAll(':', '');
   const color = tone === 'error' ? 'var(--color-destructive)' : 'var(--color-primary)';
   return (
-    <ChartContainer className="aspect-auto h-16 w-full" config={sparkConfig}>
+    <ChartContainer className="aspect-auto h-12 w-full" config={sparkConfig}>
       <AreaChart data={points} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id={`spark-${id}`} x1="0" x2="0" y1="0" y2="1">
@@ -534,7 +575,7 @@ function TrendBody({
     return <p className="text-body-sm text-destructive">Could not load the trend.</p>;
   }
   if (series.isLoading) {
-    return <div className="h-16 animate-pulse rounded bg-surface-subtle" />;
+    return <div className="h-12 animate-pulse rounded bg-surface-subtle" />;
   }
   const { points, format } = trendPoints(series, m, settings);
   if (points.length < 2) {
@@ -681,25 +722,13 @@ function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetr
   return notes.filter(([applies]) => applies).map(([, note]) => note);
 }
 
-function DetailHeader({ seconds, onShowInYaml, link }: { seconds: number; onShowInYaml?: () => void; link?: string }) {
+function DetailHeader({ seconds, link }: { seconds: number; link?: string }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
         Metrics · last {formatWindow(seconds)}
       </h3>
-      <div className="flex items-center gap-1">
-        {onShowInYaml ? (
-          <Button onClick={onShowInYaml} size="sm" variant="ghost">
-            <CodeXml />
-            Show in YAML
-          </Button>
-        ) : null}
-        {link ? (
-          <CopyButton content={link} size="sm" variant="ghost">
-            Copy link
-          </CopyButton>
-        ) : null}
-      </div>
+      {link ? <CopyButton aria-label="Copy link to this step" content={link} size="icon-xs" variant="ghost" /> : null}
     </div>
   );
 }
@@ -718,36 +747,81 @@ const StepPath = ({ binding }: { binding: StepBinding }) => (
   </div>
 );
 
-/** The selected step's numbers: where it sits, its rates and latencies, its share and its trend. */
+// Where the step sits, the rest of its numbers, and what they cover; closed until asked for.
+function MetricsDetails({
+  m,
+  cells,
+  notes,
+  percentile,
+}: {
+  m: StepMetrics;
+  cells: StatCell[];
+  notes: string[];
+  percentile: StepPercentile;
+}) {
+  const open = useCanvasViewPrefs((s) => s.metricsDetailsOpen);
+  const setOpen = useCanvasViewPrefs((s) => s.setMetricsDetailsOpen);
+  const panelId = useId();
+  return (
+    <div className="flex flex-col gap-3">
+      <button
+        aria-controls={panelId}
+        aria-expanded={open}
+        className="flex w-full items-center gap-1 rounded text-body-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+        onClick={() => setOpen(!open)}
+        type="button"
+      >
+        <span className={cn('flex transition-transform', open && 'rotate-90')}>
+          <ChevronRight className="size-3.5" />
+        </span>
+        Details
+        {notes.length > 0 ? <span className="text-muted-foreground/70">· {plural(notes.length, 'note')}</span> : null}
+      </button>
+      {open ? (
+        <div className="flex flex-col gap-3" data-testid="step-metrics-details" id={panelId}>
+          <StepPath binding={m.binding} />
+          {cells.length > 0 ? <StatGrid cells={cells} /> : null}
+          <HiddenSteps m={m} percentile={percentile} />
+          {notes.map((note) => (
+            <p className="text-2xs text-muted-foreground" key={note}>
+              {note}
+            </p>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The selected step's numbers: its rates, errors and latency, its share and trend, then the detail. */
 export function StepMetricsDetail({
-  binding,
   metrics,
   state,
   settings,
   pipelineId,
-  onShowInYaml,
   link,
 }: {
-  binding: StepBinding;
   metrics?: StepMetrics;
   state: StepMetricsState;
   settings: StepMetricsSettings;
   pipelineId: string;
-  onShowInYaml?: () => void;
   link?: string;
 }) {
   const { model } = state;
+  const cells =
+    metrics && model
+      ? splitCells(statCells(metrics, model.replicas), settings.percentile, metrics.binding.role)
+      : undefined;
   return (
     <section
       aria-label="Step metrics"
-      className="flex max-h-[60%] shrink-0 flex-col gap-3 overflow-y-auto border-b border-border px-4 py-3"
+      className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3"
       data-testid="step-metrics-detail"
     >
-      <DetailHeader link={link} onShowInYaml={onShowInYaml} seconds={state.window.seconds} />
-      <StepPath binding={binding} />
-      {metrics && model ? (
+      <DetailHeader link={link} seconds={state.window.seconds} />
+      {metrics && model && cells ? (
         <>
-          <StatGrid cells={statCells(metrics, model.replicas)} />
+          <StatGrid cells={cells.headline} columns={Math.max(3, cells.headline.length)} />
           <ShareBar m={metrics} model={model} percentile={settings.percentile} />
           <StepTrend
             key={`${metrics.nodeId}:${state.window.seconds}`}
@@ -756,12 +830,12 @@ export function StepMetricsDetail({
             settings={settings}
             state={state}
           />
-          <HiddenSteps m={metrics} percentile={settings.percentile} />
-          {detailNotes(metrics, model, settings, state).map((note) => (
-            <p className="text-2xs text-muted-foreground" key={note}>
-              {note}
-            </p>
-          ))}
+          <MetricsDetails
+            cells={cells.detail}
+            m={metrics}
+            notes={detailNotes(metrics, model, settings, state)}
+            percentile={settings.percentile}
+          />
         </>
       ) : (
         <p className="text-body-sm text-muted-foreground">
@@ -854,25 +928,15 @@ export function useStepMetricsView({
 export type StepMetricsView = ReturnType<typeof useStepMetricsView>;
 
 /** The inspector section for the selected node, when it has metrics. */
-export function StepMetricsInspectorSection({
-  view,
-  nodeId,
-  onShowInYaml,
-}: {
-  view: StepMetricsView;
-  nodeId: string;
-  onShowInYaml?: () => void;
-}) {
+export function StepMetricsInspectorSection({ view, nodeId }: { view: StepMetricsView; nodeId: string }) {
   const binding = view.state.bindings.get(nodeId);
   if (!(view.shown && binding)) {
     return null;
   }
   return (
     <StepMetricsDetail
-      binding={binding}
       link={stepLink(binding, window.location.href)}
       metrics={view.state.model?.byNode.get(nodeId)}
-      onShowInYaml={onShowInYaml}
       pipelineId={view.pipelineId}
       settings={view.settings}
       state={view.state}

@@ -35,6 +35,7 @@ import { formatShortcut, modKey, shiftKey } from 'utils/shortcuts';
 import { pluralizeWithNumber } from 'utils/string';
 import { showToast } from 'utils/toast.utils';
 
+import { LaneToolbar } from './lane-toolbar-slot';
 import type { InspectorChildItem } from './node-config-form';
 import { NodeInspector, type PendingNodeCommit } from './node-inspector';
 import { CanvasCommandPalette } from './pipeline-canvas-command-palette';
@@ -1263,7 +1264,16 @@ function CanvasStage({
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       {metrics.shown ? (
-        <StepMetricsToolbar onSettingsChange={metrics.setSettings} settings={metrics.settings} state={metrics.state} />
+        <LaneToolbar>
+          {(inTabRow) => (
+            <StepMetricsToolbar
+              inTabRow={inTabRow}
+              onSettingsChange={metrics.setSettings}
+              settings={metrics.settings}
+              state={metrics.state}
+            />
+          )}
+        </LaneToolbar>
       ) : null}
       <div className="relative min-h-0 flex-1">
         {/* Don't mount the canvas pre-hydration — its parse debounce would briefly render a placeholder graph. */}
@@ -1385,13 +1395,7 @@ function InspectorRail({
               components={components}
               deprecations={overview.deprecationsByNode.get(selected.id)}
               lintHints={overview.lintByNode.get(selected.id)}
-              metricsSection={
-                <StepMetricsInspectorSection
-                  nodeId={selected.id}
-                  onShowInYaml={entryPoints.openSelectedInYaml}
-                  view={metrics}
-                />
-              }
+              metricsSection={<StepMetricsInspectorSection nodeId={selected.id} view={metrics} />}
               nodeId={selected.id}
               onAddTopic={isEditing ? onAddTopic : undefined}
               onApply={onYamlChange}
