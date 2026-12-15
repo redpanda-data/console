@@ -189,6 +189,51 @@ describe('componentConfigView', () => {
   });
 });
 
+const HTTP_DEFAULTS = spec(
+  'http_client',
+  'output',
+  field('', 'object', 'scalar', {
+    children: [
+      field('url', 'string'),
+      field('verb', 'string', 'scalar', { defaultValue: 'POST' }),
+      field('timeout', 'string', 'scalar', { defaultValue: '5s' }),
+      field('retry_period', 'string', 'scalar', { defaultValue: '1s', advanced: true }),
+      field('rate_limit', 'string', 'scalar', { defaultValue: '' }),
+      field('path', 'string', 'scalar', { defaultValue: '/old', deprecated: true }),
+      // The wire carries string defaults only.
+      field('max_in_flight', 'int', 'scalar', { defaultValue: '' }),
+      field('oauth', 'object', 'scalar', {
+        children: [field('enabled', 'bool'), field('scope', 'string', 'scalar', { defaultValue: 'read' })],
+      }),
+    ],
+  })
+);
+
+const defaultsOf = (view: ReturnType<typeof componentConfigView>) =>
+  view.kind === 'fields'
+    ? view.defaults.map((d) => [d.name, d.value.kind === 'text' ? d.value.text : '', d.advanced])
+    : [];
+
+describe('defaults', () => {
+  test('lists the known defaults of the fields not set, marking advanced ones', () => {
+    const view = componentConfigView({ http_client: { url: 'http://x', verb: 'PUT' } }, 'http_client', HTTP_DEFAULTS);
+    expect(defaultsOf(view)).toEqual([
+      ['timeout', '5s', false],
+      ['retry_period', '1s', true],
+    ]);
+  });
+
+  test('reads a group by its defaults, and a component with only defaults as fields', () => {
+    const view = componentConfigView({ http_client: { oauth: { enabled: true } } }, 'http_client', HTTP_DEFAULTS);
+    const oauth = rowsOf(view).find((row) => row.name === 'oauth')?.value;
+    expect(oauth?.kind === 'group' ? oauth.defaults.map((d) => d.name) : []).toEqual(['scope']);
+    const bare = componentConfigView({ http_client: {} }, 'http_client', HTTP_DEFAULTS);
+    expect(bare.kind).toBe('fields');
+    expect(rowsOf(bare)).toEqual([]);
+    expect(defaultsOf(bare).map(([name]) => name)).toEqual(['verb', 'timeout', 'retry_period']);
+  });
+});
+
 describe('fieldHint', () => {
   test('prefers the short description, else the first paragraph of the long one', () => {
     expect(fieldHint(field('a', 'string', 'scalar', { shortDescription: ' Short. ' }))).toBe('Short.');

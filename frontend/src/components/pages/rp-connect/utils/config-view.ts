@@ -21,7 +21,7 @@ export type ConfigValue =
   /** Masked unless it is a `${…}` reference. */
   | { kind: 'secret'; text: string }
   | { kind: 'list'; items: string[] }
-  | { kind: 'group'; rows: ConfigRow[] }
+  | { kind: 'group'; rows: ConfigRow[]; defaults: ConfigDefault[] }
   | { kind: 'yaml'; text: string }
   /** Components held in it, counted; their own config is theirs. */
   | { kind: 'nested'; count: number; noun: string };
@@ -29,9 +29,12 @@ export type ConfigValue =
 /** A configured key: its name as written, a plain-text hint from the schema, and its value. */
 export type ConfigRow = { key: string; name: string; hint?: string; value: ConfigValue };
 
+/** A field left out, with the default it runs with; `advanced` as the schema marks it. */
+export type ConfigDefault = ConfigRow & { advanced: boolean };
+
 /** A component's configuration as the read-only inspector shows it. */
 export type ConfigView =
-  | { kind: 'fields'; rows: ConfigRow[] }
+  | { kind: 'fields'; rows: ConfigRow[]; defaults: ConfigDefault[] }
   | { kind: 'value'; value: ConfigValue }
   | { kind: 'empty' };
 
@@ -144,7 +147,7 @@ function configValue(value: unknown, field?: RawFieldSpec): ConfigValue {
     return { kind: 'list', items };
   }
   if (isPlainObject(value) && Object.keys(value).length > 0 && field?.children?.length && field.kind !== 'map') {
-    return { kind: 'group', rows: rowsOf(value, field.children) };
+    return { kind: 'group', rows: rowsOf(value, field.children), defaults: defaultsOf(value, field.children) };
   }
   return { kind: 'yaml', text: yamlStringify(value).trimEnd() };
 }
@@ -159,6 +162,20 @@ function rowsOf(config: Record<string, unknown>, fields: RawFieldSpec[]): Config
   return Object.entries(config)
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => rowOf(key, value, byName.get(key)));
+}
+
+// Only string defaults reach the frontend (the API drops the rest), and an empty one says nothing.
+const knownDefault = (field: RawFieldSpec): string | undefined =>
+  field.kind === 'scalar' && field.type === 'string' && !field.deprecated && field.defaultValue
+    ? field.defaultValue
+    : undefined;
+
+// The schema's fields `config` leaves out that have a default worth showing, in schema order.
+function defaultsOf(config: Record<string, unknown>, fields: RawFieldSpec[]): ConfigDefault[] {
+  return fields.flatMap((field) => {
+    const value = Object.hasOwn(config, field.name) ? undefined : knownDefault(field);
+    return value === undefined ? [] : [{ ...rowOf(field.name, value, field), advanced: Boolean(field.advanced) }];
+  });
 }
 
 // Keys beside the component's own (an input's or output's `processors`).
@@ -197,5 +214,9 @@ export function componentConfigView(
     return { kind: 'value', value: row.value };
   }
   const rows = [...ownRows(inner, componentName, spec?.config), ...siblings];
-  return rows.length > 0 ? { kind: 'fields', rows } : { kind: 'empty' };
+  const defaults =
+    isPlainObject(inner) || inner === null || inner === undefined
+      ? defaultsOf(isPlainObject(inner) ? inner : {}, spec?.config?.children ?? [])
+      : [];
+  return rows.length > 0 || defaults.length > 0 ? { kind: 'fields', rows, defaults } : { kind: 'empty' };
 }

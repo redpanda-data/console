@@ -13,13 +13,15 @@ import { ElementTooltip } from 'components/misc/element-tooltip';
 import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { YamlEditor } from 'components/ui/yaml/yaml-editor';
-import { useMemo } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useId, useMemo } from 'react';
 import { stringify as yamlStringify } from 'yaml';
 
 import { type ConfigViewMode, useCanvasViewPrefs } from './canvas-view-prefs';
 import { ChildItemsList, type InspectorChildItem } from './node-config-form';
 import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema';
 import {
+  type ConfigDefault,
   type ConfigRow,
   type ConfigValue,
   type ConfigView,
@@ -104,7 +106,7 @@ function ValueBody({ value }: { value: ConfigValue }) {
     case 'group':
       return (
         <div className="border-l border-border pl-3">
-          <ConfigRows rows={value.rows} />
+          <ConfigRows defaults={value.defaults} rows={value.rows} />
         </div>
       );
     case 'yaml':
@@ -118,32 +120,101 @@ function ValueBody({ value }: { value: ConfigValue }) {
   }
 }
 
-const ConfigRowView = ({ row }: { row: ConfigRow }) =>
-  isWide(row.value) ? (
+// A default reads muted, so what was set stands out.
+const ConfigRowView = ({ row, muted }: { row: ConfigRow; muted?: boolean }) => {
+  const value = (
+    <dd className={cn('min-w-0', muted && 'text-muted-foreground')}>
+      <ValueBody value={row.value} />
+    </dd>
+  );
+  return isWide(row.value) ? (
     <div className="col-span-2 flex min-w-0 flex-col gap-1">
       <ConfigName row={row} />
-      <dd className="min-w-0">
-        <ValueBody value={row.value} />
-      </dd>
+      {value}
     </div>
   ) : (
     <div className="contents">
       <ConfigName row={row} />
-      <dd className="min-w-0">
-        <ValueBody value={row.value} />
-      </dd>
+      {value}
     </div>
   );
+};
 
-function ConfigRows({ rows }: { rows: ConfigRow[] }) {
+const CONFIG_GRID = 'grid grid-cols-[fit-content(45%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5';
+// Spans a CONFIG_GRID, so its sections share one pair of columns.
+const CONFIG_SUBGRID = 'col-span-2 grid grid-cols-subgrid items-baseline gap-y-1.5';
+
+// The defaults shown in a group: advanced ones only on request.
+function useShownDefaults(defaults: ConfigDefault[]): ConfigDefault[] {
+  const advanced = useCanvasViewPrefs((s) => s.advancedDefaults);
+  return advanced ? defaults : defaults.filter((field) => !field.advanced);
+}
+
+function ConfigRows({
+  rows,
+  defaults = [],
+  subgrid,
+}: {
+  rows: ConfigRow[];
+  defaults?: ConfigDefault[];
+  subgrid?: boolean;
+}) {
+  const shown = useShownDefaults(defaults);
   return (
-    <dl className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
+    <dl className={subgrid ? CONFIG_SUBGRID : CONFIG_GRID}>
       {rows.map((row) => (
         <ConfigRowView key={row.key} row={row} />
+      ))}
+      {shown.map((row) => (
+        <ConfigRowView key={row.key} muted row={row} />
       ))}
     </dl>
   );
 }
+
+const DefaultRows = ({ rows, id }: { rows: ConfigDefault[]; id?: string }) => (
+  <dl className={CONFIG_SUBGRID} id={id}>
+    {rows.map((row) => (
+      <ConfigRowView key={row.key} muted row={row} />
+    ))}
+  </dl>
+);
+
+// What the node runs with but doesn't set, below what it sets.
+function ConfigDefaults({ defaults }: { defaults: ConfigDefault[] }) {
+  const open = useCanvasViewPrefs((s) => s.advancedDefaults);
+  const setOpen = useCanvasViewPrefs((s) => s.setAdvancedDefaults);
+  const panelId = useId();
+  const advanced = defaults.filter((field) => field.advanced);
+  const basic = defaults.filter((field) => !field.advanced);
+  if (defaults.length === 0) {
+    return <p className="col-span-2 text-2xs text-muted-foreground">Fields not listed use their defaults.</p>;
+  }
+  return (
+    <div className={cn(CONFIG_SUBGRID, 'gap-y-2 border-t border-border pt-3')} data-testid="config-defaults">
+      <h4 className="col-span-2 text-2xs font-medium text-muted-foreground">Defaults</h4>
+      {basic.length > 0 ? <DefaultRows rows={basic} /> : null}
+      {advanced.length > 0 ? (
+        <button
+          aria-controls={panelId}
+          aria-expanded={open}
+          className="col-span-2 flex items-center gap-1 justify-self-start rounded text-body-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          onClick={() => setOpen(!open)}
+          type="button"
+        >
+          <span className={cn('flex transition-transform', open && 'rotate-90')}>
+            <ChevronRight className="size-3.5" />
+          </span>
+          Advanced
+          <span className="text-muted-foreground/70">· {advanced.length}</span>
+        </button>
+      ) : null}
+      {open && advanced.length > 0 ? <DefaultRows id={panelId} rows={advanced} /> : null}
+    </div>
+  );
+}
+
+const NOTHING_SET = 'Nothing set: it runs with its defaults.';
 
 function ConfigFields({ view, hasChildList }: { view: ConfigView; hasChildList: boolean }) {
   if (view.kind === 'value') {
@@ -151,16 +222,19 @@ function ConfigFields({ view, hasChildList }: { view: ConfigView; hasChildList: 
   }
   // A listed child stands in for the count of it.
   const rows = view.kind === 'fields' ? view.rows.filter((row) => !(hasChildList && row.value.kind === 'nested')) : [];
-  if (rows.length === 0) {
-    return hasChildList ? null : (
-      <p className="text-body-sm text-muted-foreground">Nothing set: it runs with its defaults.</p>
-    );
+  const defaults = view.kind === 'fields' ? view.defaults : [];
+  if (rows.length === 0 && defaults.length === 0) {
+    return hasChildList ? null : <p className="text-body-sm text-muted-foreground">{NOTHING_SET}</p>;
   }
   return (
-    <>
-      <ConfigRows rows={rows} />
-      <p className="text-2xs text-muted-foreground">Fields not listed use their defaults.</p>
-    </>
+    <div className={cn(CONFIG_GRID, 'gap-y-3')}>
+      {rows.length > 0 ? (
+        <ConfigRows rows={rows} subgrid />
+      ) : (
+        <p className="col-span-2 text-body-sm text-muted-foreground">Nothing set: it runs with these defaults.</p>
+      )}
+      <ConfigDefaults defaults={defaults} />
+    </div>
   );
 }
 

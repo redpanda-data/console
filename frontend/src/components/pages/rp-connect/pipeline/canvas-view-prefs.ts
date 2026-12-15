@@ -19,9 +19,12 @@ type CanvasViewPrefs = {
   legendOpen: boolean;
   configView: ConfigViewMode;
   metricsDetailsOpen: boolean;
+  /** Lists the defaults of advanced fields too. */
+  advancedDefaults: boolean;
   setLegendOpen: (open: boolean) => void;
   setConfigView: (mode: ConfigViewMode) => void;
   setMetricsDetailsOpen: (open: boolean) => void;
+  setAdvancedDefaults: (show: boolean) => void;
 };
 
 /** The Visual tab's view choices, kept across nodes and visits. */
@@ -31,13 +34,20 @@ export const useCanvasViewPrefs = create<CanvasViewPrefs>()(
       legendOpen: true,
       configView: 'fields',
       metricsDetailsOpen: false,
+      advancedDefaults: false,
       setLegendOpen: (legendOpen) => set({ legendOpen }),
       setConfigView: (configView) => set({ configView }),
       setMetricsDetailsOpen: (metricsDetailsOpen) => set({ metricsDetailsOpen }),
+      setAdvancedDefaults: (advancedDefaults) => set({ advancedDefaults }),
     }),
     {
       name: 'rpcn-canvas-view',
-      partialize: ({ legendOpen, configView, metricsDetailsOpen }) => ({ legendOpen, configView, metricsDetailsOpen }),
+      partialize: ({ legendOpen, configView, metricsDetailsOpen, advancedDefaults }) => ({
+        legendOpen,
+        configView,
+        metricsDetailsOpen,
+        advancedDefaults,
+      }),
     }
   )
 );

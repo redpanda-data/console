@@ -7,6 +7,7 @@ import { render, screen, waitForElementToBeRemoved, within } from 'test-utils';
 import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { PipelineEditorProvider, usePipelineEditorStore } from './use-pipeline-editor-store';
 import { VisualEditorPanel } from './visual-editor-panel';
+import type { ConnectComponentSpec } from '../types/schema';
 import { mockComponents } from '../utils/__fixtures__/component-schemas';
 
 // Surface the visual-editor callbacks as buttons so we can drive the panel
@@ -168,6 +169,7 @@ output:
   drop: {}`;
 
 const EMPTY_STATE_TEXT = /select a node/i;
+const ADVANCED_RE = /advanced/i;
 
 const renderPanel = (overrides: Partial<Parameters<typeof VisualEditorPanel>[0]> = {}) => {
   const onYamlChange = rs.fn();
@@ -293,6 +295,30 @@ output:
 const logProc = 'log:\n        message: hi';
 const mappingProc = "mapping: 'root = this'";
 
+const RESOURCE_YAML = `pipeline:
+  processors:
+    - cache:
+        resource: c
+        operator: get
+        key: k
+output:
+  drop: {}
+cache_resources:
+  - label: c
+    memory: {}`;
+
+const MEMORY = mockComponents.memoryCache;
+const ADVANCED_MEMORY = {
+  ...MEMORY,
+  config: {
+    ...MEMORY.config,
+    children: [
+      ...(MEMORY.config.children ?? []),
+      { ...MEMORY.config.children?.[0], name: 'compaction_interval', defaultValue: '60s', advanced: true },
+    ],
+  },
+} as ConnectComponentSpec;
+
 const DEPRECATION_COMPONENTS = [{ ...mockComponents.memoryCache, status: ComponentStatus.DEPRECATED }];
 const MEMORY_DEPRECATION = 'memory is deprecated and may be removed in a future release.';
 
@@ -300,7 +326,7 @@ describe('the VisualEditorPanel', () => {
   beforeEach(() => {
     rs.clearAllMocks();
     mockSecretsData = undefined;
-    useCanvasViewPrefs.setState({ configView: 'fields' });
+    useCanvasViewPrefs.setState({ configView: 'fields', advancedDefaults: false });
   });
 
   describe('a deprecated component in use', () => {
@@ -797,6 +823,19 @@ output:
       expect(condition).toHaveTextContent('this.region == "us"');
       expect(within(condition).queryByRole('textbox')).not.toBeInTheDocument();
       expect(within(screen.getByTestId('node-config-view')).getByText('hi')).toBeInTheDocument();
+    });
+
+    test('view mode keeps advanced defaults behind a toggle that stays open', async () => {
+      const user = userEvent.setup();
+      renderPanel({ components: [ADVANCED_MEMORY], mode: 'view', yamlContent: RESOURCE_YAML });
+
+      await user.click(screen.getByText('select-cache-resource'));
+      const defaults = await screen.findByTestId('config-defaults');
+      expect(within(defaults).getByText('ttl')).toBeInTheDocument();
+      expect(within(defaults).queryByText('compaction_interval')).not.toBeInTheDocument();
+      await user.click(within(defaults).getByRole('button', { name: ADVANCED_RE }));
+      expect(within(defaults).getByText('60s')).toBeInTheDocument();
+      expect(useCanvasViewPrefs.getState().advancedDefaults).toBe(true);
     });
 
     test('offers the template entry point for a genuinely blank config', () => {
