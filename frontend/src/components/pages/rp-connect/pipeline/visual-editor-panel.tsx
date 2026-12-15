@@ -37,6 +37,7 @@ import { showToast } from 'utils/toast.utils';
 
 import { LaneToolbar } from './lane-toolbar-slot';
 import type { InspectorChildItem } from './node-config-form';
+import type { ResourceLinks } from './node-config-view';
 import { NodeInspector, type PendingNodeCommit } from './node-inspector';
 import { CanvasCommandPalette } from './pipeline-canvas-command-palette';
 import { PipelineEndChip } from './pipeline-end-chip';
@@ -64,6 +65,7 @@ import {
   inputEndRows,
   type PipelineFlowNode,
   parsePipelineFlowTree,
+  resourceLinksOf,
   shouldOfferTemplate,
 } from '../utils/pipeline-flow-parser';
 import { mapLintHintsToNodes } from '../utils/pipeline-lint';
@@ -180,6 +182,24 @@ function buildChildItems(
     });
   }
   return items;
+}
+
+const linkItem = (node: PipelineFlowNode): InspectorChildItem[] =>
+  node.editTarget
+    ? [
+        {
+          id: node.id,
+          target: node.editTarget,
+          name: node.labelText ? `${node.label} · ${node.labelText}` : node.label,
+        },
+      ]
+    : [];
+
+// The resource the selected node uses, or the nodes using it, as rows that select them.
+function buildResourceLinks(selectedId: string, flowNodes: PipelineFlowNode[]): ResourceLinks {
+  const { uses, usedBy } = resourceLinksOf(flowNodes, selectedId);
+  const [item] = uses ? linkItem(uses.node) : [];
+  return { uses: item && uses ? { item, label: uses.label } : undefined, usedBy: usedBy.flatMap(linkItem) };
 }
 
 // The component's name (its single top-level key) at a target, or undefined when unresolvable.
@@ -1375,6 +1395,10 @@ function InspectorRail({
   const selected = useLiveSelection(selection, yamlContent, overview.flowNodes);
   const setStop = useSetStopCondition(yamlContent, overview.flowNodes, selection, onYamlChange);
   const selectedFlowNode = selected ? overview.flowNodes.find((n) => n.id === selected.id) : undefined;
+  const resourceLinks = useMemo(
+    () => (selected ? buildResourceLinks(selected.id, overview.flowNodes) : undefined),
+    [selected, overview.flowNodes]
+  );
   return (
     <AnimatePresence>
       {selected ? (
@@ -1410,6 +1434,7 @@ function InspectorRail({
               }
               readOnly={!isEditing}
               resetToken={history.formEpoch}
+              resourceLinks={resourceLinks}
               stop={
                 selectedFlowNode?.stopSlot && selectedFlowNode.endBehavior
                   ? {

@@ -5,6 +5,7 @@ import {
   mainFlowSequence,
   type PipelineFlowNode,
   parsePipelineFlowTree,
+  resourceLinksOf,
   SECTION_LABEL,
   shouldOfferTemplate,
 } from './pipeline-flow-parser';
@@ -1690,6 +1691,30 @@ cache_resources:
       expect(dedupeUser?.danglingRef).toBeUndefined();
       const resource = nodes.find((n) => n.section === 'resource' && n.labelText === 'dedupe');
       expect(resource?.usedByCount).toBe(2);
+    });
+
+    it('links a node to the resource it names, and a resource to the nodes naming it', () => {
+      const yaml = `pipeline:
+  processors:
+    - cache: { resource: dedupe, operator: get }
+    - rate_limit: { resource: dedupe }
+    - cache: { resource: ghost }
+cache_resources:
+  - label: dedupe
+    memory: {}
+rate_limit_resources:
+  - label: dedupe
+    local: {}`;
+      const { nodes } = parsePipelineFlowTree(yaml);
+      // Kind-aware: the cache and the rate limit of the same label stay apart.
+      expect(resourceLinksOf(nodes, 'proc-0').uses).toMatchObject({
+        node: { id: 'resource-cache_resources-0' },
+        label: 'dedupe',
+      });
+      expect(resourceLinksOf(nodes, 'proc-1').uses?.node.id).toBe('resource-rate_limit_resources-0');
+      expect(resourceLinksOf(nodes, 'proc-2').uses).toBeUndefined();
+      expect(resourceLinksOf(nodes, 'resource-cache_resources-0').usedBy.map((n) => n.id)).toEqual(['proc-0']);
+      expect(resourceLinksOf(nodes, 'proc-0').usedBy).toEqual([]);
     });
 
     it('never promotes an unrelated string field that happens to match a resource label', () => {

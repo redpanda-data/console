@@ -825,6 +825,17 @@ output:
       expect(within(screen.getByTestId('node-config-view')).getByText('hi')).toBeInTheDocument();
     });
 
+    test('view mode links a step to the resource it uses, and the resource back to it', async () => {
+      const user = userEvent.setup();
+      renderPanel({ mode: 'view', yamlContent: RESOURCE_YAML });
+
+      await user.click(screen.getByText('select-proc0'));
+      await user.click(within(await screen.findByTestId('node-config-view')).getByRole('button', { name: 'c' }));
+      expect(within(await screen.findByTestId('config-defaults')).getByText('5m')).toBeInTheDocument();
+      await user.click(within(screen.getByTestId('node-config-view')).getByRole('button', { name: 'cache' }));
+      expect(within(screen.getByTestId('node-config-view')).getByText('operator')).toBeInTheDocument();
+    });
+
     test('view mode keeps advanced defaults behind a toggle that stays open', async () => {
       const user = userEvent.setup();
       renderPanel({ components: [ADVANCED_MEMORY], mode: 'view', yamlContent: RESOURCE_YAML });

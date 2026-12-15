@@ -56,7 +56,7 @@ import {
   NodeConfigForm,
   PendingEditsBar,
 } from './node-config-form';
-import { ReadOnlyConfig } from './node-config-view';
+import { ReadOnlyConfig, type ResourceLinks } from './node-config-view';
 import { StopConditionSection } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema';
@@ -143,6 +143,8 @@ type NodeInspectorProps = {
   onSetStopCondition?: (draft: StopConditionDraft | null) => boolean;
   /** Live metrics of the step (view mode), under the header. */
   metricsSection?: ReactNode;
+  /** The resource the node uses, or the nodes using it; selected through `onSelectChild`. */
+  resourceLinks?: ResourceLinks;
 };
 
 /** The inspector's pending-edit hooks, registered into the panel's `commitRef`. */
@@ -620,6 +622,7 @@ function ReadOnlyInspector({
           componentName={componentName}
           kind={targetComponentType(props.target)}
           onSelectChild={props.onSelectChild}
+          resourceLinks={props.resourceLinks}
           spec={spec}
         />
       </div>

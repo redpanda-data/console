@@ -1459,6 +1459,21 @@ export function buildResourceRefResolver(resources: PipelineFlowNode[]): Resourc
   };
 }
 
+/** The resource a node uses (by the label it names), and the nodes using it when it is one. */
+export function resourceLinksOf(
+  nodes: PipelineFlowNode[],
+  nodeId: string
+): { uses?: { node: PipelineFlowNode; label: string }; usedBy: PipelineFlowNode[] } {
+  const resolve = buildResourceRefResolver(nodes.filter((n) => n.section === 'resource'));
+  const node = nodes.find((n) => n.id === nodeId);
+  const resource = node?.resourceRef ? resolve(node, node.resourceRef) : undefined;
+  const usedBy =
+    node?.section === 'resource'
+      ? nodes.filter((n) => n.id !== nodeId && n.resourceRef && resolve(n, n.resourceRef)?.id === nodeId)
+      : [];
+  return { uses: resource && node?.resourceRef ? { node: resource, label: node.resourceRef } : undefined, usedBy };
+}
+
 // Promote the first candidate that resolves to a real resource label — catches refs in non-`resource`
 // fields. `resourceRefKind` is set BEFORE probing so `resolve` matches kind-aware, and it stays
 // set on success so later resolutions (usage counting, layout edges) agree on the target.

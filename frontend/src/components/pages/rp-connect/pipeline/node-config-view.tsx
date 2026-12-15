@@ -28,6 +28,7 @@ import {
   componentConfigView,
   secretDisplay,
 } from '../utils/config-view';
+import { resourceKindForFieldName } from '../utils/yaml';
 
 const CODE_BLOCK =
   'max-h-48 overflow-auto rounded-md border border-border bg-surface-subtle px-2 py-1.5 font-mono text-2xs leading-relaxed break-words whitespace-pre-wrap';
@@ -120,11 +121,37 @@ function ValueBody({ value }: { value: ConfigValue }) {
   }
 }
 
+/** The resource a node uses, or the nodes using it, as inspector rows. */
+export type ResourceLinks = { uses?: { item: InspectorChildItem; label: string }; usedBy: InspectorChildItem[] };
+
+type ConfigLink = { label: string; onSelect: () => void };
+
+// The value naming the resource the node uses, as a way to it.
+const ResourceLinkValue = ({ link }: { link: ConfigLink }) => (
+  <ElementTooltip content="Select this resource">
+    <button
+      className="inline-flex max-w-full items-center gap-0.5 rounded-sm font-mono text-body-sm text-action-primary link-inline outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      onClick={link.onSelect}
+      type="button"
+    >
+      <span className="min-w-0 break-all">{link.label}</span>
+      <ChevronRight aria-hidden className="size-3.5 shrink-0" />
+    </button>
+  </ElementTooltip>
+);
+
+// A field holding the label of the resource the node uses.
+const linksTo = (value: ConfigValue, link: ConfigLink | undefined, name = 'resource'): link is ConfigLink =>
+  link !== undefined &&
+  value.kind === 'text' &&
+  value.text === link.label &&
+  (name === 'resource' || resourceKindForFieldName(name) !== undefined);
+
 // A default reads muted, so what was set stands out.
-const ConfigRowView = ({ row, muted }: { row: ConfigRow; muted?: boolean }) => {
+const ConfigRowView = ({ row, muted, link }: { row: ConfigRow; muted?: boolean; link?: ConfigLink }) => {
   const value = (
     <dd className={cn('min-w-0', muted && 'text-muted-foreground')}>
-      <ValueBody value={row.value} />
+      {linksTo(row.value, link, row.name) ? <ResourceLinkValue link={link} /> : <ValueBody value={row.value} />}
     </dd>
   );
   return isWide(row.value) ? (
@@ -154,16 +181,18 @@ function ConfigRows({
   rows,
   defaults = [],
   subgrid,
+  link,
 }: {
   rows: ConfigRow[];
   defaults?: ConfigDefault[];
   subgrid?: boolean;
+  link?: ConfigLink;
 }) {
   const shown = useShownDefaults(defaults);
   return (
     <dl className={subgrid ? CONFIG_SUBGRID : CONFIG_GRID}>
       {rows.map((row) => (
-        <ConfigRowView key={row.key} row={row} />
+        <ConfigRowView key={row.key} link={link} row={row} />
       ))}
       {shown.map((row) => (
         <ConfigRowView key={row.key} muted row={row} />
@@ -216,9 +245,9 @@ function ConfigDefaults({ defaults }: { defaults: ConfigDefault[] }) {
 
 const NOTHING_SET = 'Nothing set: it runs with its defaults.';
 
-function ConfigFields({ view, hasChildList }: { view: ConfigView; hasChildList: boolean }) {
+function ConfigFields({ view, hasChildList, link }: { view: ConfigView; hasChildList: boolean; link?: ConfigLink }) {
   if (view.kind === 'value') {
-    return <ValueBody value={view.value} />;
+    return linksTo(view.value, link) ? <ResourceLinkValue link={link} /> : <ValueBody value={view.value} />;
   }
   // A listed child stands in for the count of it.
   const rows = view.kind === 'fields' ? view.rows.filter((row) => !(hasChildList && row.value.kind === 'nested')) : [];
@@ -229,7 +258,7 @@ function ConfigFields({ view, hasChildList }: { view: ConfigView; hasChildList: 
   return (
     <div className={cn(CONFIG_GRID, 'gap-y-3')}>
       {rows.length > 0 ? (
-        <ConfigRows rows={rows} subgrid />
+        <ConfigRows link={link} rows={rows} subgrid />
       ) : (
         <p className="col-span-2 text-body-sm text-muted-foreground">Nothing set: it runs with these defaults.</p>
       )}
@@ -272,6 +301,7 @@ export function ReadOnlyConfig({
   kind,
   childItems,
   onSelectChild,
+  resourceLinks,
 }: {
   component: Record<string, unknown>;
   componentName: string;
@@ -279,11 +309,15 @@ export function ReadOnlyConfig({
   kind: ConnectComponentType;
   childItems?: InspectorChildItem[];
   onSelectChild?: (item: InspectorChildItem) => void;
+  resourceLinks?: ResourceLinks;
 }) {
   const mode = useCanvasViewPrefs((s) => s.configView);
   const setMode = useCanvasViewPrefs((s) => s.setConfigView);
   const view = useMemo(() => componentConfigView(component, componentName, spec), [component, componentName, spec]);
   const childList = childItems?.length && onSelectChild ? { items: childItems, onSelect: onSelectChild } : undefined;
+  const uses = resourceLinks?.uses;
+  const link = uses && onSelectChild ? { label: uses.label, onSelect: () => onSelectChild(uses.item) } : undefined;
+  const usedBy = onSelectChild && resourceLinks?.usedBy.length ? resourceLinks.usedBy : undefined;
   return (
     <section aria-label="Configuration" className="flex flex-col gap-3 px-4 py-3" data-testid="node-config-view">
       <div className="flex items-center justify-between gap-2">
@@ -306,9 +340,10 @@ export function ReadOnlyConfig({
       {mode === 'yaml' ? (
         <ConfigYaml component={component} />
       ) : (
-        <ConfigFields hasChildList={Boolean(childList)} view={view} />
+        <ConfigFields hasChildList={Boolean(childList)} link={link} view={view} />
       )}
       {childList ? <ChildItemsList {...childList} label={childListLabel(childList.items, kind)} /> : null}
+      {usedBy && onSelectChild ? <ChildItemsList items={usedBy} label="Used by" onSelect={onSelectChild} /> : null}
     </section>
   );
 }
