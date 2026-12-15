@@ -135,7 +135,7 @@ export type FeatureFlagKey = keyof typeof FEATURE_FLAGS;
 
 /**
  * @description use in non-functional components if you must
- * @param featureFlag feature flag key to track
+ * @param featureFlag - feature flag key to track
  * @returns The runtime value if the host (e.g. Cloud UI) provided one, otherwise
  *   the default declared in `FEATURE_FLAGS` (`components/constants.ts`). This lets
  *   `constants.ts` act as the source of truth for defaults — useful in standalone

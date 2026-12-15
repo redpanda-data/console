@@ -142,7 +142,7 @@ const formSchemaShape = z.object({
           .string()
           .trim()
           .min(1, 'at least one server url is required')
-          .regex(/^[a-zA-Z0-9.-]+:\d+$/, 'Must be in format host:port (e.g., localhost:9092)'),
+          .regex(/^[a-z0-9.-]+:\d+$/i, 'Must be in format host:port (e.g., localhost:9092)'),
       })
     )
     .min(1, 'At least one bootstrap server is required'),

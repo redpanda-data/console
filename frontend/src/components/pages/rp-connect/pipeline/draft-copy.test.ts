@@ -55,7 +55,7 @@ describe('untitledPipelineName', () => {
   });
 
   test('always returns a legal display name', () => {
-    const namePattern = /^[A-Za-z0-9-_ /]+$/;
+    const namePattern = /^[A-Z0-9-_ /]+$/i;
     const taken = [UNTITLED_PIPELINE_NAME, ...Array.from({ length: 1200 }, (_, i) => `Untitled pipeline ${i + 2}`)];
     const name = untitledPipelineName(taken);
     expect(name).toMatch(namePattern);

@@ -38,10 +38,10 @@ const isChevronButton = (button: Element) => {
     return false;
   }
   // ChevronDown has specific classes h-4 w-4 transition-transform
-  const classes = Array.from(svg.classList);
+  const classes = svg.classList;
   return (
-    classes.includes('lucide-chevron-down') ||
-    (classes.includes('h-4') && classes.includes('w-4') && classes.includes('transition-transform'))
+    classes.contains('lucide-chevron-down') ||
+    (classes.contains('h-4') && classes.contains('w-4') && classes.contains('transition-transform'))
   );
 };
 

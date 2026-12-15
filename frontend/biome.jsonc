@@ -140,6 +140,14 @@
         "noNamespaceImport": "error"
       },
       "nursery": {
+        // Typed Oxlint checks unsafe access; synchronous handlers can own rejections via .catch().
+        "noUnsafeMemberAccess": "off",
+        "useAwaitInsteadOfThen": "off",
+        "useConsistentGenericConstructors": "error",
+        "usePackageJsonValidOs": "error",
+        "usePromiseParamNames": "error",
+        "useRegexIgnoreCase": "error",
+        "useSetHas": "error",
         // Biome 2.6.10: guard supported module, query, and stylesheet patterns.
         "noAmd": "error",
         // A switch break can be valid inside nested loops.
@@ -608,6 +616,11 @@
   },
   "yaml": { "formatter": { "enabled": false } },
   "overrides": [
+    {
+      // Stylelint already checks descriptors in CSS.
+      "includes": ["**/*.scss"],
+      "linter": { "rules": { "nursery": { "noUnknownAtRuleDescriptor": "error" } } }
+    },
     {
       // Format authored test configuration, not the literal YAML pipeline templates shown to users.
       "includes": ["tests/**/*.yaml", "tests/**/*.yml"],

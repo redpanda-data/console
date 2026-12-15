@@ -163,9 +163,9 @@ export function isSupported(f: FeatureEntry): boolean {
 /**
  * A list of features we should hide instead of showing a disabled message.
  */
-const HIDE_IF_NOT_SUPPORTED_FEATURES = [Feature.GetQuotas, Feature.SQLService];
+const HIDE_IF_NOT_SUPPORTED_FEATURES = new Set<FeatureEntry>([Feature.GetQuotas, Feature.SQLService]);
 export function shouldHideIfNotSupported(f: FeatureEntry): boolean {
-  return HIDE_IF_NOT_SUPPORTED_FEATURES.includes(f);
+  return HIDE_IF_NOT_SUPPORTED_FEATURES.has(f);
 }
 
 /** Compute all feature flags from endpoint compatibility data */

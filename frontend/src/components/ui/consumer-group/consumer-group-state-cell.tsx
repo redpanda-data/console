@@ -18,14 +18,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../
 import { cn, type SemanticVariant } from '../../redpanda-ui/lib/utils';
 
 type StateIconKey =
-  | 'stable'
-  | 'completingrebalance'
-  | 'preparingrebalance'
-  | 'assigning'
-  | 'reconciling'
-  | 'empty'
-  | 'dead'
-  | 'unknown';
+  'stable' | 'completingrebalance' | 'preparingrebalance' | 'assigning' | 'reconciling' | 'empty' | 'dead' | 'unknown';
 
 const stateDotVariants: Record<StateIconKey, SemanticVariant> = {
   stable: 'success',

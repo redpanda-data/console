@@ -43,8 +43,8 @@ export const sizeFactors = {
 
 /**
  * Converts retention time to milliseconds
- * @param value The numeric value
- * @param unit The time unit
+ * @param value - The numeric value
+ * @param unit - The time unit
  * @returns Milliseconds (-1 for infinite/default)
  */
 export function convertRetentionTimeToMs(value: number, unit: string): number {
@@ -67,8 +67,8 @@ export function convertRetentionTimeToMs(value: number, unit: string): number {
 
 /**
  * Converts retention size to bytes
- * @param value The numeric value
- * @param unit The size unit
+ * @param value - The numeric value
+ * @param unit - The size unit
  * @returns Bytes (-1 for infinite/default)
  */
 export function convertRetentionSizeToBytes(value: number, unit: string): number {
@@ -143,8 +143,8 @@ export function getRetentionSizeFinalValue(value: number | undefined, unit: Rete
 
 /**
  * Validates replication factor for Redpanda (must be odd) or generic Kafka
- * @param replicationFactor The replication factor to validate
- * @param isRedpanda Whether this is a Redpanda cluster
+ * @param replicationFactor - The replication factor to validate
+ * @param isRedpanda - Whether this is a Redpanda cluster
  * @returns Error message if invalid, empty string if valid
  */
 export function validateReplicationFactor(replicationFactor: number, isRedpanda: boolean): string {

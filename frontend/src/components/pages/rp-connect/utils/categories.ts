@@ -71,7 +71,7 @@ export const getAllCategories = (
     }));
 };
 
-const PRIORITY_CATEGORIES = ['api', 'AWS'];
+const PRIORITY_CATEGORIES = new Set(['api', 'AWS']);
 
 export const getFilterableCategories = (categories: ConnectNodeCategory[]): ConnectNodeCategory[] =>
-  categories.filter((category) => !PRIORITY_CATEGORIES.includes(category.id));
+  categories.filter((category) => !PRIORITY_CATEGORIES.has(category.id));

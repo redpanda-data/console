@@ -46,9 +46,9 @@ export type JsonSchemaType = {
 /**
  * Generates a default value based on a JSON schema type
  *
- * @param schema The JSON schema definition
- * @param propertyName Optional property name for checking if it's required in parent schema
- * @param parentSchema Optional parent schema to check required array
+ * @param schema - The JSON schema definition
+ * @param propertyName - Optional property name for checking if it's required in parent schema
+ * @param parentSchema - Optional parent schema to check required array
  * @returns A default value matching the schema type
  */
 export function generateDefaultFromJsonSchema(
@@ -88,8 +88,8 @@ export function generateDefaultFromJsonSchema(
 
 /**
  * Helper function to check if a property is required in a schema
- * @param propertyName The name of the property to check
- * @param schema The parent schema containing the required array
+ * @param propertyName - The name of the property to check
+ * @param schema - The parent schema containing the required array
  * @returns true if the property is required, false otherwise
  */
 export function isPropertyRequired(propertyName: string, schema: JsonSchemaType): boolean {

@@ -4,12 +4,12 @@ import { discoverVariants, getVariant } from './discover-variants.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const testsDir = resolve(__dirname, '..');
+const testsDir = resolvePath(__dirname, '..');
 
 // Listen on `port` once: calls `onFree` after the listener closes, or `onBusy`
 // when the bind fails.
@@ -35,11 +35,11 @@ function probePort(port, onFree, onBusy) {
  * @param {number} max
  * @returns {Promise<number>} */
 function getFreePort(taken = new Set(), min = 20_000, max = 45_000) {
-  return new Promise((resolveP, rejectP) => {
+  return new Promise((resolve, reject) => {
     let attempts = 0;
     const tryPort = () => {
       if (attempts++ > 100) {
-        rejectP(new Error('Could not find a free port'));
+        reject(new Error('Could not find a free port'));
         return;
       }
       const port = min + Math.floor(Math.random() * (max - min));
@@ -51,7 +51,7 @@ function getFreePort(taken = new Set(), min = 20_000, max = 45_000) {
         port,
         () => {
           taken.add(port);
-          resolveP(port);
+          resolve(port);
         },
         () => tryPort()
       );
@@ -192,10 +192,10 @@ function spawnRstest(variant, configPath, rstestArgs, portEnv) {
 /** @param {import('node:child_process').ChildProcess} child
  * @returns {Promise<number>} */
 function waitForSuccessfulExit(child) {
-  return new Promise((settle, reject) => {
+  return new Promise((resolve, reject) => {
     child.on('close', (exitCode) => {
       if (exitCode === 0) {
-        settle(exitCode);
+        resolve(exitCode);
       } else {
         reject(new Error(`Rstest exited with code ${String(exitCode)}`));
       }

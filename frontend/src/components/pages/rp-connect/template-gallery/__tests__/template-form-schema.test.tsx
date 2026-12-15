@@ -24,7 +24,7 @@ const listSlot = (overrides: Partial<StringSlot> = {}): StringSlot => ({
   label: 'Source tables',
   required: true,
   list: true,
-  entryPattern: { regex: /^[a-zA-Z0-9_$]+$/, message: 'bare identifiers only' },
+  entryPattern: { regex: /^[a-z0-9_$]+$/i, message: 'bare identifiers only' },
   ...overrides,
 });
 

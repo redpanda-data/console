@@ -22,7 +22,7 @@ export function subjectsInContext<T extends SchemaRegistrySubject>(
 function subjectsMatchingName<T extends SchemaRegistrySubject>(subjects: T[], searchQuery: string): T[] {
   try {
     const quickSearchRegExp = new RegExp(searchQuery, 'i');
-    return subjects.filter((subject) => Boolean(subject.name.match(quickSearchRegExp)));
+    return subjects.filter((subject) => quickSearchRegExp.test(subject.name));
   } catch {
     const searchLower = searchQuery.toLowerCase();
     return subjects.filter((subject) => subject.name.toLowerCase().includes(searchLower));

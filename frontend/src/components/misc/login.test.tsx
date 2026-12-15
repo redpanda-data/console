@@ -19,8 +19,31 @@ import {
 } from 'protogen/redpanda/api/console/v1alpha1/authentication_pb';
 
 import { LoginPage } from './login';
+import { LoginComplete } from './login-complete';
 import { config as appConfig } from '../../runtime-config';
-import { act, renderWithFileRoutes, screen } from '../../test-utils';
+import { appGlobal } from '../../state/app-global';
+import { uiState } from '../../state/ui-state';
+import { act, renderRoute, renderWithFileRoutes, screen, waitFor } from '../../test-utils';
+
+describe('the login callback', () => {
+  const initialError = uiState.loginError;
+
+  afterEach(() => {
+    rs.restoreAllMocks();
+    uiState.loginError = initialError;
+  });
+
+  test('returns to login with the original server message', async () => {
+    rs.spyOn(appConfig, 'fetch').mockResolvedValue(Response.json({ message: 'Login expired' }, { status: 401 }));
+    const navigate = rs.spyOn(appGlobal, 'historyPush').mockReturnValue(undefined);
+
+    const { rerender } = await renderRoute('/login/callbacks/oidc');
+    rerender(<LoginComplete />);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login'));
+    expect(uiState.loginError).toBe('Login expired');
+  });
+});
 
 describe('the LoginPage', () => {
   const initialAuthClient = appConfig.authenticationClient;
@@ -65,14 +88,14 @@ describe('the LoginPage', () => {
 });
 
 function rejectNextLogin(login: Mock<MethodImpl<typeof AuthenticationService.method.loginSaslScram>>) {
-  let reject!: (reason: unknown) => void;
+  let rejectLogin!: (reason: unknown) => void;
   login.mockImplementation(
     () =>
-      new Promise((_, rejectPromise) => {
-        reject = rejectPromise;
+      new Promise((_resolve, reject) => {
+        rejectLogin = reject;
       })
   );
-  return (reason: unknown) => reject(reason);
+  return (reason: unknown) => rejectLogin(reason);
 }
 
 async function submitCredentials(user: ReturnType<typeof userEvent.setup>, username: string, password: string) {

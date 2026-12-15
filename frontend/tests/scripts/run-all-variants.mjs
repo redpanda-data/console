@@ -3,13 +3,13 @@
 import { discoverVariants } from './discover-variants.mjs';
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBackendImage } from '../shared/global-setup.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const reportsDir = resolve(__dirname, '..', '.rstest');
+const reportsDir = resolvePath(__dirname, '..', '.rstest');
 
 /** @param {number|null} code
  * @param {string[]} rstestArgs */
@@ -36,7 +36,7 @@ function spawnVariantWithLogFile(variant, bunArgs) {
 
   const child = spawn('bun', bunArgs, {
     stdio: ['ignore', 'pipe', 'pipe'],
-    cwd: resolve(__dirname, '..'),
+    cwd: resolvePath(__dirname, '..'),
     env: variantEnv(variant),
   });
 
@@ -50,7 +50,7 @@ function spawnVariantWithLogFile(variant, bunArgs) {
 function spawnVariantWithInheritedOutput(variant, bunArgs) {
   const child = spawn('bun', bunArgs, {
     stdio: 'inherit',
-    cwd: resolve(__dirname, '..'),
+    cwd: resolvePath(__dirname, '..'),
     env: variantEnv(variant),
   });
   return { child, logStream: undefined };
@@ -62,7 +62,7 @@ function spawnVariantWithInheritedOutput(variant, bunArgs) {
  * @param {string[]} rstestArgs
  * @returns {Promise<VariantResult>} */
 function waitForVariant(variant, { child, logStream }, startTime, rstestArgs) {
-  return new Promise((settle) => {
+  return new Promise((resolve) => {
     child.on('close', (exitCode) => {
       const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
       const status = variantStatus(exitCode, rstestArgs);
@@ -70,14 +70,14 @@ function waitForVariant(variant, { child, logStream }, startTime, rstestArgs) {
       if (logStream) {
         logStream.end();
       }
-      settle({ variant: variant.name, code: exitCode });
+      resolve({ variant: variant.name, code: exitCode });
     });
     child.on('error', (error) => {
       console.error(`[${variant.name}] Error: ${error.message}`);
       if (logStream) {
         logStream.end();
       }
-      settle({ variant: variant.name, code: 1 });
+      resolve({ variant: variant.name, code: 1 });
     });
   });
 }

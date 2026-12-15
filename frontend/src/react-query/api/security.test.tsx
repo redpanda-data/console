@@ -57,8 +57,8 @@ const getCachedPrincipals = (queryClient: ReturnType<typeof connectQueryWrapper>
 /** A transport whose update call stays pending until `unblock` is called, so the cache can be inspected mid-flight. */
 const blockedUpdateTransport = () => {
   let unblock!: () => void;
-  const blocked = new Promise<void>((res) => {
-    unblock = res;
+  const blocked = new Promise<void>((resolve) => {
+    unblock = resolve;
   });
 
   const transport = createRouterTransport(({ rpc }) => {

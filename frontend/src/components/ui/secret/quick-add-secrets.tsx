@@ -67,7 +67,7 @@ const NewSecretFormSchema = z.object({
     .min(1, 'Secret name is required')
     .max(255, 'Secret name must be fewer than 255 characters')
     .regex(
-      /^[A-Za-z][A-Za-z0-9_]*$/,
+      /^[A-Z][A-Z0-9_]*$/i,
       'Secret name must start with a letter and contain only letters, numbers, and underscores'
     ),
   value: z.string().min(1, 'Secret value is required'),

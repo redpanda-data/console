@@ -14,8 +14,8 @@ export class LazyMap<K, V> extends Map<K, V> {
   private readonly maxSize?: number;
 
   /**
-   * @param defaultCreate factory for missing values.
-   * @param maxSize when set, the map behaves as a bounded LRU cache: accessing a key marks it
+   * @param defaultCreate - factory for missing values.
+   * @param maxSize - when set, the map behaves as a bounded LRU cache: accessing a key marks it
    *   most-recently-used and inserting beyond `maxSize` evicts the least-recently-used entry.
    *   Recency is refreshed by `get()` only — `has()` does not bump it. Unbounded when omitted.
    */
@@ -27,8 +27,8 @@ export class LazyMap<K, V> extends Map<K, V> {
 
   /**
    * @description Returns the value corrosponding to key
-   * @param key Key of the value
-   * @param create An optional `create` method to use instead of `defaultCreate` to create missing values
+   * @param key - Key of the value
+   * @param create - An optional `create` method to use instead of `defaultCreate` to create missing values
    */
   get(key: K, createFn?: (k: K) => V): V {
     const existing = super.get(key);

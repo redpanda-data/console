@@ -59,7 +59,7 @@ const createTopicFormSchema = z
       .min(1, 'Topic name is required')
       .max(249, 'Topic name must be 249 characters or fewer')
       .regex(/^\S*$/, 'Topic name cannot contain spaces')
-      .regex(/^[a-zA-Z0-9._-]*$/, 'Use only letters, numbers, dots, underscores, and hyphens')
+      .regex(/^[a-z0-9._-]*$/i, 'Use only letters, numbers, dots, underscores, and hyphens')
       .refine((name) => name !== '.' && name !== '..', 'Topic name cannot be . or ..'),
     partitions: z.number().int().min(1, 'Must be at least 1').optional(),
     replicationFactor: z.number().int().min(1, 'Must be at least 1').optional(),

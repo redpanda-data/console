@@ -36,9 +36,7 @@ export type BaseStepRef<T> = {
 };
 
 export type UserStepSubmissionData =
-  | AddUserFormData
-  | ServiceAccountSubmissionData
-  | ExistingServiceAccountSubmissionData;
+  AddUserFormData | ServiceAccountSubmissionData | ExistingServiceAccountSubmissionData;
 
 // User step-specific submission result
 export type UserStepSubmissionResult = {
@@ -78,7 +76,7 @@ export const addTopicFormSchema = z.object({
   topicName: z
     .string()
     .min(1, { message: 'Topic name is required.' })
-    .regex(/^[a-zA-Z0-9._@-]+$/, {
+    .regex(/^[a-z0-9._@-]+$/i, {
       message:
         'Must not contain any whitespace. Must be alphanumeric and can contain underscores, periods, and hyphens.',
     }),

@@ -58,7 +58,7 @@ const unexpectedRequests: Error[] = [];
 if (typeof window !== 'undefined') {
   globalThis.fetch = Object.assign(
     (input: RequestInfo | URL, init?: RequestInit) =>
-      new Promise<Response>((_, reject) => {
+      new Promise<Response>((_resolve, reject) => {
         const isRequest = typeof input !== 'string' && !(input instanceof URL);
         const url = isRequest ? input.url : input.toString();
         const method = init?.method ?? (isRequest ? input.method : 'GET');

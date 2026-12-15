@@ -23,7 +23,7 @@
       gap: 4px;
       place-items: center;
 
-      .path {
+      .previewTagPath {
         padding-block: 3px;
         padding-inline: 6px;
         margin-block-start: 2px;
@@ -101,7 +101,7 @@
     margin-block: 1em 0.2em;
 
     // Title Bold
-    .h {
+    .globHelpHeading {
       font-weight: 500;
     }
 
@@ -132,7 +132,7 @@
     }
 
     // First and last columns get padding
-    .h:first-of-type,
+    .globHelpHeading:first-of-type,
     .c1 {
       padding-inline-start: 8px;
     }

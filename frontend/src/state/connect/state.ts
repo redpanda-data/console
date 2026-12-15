@@ -98,7 +98,7 @@ export class ConnectClusterStore {
   features: ConnectorClusterFeatures = { secretStore: false };
   additionalClusterInfo: ClusterAdditionalInfo;
 
-  static connectClusters: Map<string, ConnectClusterStore> = new Map();
+  static connectClusters = new Map<string, ConnectClusterStore>();
 
   constructor(clusterName: string) {
     this.clusterName = clusterName;
@@ -391,7 +391,7 @@ export class Secret {
   id: string | null = null;
   secretString: string | null = null;
   isDirty = false;
-  private readonly listeners: Set<() => void> = new Set();
+  private readonly listeners = new Set<() => void>();
 
   constructor(key: string) {
     this.key = key;
@@ -478,7 +478,7 @@ export class ConnectorPropertiesStore {
   private readonly appliedConfig: Record<string, unknown> | undefined;
 
   // Track changes for manual invalidation
-  private readonly changeListeners: Set<() => void> = new Set();
+  private readonly changeListeners = new Set<() => void>();
 
   constructor(
     clusterName: string,
@@ -780,7 +780,7 @@ export class ConnectorPropertiesStore {
       name,
       entry: p,
       value: initialPropertyValue(p),
-      isHidden: hiddenProperties.includes(name),
+      isHidden: name === 'connector.class', // Already chosen on the first page of the wizard.
       errors: p.value.errors,
       lastErrors: [],
       showErrors: p.value.errors.length > 0,
@@ -810,10 +810,6 @@ export class ConnectorPropertiesStore {
     this.cleanupFunctions = [];
   }
 }
-
-const hiddenProperties = [
-  'connector.class', // user choses that in the first page of the wizard
-];
 
 // The connector name the secrets are stored under: it must be a non-blank string.
 function requireConnectorName(configObj: Record<string, unknown> | undefined): string {

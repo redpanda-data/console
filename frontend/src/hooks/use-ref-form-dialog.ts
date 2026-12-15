@@ -39,7 +39,7 @@ function raceWithTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timerId: ReturnType<typeof setTimeout>;
   return Promise.race([
     promise.finally(() => clearTimeout(timerId)),
-    new Promise<never>((_, reject) => {
+    new Promise<never>((_resolve, reject) => {
       timerId = setTimeout(() => reject(new Error('timeout')), ms);
     }),
   ]);

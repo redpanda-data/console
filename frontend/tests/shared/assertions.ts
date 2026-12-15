@@ -9,7 +9,7 @@ async function attemptBeforeDeadline<T>(assertion: () => T | Promise<T>, remaini
   try {
     return await Promise.race([
       Promise.resolve().then(assertion),
-      new Promise<never>((_, reject) => {
+      new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error(`Assertion did not pass within ${timeout}ms`)),
           Math.max(0, remaining)

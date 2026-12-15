@@ -89,7 +89,7 @@ type SecretSelectorProps = {
   minValueLength?: number;
 } & Omit<React.ComponentPropsWithoutRef<typeof SelectTrigger>, 'value' | 'onChange' | 'children' | 'placeholder'>;
 
-const SECRET_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
+const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/i;
 
 const buildNewSecretFormSchema = (minValueLength: number) =>
   z.object({

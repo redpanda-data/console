@@ -189,7 +189,7 @@ function schemaColumnSource(catalogs: Catalog[]): (context: CompletionContext) =
 
 // Matches an identifier followed by `=>` or `.` and a partial table name,
 // anchored at the cursor: [, name, gap1, separator, gap2, quote, partial].
-const CATALOG_REF_RE = /([A-Za-z_][\w$]*)(\s*)(=>|\.)(\s*)("?)([\w$]*)$/;
+const CATALOG_REF_RE = /([A-Z_][\w$]*)(\s*)(=>|\.)(\s*)("?)([\w$]*)$/i;
 const COMMENT_OR_STRING_NODE_RE = /Comment|String/;
 const CATALOG_REF_BOUNDARY_RE = /[\w$".]/;
 const COMPLETION_IDENTIFIER_RE = /[\w$]+/;

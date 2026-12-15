@@ -537,6 +537,32 @@ test.each([
 
 test.each([
   [
+    'noUnknownAtRuleDescriptor',
+    'probe.scss',
+    '@font-face { font-stlye: normal; }',
+    '@font-face { font-style: normal; }',
+  ],
+  [
+    'useConsistentGenericConstructors',
+    'probe.ts',
+    'export const ids: Set<string> = new Set();',
+    'export const ids = new Set<string>();',
+  ],
+  ['usePackageJsonValidOs', 'package.json', '{"os":["macos"]}', '{"os":["darwin","!win32"]}'],
+  [
+    'usePromiseParamNames',
+    'probe.ts',
+    'export const ready = new Promise((reject, resolve) => { resolve(true); });',
+    'export const ready = new Promise((_resolve, reject) => { reject(new Error("offline")); });',
+  ],
+  [
+    'useSetHas',
+    'probe.ts',
+    'const modes = ["read", "write"]; export const allowed = (mode: string) => modes.includes(mode);',
+    'const modes = new Set(["read", "write"]); export const allowed = (mode: string) => modes.has(mode);',
+  ],
+  ['useRegexIgnoreCase', 'probe.ts', 'export const letters = /[a-zA-Z]/;', 'export const letters = /[a-z]/i;'],
+  [
     'noCollectionBracketAccess',
     'probe.ts',
     'const rows = new Map<string, string>(); export const row = rows["row"];',

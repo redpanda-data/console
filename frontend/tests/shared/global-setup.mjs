@@ -12,7 +12,7 @@ import { KAFKA_CONNECT_IMAGE, KAFKA_IMAGE, OWL_SHOP_IMAGE, REDPANDA_IMAGE } from
 import { parseVariantPorts, readVariantConfig } from './variant-config.mjs';
 import { exec, execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -84,18 +84,18 @@ topic.creation.enable=false
 `;
 
 /** @param {string} variantName */
-const getStateFile = (variantName) => resolve(__dirname, '..', `.testcontainers-state-${variantName}.json`);
+const getStateFile = (variantName) => resolvePath(__dirname, '..', `.testcontainers-state-${variantName}.json`);
 
 /** @param {string} variantName
  * @param {string} fileName */
 function variantConfigPath(variantName, fileName) {
-  return resolve(__dirname, '..', `test-variant-${variantName}`, 'config', fileName);
+  return resolvePath(__dirname, '..', `test-variant-${variantName}`, 'config', fileName);
 }
 
 /** @param {number} ms */
 function delay(ms) {
-  return new Promise((resolveDelay) => {
-    setTimeout(resolveDelay, ms);
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
   });
 }
 
@@ -105,7 +105,7 @@ function delay(ms) {
  * @returns {import('./variant-config.mjs').VariantConfig} - The variant configuration including ports
  */
 function loadVariantConfig(variantName) {
-  const variantDir = resolve(__dirname, '..', `test-variant-${variantName}`);
+  const variantDir = resolvePath(__dirname, '..', `test-variant-${variantName}`);
   const configPath = join(variantDir, 'config', 'variant.json');
 
   if (!existsSync(configPath)) {
@@ -188,7 +188,9 @@ async function setupDockerNetwork(state) {
   return network;
 }
 
-/** @param {EnvironmentState} state  * @param {StartedNetwork} network
+/**
+ * @param {EnvironmentState} state
+ * @param {StartedNetwork} network
  * @param {VariantPorts} ports
  */
 async function startRedpandaContainer(network, state, ports) {
@@ -229,7 +231,7 @@ async function startRedpandaContainer(network, state, ports) {
     })
     .withBindMounts([
       {
-        source: resolve(__dirname, 'conf/.bootstrap.yaml'),
+        source: resolvePath(__dirname, 'conf/.bootstrap.yaml'),
         target: '/etc/redpanda/.bootstrap.yaml',
       },
     ])
@@ -271,13 +273,15 @@ async function verifyRedpandaServices(state) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {StartedNetwork} network
+/**
+ * @param {EnvironmentState} state
+ * @param {StartedNetwork} network
  * @param {VariantPorts} ports
  * @param {string} variantName
  */
 async function startKafkaContainer(network, state, ports, variantName) {
   console.log('Starting Apache Kafka container (KRaft, SASL/PLAIN)...');
-  const jaasConfPath = resolve(__dirname, '..', `test-variant-${variantName}`, 'config', 'kafka_server_jaas.conf');
+  const jaasConfPath = resolvePath(__dirname, '..', `test-variant-${variantName}`, 'config', 'kafka_server_jaas.conf');
   const kafka = await new GenericContainer(KAFKA_IMAGE)
     .withNetwork(network)
     .withNetworkAliases('kafka')
@@ -312,7 +316,9 @@ async function startKafkaContainer(network, state, ports, variantName) {
   console.log(`✓ Apache Kafka container started: ${state.kafkaId}`);
 }
 
-/** @param {EnvironmentState} state  * @param {StartedNetwork} network
+/**
+ * @param {EnvironmentState} state
+ * @param {StartedNetwork} network
  */
 async function startOwlShop(network, state) {
   console.log('Starting OwlShop container...');
@@ -350,7 +356,9 @@ schemaRegistry:
   console.log(`✓ OwlShop started: ${state.owlshopId}`);
 }
 
-/** @param {EnvironmentState} state  * @param {string} topic
+/**
+ * @param {EnvironmentState} state
+ * @param {string} topic
  * @param {{compact: boolean}} options
  */
 async function createInternalTopic(state, topic, { compact }) {
@@ -388,7 +396,7 @@ async function createKafkaConnectTopics(state) {
 // settings via CONNECT_CONFIGURATION doesn't work because the config generator
 // appends security.protocol=PLAINTEXT after the user-provided config, overriding it.
 function writeKafkaConnectPasswordFile() {
-  const passwordFile = resolve(__dirname, '.connect-sasl-password.tmp');
+  const passwordFile = resolvePath(__dirname, '.connect-sasl-password.tmp');
   writeFileSync(passwordFile, 'very-secret');
   return passwordFile;
 }
@@ -429,7 +437,9 @@ function startKafkaConnectContainer(network, ports, passwordFile) {
   );
 }
 
-/** @param {EnvironmentState} state  * @param {VariantPorts} ports
+/**
+ * @param {EnvironmentState} state
+ * @param {VariantPorts} ports
  */
 async function waitForKafkaConnectApi(state, ports) {
   // Verify it's responding via docker exec (avoids macOS Docker Desktop port-forwarding latency)
@@ -461,7 +471,9 @@ async function printKafkaConnectLogs(connect, state) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {unknown} error
+/**
+ * @param {EnvironmentState} state
+ * @param {unknown} error
  * @param {StartedTestContainer|undefined} connect
  */
 async function reportKafkaConnectFailure(error, connect, state) {
@@ -476,7 +488,9 @@ async function reportKafkaConnectFailure(error, connect, state) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {StartedNetwork} network
+/**
+ * @param {EnvironmentState} state
+ * @param {StartedNetwork} network
  * @param {VariantPorts} ports
  */
 async function startKafkaConnect(network, state, ports) {
@@ -563,14 +577,14 @@ function resolveBackendDir(isEnterprise) {
     // Check for ENTERPRISE_BACKEND_DIR environment variable
     const configuredBackendDir = process.env.ENTERPRISE_BACKEND_DIR;
     if (configuredBackendDir !== undefined && configuredBackendDir !== '') {
-      backendDir = resolve(configuredBackendDir);
+      backendDir = resolvePath(configuredBackendDir);
       console.log(`Using ENTERPRISE_BACKEND_DIR from environment: ${backendDir}`);
     } else {
       // Default to relative path
-      backendDir = resolve(__dirname, '../../../../console-enterprise/backend');
+      backendDir = resolvePath(__dirname, '../../../../console-enterprise/backend');
     }
   } else {
-    backendDir = resolve(__dirname, '../../../backend');
+    backendDir = resolvePath(__dirname, '../../../backend');
   }
 
   // Resolve symlinks to real path (needed for Docker build context)
@@ -588,7 +602,7 @@ function resolveFrontendBuildDir(backendDir, isEnterprise) {
     );
   }
 
-  const frontendBuildDir = resolve(__dirname, '../../build');
+  const frontendBuildDir = resolvePath(__dirname, '../../build');
 
   // Check if frontend build exists
   if (!existsSync(frontendBuildDir)) {
@@ -641,12 +655,12 @@ function resetStaleGoWork(build) {
 /** @param {string} backendDir
  * @param {string} modulePath */
 function resolveWorkspaceModulePath(backendDir, modulePath) {
-  const absModulePath = resolve(backendDir, modulePath);
+  const absModulePath = resolvePath(backendDir, modulePath);
   if (existsSync(absModulePath)) {
     return absModulePath;
   }
-  const parentDir = resolve(backendDir, '..');
-  const fromParent = resolve(parentDir, modulePath);
+  const parentDir = resolvePath(backendDir, '..');
+  const fromParent = resolvePath(parentDir, modulePath);
   if (existsSync(fromParent)) {
     console.log(`  Resolving ${modulePath} from repo root: ${fromParent}`);
     return fromParent;
@@ -756,7 +770,7 @@ async function buildImageInContext(build, isEnterprise, imageTag) {
   // Build Docker image using testcontainers
   // Docker doesn't allow Dockerfiles to reference files outside build context,
   // so we temporarily copy the Dockerfile into the build context
-  const dockerfilePath = resolve(__dirname, 'Dockerfile.backend');
+  const dockerfilePath = resolvePath(__dirname, 'Dockerfile.backend');
   build.tempDockerfile = join(build.backendDir, '.dockerfile.e2e.tmp');
 
   // For enterprise workspace builds (go.work exists), the workspace references
@@ -958,7 +972,9 @@ async function printFailedBackendDiagnostics(containerId) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {unknown} startError
+/**
+ * @param {EnvironmentState} state
+ * @param {unknown} startError
  * @param {ContainerAttempt} attempt
  */
 async function reportBackendStartError(startError, state, attempt) {
@@ -979,7 +995,9 @@ async function reportBackendStartError(startError, state, attempt) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {GenericContainer} container
+/**
+ * @param {EnvironmentState} state
+ * @param {GenericContainer} container
  * @param {ContainerAttempt} attempt
  */
 async function startBackendContainer(container, state, attempt) {
@@ -1033,7 +1051,9 @@ async function printInitialBackendLogs(containerId) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {VariantPorts} ports
+/**
+ * @param {EnvironmentState} state
+ * @param {VariantPorts} ports
  */
 async function waitForBackendReady(state, ports) {
   // Wait for backend via docker exec (avoids macOS Docker Desktop port-forwarding latency)
@@ -1098,7 +1118,9 @@ async function reportBackendStartFailure(error, containerId) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {StartedNetwork} network
+/**
+ * @param {EnvironmentState} state
+ * @param {StartedNetwork} network
  * @param {boolean} isEnterprise
  * @param {string} imageTag
  * @param {string} variantName
@@ -1125,7 +1147,9 @@ async function startBackendServer(network, isEnterprise, imageTag, state, varian
   }
 }
 
-/** @param {EnvironmentState} state  * @param {StartedNetwork} network
+/**
+ * @param {EnvironmentState} state
+ * @param {StartedNetwork} network
  * @param {VariantPorts} ports
  */
 async function startDestinationRedpandaContainer(network, state, ports) {
@@ -1166,7 +1190,7 @@ async function startDestinationRedpandaContainer(network, state, ports) {
     })
     .withBindMounts([
       {
-        source: resolve(__dirname, 'conf/.bootstrap-dest.yaml'),
+        source: resolvePath(__dirname, 'conf/.bootstrap-dest.yaml'),
         target: '/etc/redpanda/.bootstrap.yaml',
       },
     ])
@@ -1210,7 +1234,9 @@ async function printDestinationContainerStatus(state) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {VariantPorts} ports
+/**
+ * @param {EnvironmentState} state
+ * @param {VariantPorts} ports
  */
 async function verifyDestinationRedpandaServices(state, ports) {
   console.log('Waiting for destination Redpanda services...');
@@ -1396,13 +1422,17 @@ async function cleanupOnFailure(state) {
   }
 }
 
-/** @param {EnvironmentState} state  * @param {string} variantName
+/**
+ * @param {EnvironmentState} state
+ * @param {string} variantName
  */
 function writeEnvironmentState(variantName, state) {
   writeFileSync(getStateFile(variantName), JSON.stringify(serializeEnvironmentState(state), null, 2));
 }
 
-/** @param {EnvironmentState} state  * @param {string} variantName
+/**
+ * @param {EnvironmentState} state
+ * @param {string} variantName
  */
 function createTeardown(variantName, state) {
   return async () => {
@@ -1539,7 +1569,7 @@ function startParallelBackends({
         stateSlot: 'sourceBackend',
       }),
       startBackendServerWithConfig({
-        configPath: resolve(__dirname, 'console.dest.config.yaml'),
+        configPath: resolvePath(__dirname, 'console.dest.config.yaml'),
         externalPort: ports.backendDest,
         imageTag,
         isEnterprise,
@@ -1620,7 +1650,9 @@ async function startTestEnvironment(setup) {
   return createTeardown(variantName, state);
 }
 
-/** @param {EnvironmentState} state  * @param {unknown} error
+/**
+ * @param {EnvironmentState} state
+ * @param {unknown} error
  */
 async function cleanupAfterSetupFailure(error, state) {
   console.error('Failed to start environment:', error);

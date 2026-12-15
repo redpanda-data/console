@@ -18,7 +18,7 @@ const noImportant = (enabled) => (root, result) => {
     return;
   }
   root.walkDecls((declaration) => {
-    if (!declaration.important) {
+    if (declaration.important !== true) {
       return;
     }
     const rule = declaration.parent;

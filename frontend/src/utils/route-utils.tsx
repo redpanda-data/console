@@ -298,10 +298,10 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
 ];
 
 // Routes that should be hidden in embedded mode
-const routesIgnoredInEmbedded = ['/overview', '/reassign-partitions', '/admin'];
+const routesIgnoredInEmbedded = new Set(['/overview', '/reassign-partitions', '/admin']);
 
 // Routes that should be hidden in serverless mode
-const routesIgnoredInServerless = ['/overview', '/quotas', '/reassign-partitions', '/admin', '/transforms'];
+const routesIgnoredInServerless = new Set(['/overview', '/quotas', '/reassign-partitions', '/admin', '/transforms']);
 
 /** Nav link for one sidebar item, or null when it has no icon or is not visible. */
 function processSidebarItem(item: SidebarItem): NavLinkProps | null {
@@ -381,7 +381,7 @@ export function createGroupedSidebarItems(): SidebarGroupedItems[] {
  */
 export function getEmbeddedAvailableRoutes(): SidebarItem[] {
   return SIDEBAR_ITEMS.filter((x) => x.icon !== null && x.icon !== undefined) // Routes without icon are "nested"
-    .filter((x) => !routesIgnoredInEmbedded.includes(x.path)) // Things that should not be visible in embedded/cloud mode
+    .filter((x) => !routesIgnoredInEmbedded.has(x.path)) // Things that should not be visible in embedded/cloud mode
     .filter((x) => {
       if (x.visibilityCheck) {
         const state = x.visibilityCheck();
@@ -389,7 +389,7 @@ export function getEmbeddedAvailableRoutes(): SidebarItem[] {
       }
       return true;
     })
-    .filter((x) => !(isServerless() && routesIgnoredInServerless.includes(x.path)));
+    .filter((x) => !(isServerless() && routesIgnoredInServerless.has(x.path)));
 }
 
 // Re-export types for backwards compatibility

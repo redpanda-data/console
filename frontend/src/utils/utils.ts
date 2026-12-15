@@ -39,8 +39,8 @@ export class Cooldown {
 
   /**
    * @description Create a cooldown with the given duration
-   * @param duration time the cooldown takes to complete in ms
-   * @param start `running` to start 'on cooldown', `ready` to start already charged
+   * @param duration - time the cooldown takes to complete in ms
+   * @param start - `running` to start 'on cooldown', `ready` to start already charged
    */
   constructor(duration: number, start: 'ready' | 'running' = 'running') {
     this.duration = duration;
@@ -652,7 +652,7 @@ export function uint8ArrayToHexString(ar: Uint8Array): string {
 }
 
 export function delay(timeoutMs: number): Promise<void> {
-  return new Promise((resolve, _) => {
+  return new Promise((resolve) => {
     setTimeout(resolve, timeoutMs);
   });
 }
@@ -704,8 +704,8 @@ export type ElementOf<T> = T extends (infer E)[] ? E : T extends readonly (infer
 /**
  * Truncates a string to a specified length and adds an ellipsis (...) if the truncation occurs.
  *
- * @param {string} input The string to truncate.
- * @param {number} maxLength The maximum length of the string, including the ellipsis.
+ * @param {string} input - The string to truncate.
+ * @param {number} maxLength - The maximum length of the string, including the ellipsis.
  * @returns {string} The truncated string with ellipsis if truncation was necessary, otherwise the original string.
  */
 export function substringWithEllipsis(input: string, maxLength: number): string {

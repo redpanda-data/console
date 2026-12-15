@@ -26,7 +26,7 @@ const NEW_WINDOW_FLAG = /\^$/;
 // So "found in xref:…[]." doesn't render as "found in .".
 const EMPTY_XREF_LABEL = 'the documentation';
 
-const ATTRIBUTE_LINE = /^:[a-zA-Z][\w-]*:.*$/gm;
+const ATTRIBUTE_LINE = /^:[a-z][\w-]*:.*$/gim;
 // Admonitions keep their label; every other block attribute (`[source,yaml]`) is docs noise.
 const ADMONITION_LINE = /^\[(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]$/gm;
 const BLOCK_ATTRIBUTE_LINE = /^\[[^\]]*\]$/gm;

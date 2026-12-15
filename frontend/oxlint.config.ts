@@ -31,7 +31,7 @@ const policy = defineConfig({
 
 export default defineConfig({
   extends: [policy, shadcn],
-  plugins: ['typescript', 'unicorn'],
+  plugins: ['typescript', 'unicorn', 'jsdoc'],
   jsPlugins: [
     './lint-rules/index.ts',
     ...shadcn.jsPlugins,
@@ -53,6 +53,11 @@ export default defineConfig({
     'unicorn/no-new-array': 'error',
     'unicorn/prefer-string-starts-ends-with': 'error',
     'unicorn/no-useless-fallback-in-spread': 'error',
+    'jsdoc/no-bad-blocks': 'error',
+    'jsdoc/require-asterisk-prefix': 'error',
+    'jsdoc/require-hyphen-before-param-description': 'error',
+    'jsdoc/require-template-description': 'error',
+    'anti-slop/no-unknown-type-aliases': 'error',
     'anti-slop/no-chained-type-assertions': 'error',
     'anti-slop/no-widen-then-assert': 'error',
     'anti-slop/no-reduce-accumulator-copy': 'error',
@@ -240,7 +245,10 @@ export default defineConfig({
           'error',
           'fade',
           'footer',
+          // Nested selectors from src/styles/_message-previews.scss.
           'globHelpGrid',
+          'globHelpHeading',
+          'previewTagPath',
           'groupDetails',
           'hasError',
           'hoverLink',

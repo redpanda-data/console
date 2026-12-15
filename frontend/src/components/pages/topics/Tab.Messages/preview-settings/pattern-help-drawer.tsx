@@ -23,9 +23,9 @@ const globHelp = (
     <div className="flex gap-2">
       <div className="flex grow">
         <div className="globHelpGrid">
-          <div className="h">Pattern</div>
-          <div className="h">Result</div>
-          <div className="h">Reason / Explanation</div>
+          <div className="globHelpHeading">Pattern</div>
+          <div className="globHelpHeading">Result</div>
+          <div className="globHelpHeading">Reason / Explanation</div>
 
           <div className="titleRowSeparator" />
 

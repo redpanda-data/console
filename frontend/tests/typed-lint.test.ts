@@ -155,3 +155,39 @@ test('keeps void-return promise checks that the focused policy runner leaves off
   expect(result.rules).toContain('typescript(no-misused-promises)');
   expect(result.exitCode).toBe(1);
 });
+
+test('rejects hidden unknown aliases and malformed generic API documentation', () => {
+  const result = lint(`
+    export type Payload = unknown;
+    /* @param input The input string. */
+    export function parse(input: string) { return input; }
+    /**
+     Missing prefix
+     * @param value The payload.
+     * @template T
+     */
+    export function read<T>(value: T) { return value; }
+  `);
+  expect(result.rules).toContain('anti-slop(no-unknown-type-aliases)');
+  expect(result.rules).toContain('jsdoc(no-bad-blocks)');
+  expect(result.rules).toContain('jsdoc(require-asterisk-prefix)');
+  expect(result.rules).toContain('jsdoc(require-template-description)');
+  expect(result.rules).toContain('jsdoc(require-hyphen-before-param-description)');
+  expect(result.exitCode).toBe(1);
+});
+
+test('accepts a parsed shape and documented generic API', () => {
+  const result = lint(`
+    export type Payload = { id: string };
+    /** @param input - The input string. */
+    export function parse(input: string) { return input; }
+    /**
+     * Read a value.
+     * @param value - The payload.
+     * @template T - The stored value type.
+     */
+    export function read<T>(value: T) { return value; }
+  `);
+  expect(result.rules).toStrictEqual([]);
+  expect(result.exitCode).toBe(0);
+});

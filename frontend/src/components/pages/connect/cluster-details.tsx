@@ -139,8 +139,8 @@ const ConnectorsList = ({ clusterName, connectors }: { clusterName: string; conn
   const isFilterMatch = useCallback((filter: string, item: ClusterConnectorInfo): boolean => {
     try {
       const quickSearchRegExp = new RegExp(filter, 'i');
-      const nameMatch = item.name.match(quickSearchRegExp) !== null;
-      const classMatch = item.class.match(quickSearchRegExp) !== null;
+      const nameMatch = quickSearchRegExp.test(item.name);
+      const classMatch = quickSearchRegExp.test(item.class);
       if (nameMatch) {
         return true;
       }

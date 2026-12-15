@@ -750,13 +750,7 @@ export type SchemaRegistryModeResponse = {
 
 // GET /schema-registry/config
 export type SchemaRegistryCompatibilityMode =
-  | 'NONE'
-  | 'BACKWARD'
-  | 'BACKWARD_TRANSITIVE'
-  | 'FORWARD'
-  | 'FORWARD_TRANSITIVE'
-  | 'FULL'
-  | 'FULL_TRANSITIVE';
+  'NONE' | 'BACKWARD' | 'BACKWARD_TRANSITIVE' | 'FORWARD' | 'FORWARD_TRANSITIVE' | 'FULL' | 'FULL_TRANSITIVE';
 
 export type SchemaRegistryCompatibilityModeWithDefault = 'DEFAULT' | SchemaRegistryCompatibilityMode;
 export type SchemaRegistryCompatibilityModeRead = SchemaRegistryCompatibilityModeWithDefault | 'UNKNOWN';

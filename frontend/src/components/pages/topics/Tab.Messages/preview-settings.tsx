@@ -356,7 +356,7 @@ export function getPreviewTags(targetObject: unknown, tags: PreviewTagV2[], case
     const displayName = isNonEmptyString(tag.customName) && tag.customName.length > 0 ? tag.customName : r.fullPath;
     return (
       <span className="previewTag" key={`${tag.id}-${r.fullPath}`}>
-        <span className="path">{displayName}</span>
+        <span className="previewTagPath">{displayName}</span>
         <span>{toSafeString(r.prop.value)}</span>
       </span>
     );

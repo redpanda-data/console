@@ -16,16 +16,7 @@ export type JsonValue = string | number | boolean | null | undefined | JsonValue
 export type JsonObject = Record<string, JsonValue>;
 
 export type DataType =
-  | 'string'
-  | 'number'
-  | 'bigint'
-  | 'boolean'
-  | 'symbol'
-  | 'undefined'
-  | 'object'
-  | 'function'
-  | 'array'
-  | 'null';
+  'string' | 'number' | 'bigint' | 'boolean' | 'symbol' | 'undefined' | 'object' | 'function' | 'array' | 'null';
 
 const seen = new Set();
 // Serialize object to json, handling reference loops gracefully
@@ -67,7 +58,7 @@ export function touch(obj: unknown): void {
 
 /**
  * Determines the specific data type of a JSON value
- * @param value The JSON value to analyze
+ * @param value - The JSON value to analyze
  * @returns The specific data type including "array" and "null" as distinct types
  */
 export function getDataType(value: JsonValue): DataType {
@@ -82,7 +73,7 @@ export function getDataType(value: JsonValue): DataType {
 
 /**
  * Attempts to parse a string as JSON, only for objects and arrays
- * @param str The string to parse
+ * @param str - The string to parse
  * @returns Object with success boolean and either parsed data or original string
  */
 export function tryParseJson(str: string): {
@@ -102,9 +93,9 @@ export function tryParseJson(str: string): {
 
 /**
  * Updates a value at a specific path in a nested JSON structure
- * @param obj The original JSON value
- * @param path Array of keys/indices representing the path to the value
- * @param value The new value to set
+ * @param obj - The original JSON value
+ * @param path - Array of keys/indices representing the path to the value
+ * @param value - The new value to set
  * @returns A new JSON value with the updated path
  */
 export function updateValueAtPath(obj: JsonValue, path: string[], value: JsonValue): JsonValue {
@@ -191,9 +182,9 @@ function valueAtKey(value: JsonValue, key: string): JsonValue | typeof MISSING_P
 
 /**
  * Gets a value at a specific path in a nested JSON structure
- * @param obj The JSON value to traverse
- * @param path Array of keys/indices representing the path to the value
- * @param defaultValue Value to return if path doesn't exist
+ * @param obj - The JSON value to traverse
+ * @param path - Array of keys/indices representing the path to the value
+ * @param defaultValue - Value to return if path doesn't exist
  * @returns The value at the path, or defaultValue if not found
  */
 export function getValueAtPath(obj: JsonValue, path: string[], defaultValue: JsonValue = null): JsonValue {

@@ -129,8 +129,8 @@ const TabConnectors = () => {
   const isFilterMatch = useCallback((filter: string, item: ConnectorType): boolean => {
     try {
       const quickSearchRegExp = new RegExp(filter, 'i');
-      const nameMatch = item.name.match(quickSearchRegExp) !== null;
-      const classMatch = item.class.match(quickSearchRegExp) !== null;
+      const nameMatch = quickSearchRegExp.test(item.name);
+      const classMatch = quickSearchRegExp.test(item.class);
       if (nameMatch) {
         return true;
       }
@@ -226,19 +226,17 @@ const TASK_COLUMNS: DataTableColumnDef<TaskType>[] = [
     header: ({ column }) => <DataTableColumnHeader column={column} title="Connector" />,
     accessorKey: 'connectorName',
     cell: ({ row: { original } }) => (
-      // biome-ignore lint/a11y/useKeyWithClickEvents: pre-existing behavior
-      // biome-ignore lint/a11y/noStaticElementInteractions: pre-existing behavior
-      // biome-ignore lint/a11y/noNoninteractiveElementInteractions: pre-existing behavior
-      <div
-        className="hoverLink text-body wrap-break-word whitespace-break-spaces"
+      <Button
+        className="hoverLink inline-block w-full text-left"
         onClick={() =>
           appGlobal.historyPush(
             `/connect-clusters/${encodeURIComponent(original.cluster.clusterName)}/${encodeURIComponent(original.connectorName)}`
           )
         }
+        variant="unstyled"
       >
-        {original.connectorName}
-      </div>
+        <span className="text-body wrap-break-word whitespace-break-spaces">{original.connectorName}</span>
+      </Button>
     ),
   },
   {
