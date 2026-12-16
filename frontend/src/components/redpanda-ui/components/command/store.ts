@@ -50,7 +50,7 @@ function scoreCandidate(candidate: string, literal: string, query: string) {
   );
 }
 
-// [upstream] Literal matches rank first: not yet upstream. Drop this marker once a release has it.
+// [upstream] Literal matches rank first: redpanda-data/ui-registry#414. Drop this marker once a release has it.
 /**
  * Case-insensitive, in-order character matching against the value and its keywords; closer matches score higher.
  * Whitespace around the search is ignored, but a typed hyphen still separates: `prod-` finds `.prod-us`, not `.prod`.
