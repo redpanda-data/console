@@ -31,7 +31,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { useSupportedFeaturesStore } from 'state/supported-features';
 import { uiState } from 'state/ui-state';
-import { showToast } from 'utils/toast.utils';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 import { ConfigurationStep } from './configuration/configuration-step';
 import { ConnectionStep } from './connection/connection-step';
@@ -188,6 +188,9 @@ const buildCreateShadowLinkRequest = (values: FormValues, { roleSyncSupported }:
   });
 };
 
+// One toast across attempts, closed by a successful create.
+const CREATE_FAILED_TOAST_ID = 'shadowlink-create-failed';
+
 export const ShadowLinkCreatePage = () => {
   const navigate = useNavigate();
 
@@ -202,6 +205,7 @@ export const ShadowLinkCreatePage = () => {
 
   const { mutateAsync: createShadowLink, isPending: isCreating } = useCreateShadowLinkMutation({
     onSuccess: () => {
+      closeToast(CREATE_FAILED_TOAST_ID);
       showToast({ status: 'success', title: 'Shadow link created' });
       // Handled here so a navigation failure is not reported as a failed create.
       navigate({ to: '/shadowlinks' }).catch((error: unknown) => {
@@ -209,13 +213,22 @@ export const ShadowLinkCreatePage = () => {
       });
     },
     onError: (error) => {
-      showToast({ status: 'error', title: 'Shadow link create failed', description: error.message });
+      showToast({
+        id: CREATE_FAILED_TOAST_ID,
+        status: 'error',
+        title: 'Shadow link create failed',
+        description: error.message,
+      });
     },
   });
 
   const onSubmit = async (values: FormValues) => {
     const request = buildCreateShadowLinkRequest(values, { roleSyncSupported });
-    await createShadowLink(request);
+    // onError reports a failed create; settling here keeps the rejection inside the submit handler.
+    await createShadowLink(request).then(
+      () => true,
+      () => false
+    );
   };
 
   // Form setup

@@ -192,7 +192,9 @@ function flushConditionDraft(draftRef: DraftRef, yaml: string, caseTarget?: Edit
   const applied = setComponentAt(yaml, caseTarget, cond);
   if (applied === null) {
     // Surgical editor couldn't rewrite this YAML; keep the draft (next flush retries) and warn.
+    // A fixed id, so each retrying flush updates the one toast.
     showToast({
+      id: 'pipeline-condition-draft-not-applied',
       status: 'error',
       title: 'Couldn’t apply the condition edit to the YAML — edit it in the YAML view instead.',
     });
@@ -733,7 +735,9 @@ function applyComponentDraft(
   if (applied === null) {
     // Surgical editor couldn't rewrite this YAML (e.g. an anchor referenced elsewhere). Return null
     // so the caller keeps the draft (next flush retries) instead of consuming an edit that never landed.
+    // A fixed id, so each retrying flush updates the one toast.
     showToast({
+      id: 'pipeline-component-draft-not-applied',
       status: 'error',
       title: 'Couldn’t apply this edit to the YAML — edit the component in the YAML view instead.',
     });

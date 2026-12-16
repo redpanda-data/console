@@ -11,9 +11,10 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { toast } from 'components/redpanda-ui/components/toast/manager';
 import type { PropsWithChildren } from 'react';
-import { anyToast, spyOnToasts } from 'test-toasts';
+import { anyToast, aToast, spyOnToasts } from 'test-toasts';
 
 import type { TopicMessage } from '../../state/rest-interfaces';
 import { PartitionOffsetOrigin } from '../../state/ui';
@@ -74,6 +75,8 @@ function createWrapper({ retry = false }: { retry?: boolean | number } = {}) {
 
 const dataOf = (message: TopicMessage) => ({ controlMessage: { case: 'data' as const, value: { message } } });
 const DONE = { controlMessage: { case: 'done' as const, value: {} } };
+const errorFrame = (message: string) => ({ controlMessage: { case: 'error' as const, value: { message } } });
+const SEARCH_FAILED = 'Failed to search pipeline logs';
 const LIVE_START_OFFSET = BigInt(PartitionOffsetOrigin.End);
 
 type StreamRequest = { startOffset: bigint };
@@ -205,6 +208,33 @@ describe('useLogSearch live mode', () => {
     expect(result.current.error).toBeNull();
   });
 
+  test("collects the tail's error frames in one toast", async () => {
+    const LIVE_ERROR_TOAST_ID = 'pipeline-logs-live-error-pipeline-1';
+    mockStreams({
+      *history() {
+        yield DONE;
+      },
+      async *live({ signal }) {
+        yield errorFrame('partition 0 is offline');
+        yield errorFrame('partition 1 is offline');
+        await untilAborted(signal);
+      },
+    });
+
+    renderHook(() => useLogSearch({ pipelineId: 'pipeline-1', live: true, enabled: true, serverless: false }), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() =>
+      expect(toasts).toHaveBeenCalledWith(
+        aToast('error', SEARCH_FAILED, { id: LIVE_ERROR_TOAST_ID, description: 'partition 1 is offline' })
+      )
+    );
+    const errorToasts = toasts.mock.calls.filter(([options]) => options.type === 'error');
+    expect(errorToasts).toHaveLength(2);
+    expect(errorToasts.every(([options]) => options.id === LIVE_ERROR_TOAST_ID)).toBe(true);
+  });
+
   // Entering re-reads so logs written since the search aren't skipped; leaving re-reads because the
   // tail's messages go with it.
   test.each([
@@ -329,6 +359,32 @@ describe('useLogSearch history mode', () => {
   });
 
   // The embedded app's client retries once by default.
+  test("closes a failed search's toast when the search runs again", async () => {
+    const HISTORY_ERROR_TOAST_ID = 'pipeline-logs-history-error-pipeline-1';
+    const closedToasts = rs.spyOn(toast, 'close');
+    mockListMessages.mockImplementation(function* streamMessages() {
+      yield errorFrame('partitions are offline');
+    });
+
+    const { result } = renderHook(
+      () => useLogSearch({ pipelineId: 'pipeline-1', live: false, enabled: true, serverless: false }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() =>
+      expect(toasts).toHaveBeenCalledWith(aToast('error', SEARCH_FAILED, { id: HISTORY_ERROR_TOAST_ID }))
+    );
+    closedToasts.mockClear();
+
+    act(() => {
+      result.current.refresh();
+    });
+
+    await waitFor(() => expect(closedToasts).toHaveBeenCalledWith(HISTORY_ERROR_TOAST_ID));
+    // Let the second search settle so it can't run into the next test.
+    await waitFor(() => expect(toasts.mock.calls.filter(([options]) => options.type === 'error')).toHaveLength(2));
+    closedToasts.mockRestore();
+  });
+
   test('does not retry a timed-out search, and says it timed out', async () => {
     mockListMessages.mockImplementation(function* streamMessages() {
       yield { controlMessage: { case: 'phase' as const, value: { phase: 'Consuming messages' } } };

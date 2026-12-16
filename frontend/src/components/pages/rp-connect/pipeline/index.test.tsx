@@ -17,6 +17,7 @@ import type { Monaco } from '@monaco-editor/react';
 import { afterEach, beforeEach, describe, expect, it } from '@rstest/core';
 import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'components/redpanda-ui/components/toast/manager';
 import type { editor } from 'monaco-editor';
 // Console-layer response schemas
 import {
@@ -2261,6 +2262,45 @@ describe('pipelinePage saving and recovering work', () => {
         await waitFor(() => expect(toasts).toHaveBeenCalledWith(anyToast('error')));
         expect(toasts).not.toHaveBeenCalledWith(aToast('error', NO_LONGER_DRAFT_MESSAGE));
         expect(toasts).toHaveBeenCalledWith(aToast('error', expect.stringMatching(/suspended/i)));
+      });
+
+      const SAVE_ERROR_TOAST_ID = 'pipeline-save-error-test-pipeline';
+
+      // Opens a stopped pipeline that saves through `updatePipelineMock`, with an unsaved edit.
+      const renderEditedPipeline = async (updatePipelineMock: ReturnType<typeof rs.fn>) => {
+        mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
+        render(<PipelinePage />, {
+          transport: createTransport({
+            getPipelineMock: rs.fn().mockReturnValue(pipelineResponse({ state: Pipeline_State.STOPPED })),
+            updatePipelineMock,
+          }),
+        });
+        fireEvent.change(await screen.findByTestId('yaml-editor'), { target: { value: 'input:\n  edited: {}' } });
+      };
+
+      it('keeps one toast for failed saves and closes it once a save goes through', async () => {
+        const closedToasts = rs.spyOn(toast, 'close');
+        const user = userEvent.setup();
+        const updatePipelineMock = rs
+          .fn()
+          .mockImplementationOnce(() => {
+            throw new ConnectError('pipeline is suspended', Code.FailedPrecondition);
+          })
+          .mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));
+
+        await renderEditedPipeline(updatePipelineMock);
+        await user.click(await screen.findByTestId('save-pipeline'));
+        await waitFor(() =>
+          expect(toasts).toHaveBeenCalledWith(
+            aToast('error', expect.stringContaining('pipeline is suspended'), { id: SAVE_ERROR_TOAST_ID })
+          )
+        );
+        expect(closedToasts).not.toHaveBeenCalledWith(SAVE_ERROR_TOAST_ID);
+
+        await user.click(screen.getByTestId('save-pipeline'));
+
+        await waitFor(() => expect(closedToasts).toHaveBeenCalledWith(SAVE_ERROR_TOAST_ID));
+        closedToasts.mockRestore();
       });
 
       it('a refused start keeps the saved draft and shows the issues on their lines', async () => {

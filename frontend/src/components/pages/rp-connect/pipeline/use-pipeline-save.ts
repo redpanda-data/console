@@ -42,7 +42,7 @@ import {
 import { type AttachedServiceAccount, autosaveTargetKey, rpcnEditorAutosave } from 'state/rpcn-editor-autosave';
 import { useRpcnWizardStore } from 'state/rpcn-wizard-store';
 import { addServiceAccountTags } from 'utils/service-account.utils';
-import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
+import { closeToast, formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
 import {
   DRAFT_UNSUPPORTED_MESSAGE,
@@ -361,8 +361,12 @@ function leaveAfterCreate(
   });
 }
 
+// One toast for a pipeline's blocked or failed saves, closed once a save is written.
+const saveErrorToastId = (flow: SaveFlow) => `pipeline-save-error-${flow.pipelineId ?? 'new'}`;
+
 async function requestCreate(flow: SaveFlow, write: PipelineWrite) {
   const response = await flow.createPipeline(buildCreateRequest(write));
+  closeToast(saveErrorToastId(flow));
   flow.setErrorLintHints({});
   return response.response?.pipeline;
 }
@@ -443,6 +447,7 @@ function leaveAfterUpdate(flow: SaveFlow, attempt: SaveAttempt, pipelineId: stri
 
 async function requestUpdate(flow: SaveFlow, write: PipelineWrite, pipelineId: string) {
   const response = await flow.updatePipeline(buildUpdateRequest(pipelineId, flow.pipeline, write));
+  closeToast(saveErrorToastId(flow));
   flow.setErrorLintHints({});
   return response.response?.pipeline;
 }
@@ -470,10 +475,11 @@ function reportSaveFailure(flow: SaveFlow, err: unknown, isDraftSave: boolean): 
   const connectError = ConnectError.from(err);
   flow.setErrorLintHints(extractLintHintsFromError(connectError));
   if (isDraftSave && isNoLongerDraftError(connectError)) {
-    showToast({ status: 'error', title: NO_LONGER_DRAFT_MESSAGE });
+    showToast({ id: saveErrorToastId(flow), status: 'error', title: NO_LONGER_DRAFT_MESSAGE });
     return false;
   }
   showToast({
+    id: saveErrorToastId(flow),
     status: 'error',
     title: formatToastErrorMessageGRPC({
       error: connectError,
@@ -503,7 +509,7 @@ async function savePipeline(flow: SaveFlow, intent?: SaveIntent): Promise<boolea
   const { yamlContent } = flow.editorStore.getState();
   const blocker = await saveBlockerMessage(flow, run === 'draft', yamlContent);
   if (blocker) {
-    showToast({ status: 'error', title: blocker });
+    showToast({ id: saveErrorToastId(flow), status: 'error', title: blocker });
     return false;
   }
   return submitSave(flow, saveAttempt(flow, run, yamlContent, intent));
