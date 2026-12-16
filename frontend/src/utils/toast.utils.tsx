@@ -39,6 +39,12 @@ export type ShowToastOptions = {
 
 export type UpdateToastOptions = Omit<ShowToastOptions, 'id' | 'resourceName' | 'action'>;
 
+/** For a mutation hook that toasts its errors. */
+export type ErrorToastOptions = {
+  /** Off when the caller shows the failure itself, so it is reported once. */
+  toastErrors?: boolean;
+};
+
 const DEFAULT_TOAST_DURATION = 5000;
 
 type GetToastIdProps = {

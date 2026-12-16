@@ -49,7 +49,8 @@ export function useAclRowActions(onFailure: AclRowActionsContextValue['onFailure
     enabled: isRedpandaInfoSuccess && Boolean(redpandaInfo),
   });
   const { mutateAsync: deleteACLMutation } = useDeleteAclMutation();
-  const { mutateAsync: deleteUserMut } = useDeleteUserMutation();
+  // Failures go to `onFailure`, which shows them.
+  const { mutateAsync: deleteUserMut } = useDeleteUserMutation({ toastErrors: false });
   const invalidateUsersCache = useInvalidateUsersCache();
 
   return {

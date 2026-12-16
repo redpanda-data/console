@@ -29,7 +29,8 @@ const reportFailure = async (action: () => Promise<void>, onError: (err: unknown
  */
 export function usePrincipalDeletion(onError: (err: unknown) => void) {
   const { mutateAsync: deleteACLMutation } = useDeleteAclMutation();
-  const { mutateAsync: deleteUserMutation } = useDeleteUserMutation();
+  // Failures go to `onError`, which shows them.
+  const { mutateAsync: deleteUserMutation } = useDeleteUserMutation({ toastErrors: false });
   const invalidateUsersCache = useInvalidateUsersCache();
 
   const deleteAcls = async ({ principalName, principalType }: PrincipalPermissionGroup) => {

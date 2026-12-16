@@ -576,7 +576,8 @@ function refreshClusterAfterCreate() {
 }
 
 export function CreateTopicDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { mutateAsync: createTopic } = useCreateTopicMutation();
+  // The dialog shows a failure inline.
+  const { mutateAsync: createTopic } = useCreateTopicMutation({ toastErrors: false });
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<{
     error?: unknown;

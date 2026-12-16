@@ -21,13 +21,16 @@ const aToast = (type: string, title: string, rest: Record<string, unknown> = {})
 
 describe('withProgressToast', () => {
   let add: ReturnType<typeof spyOn>;
+  let close: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     add = spyOn(toast, 'add').mockReturnValue(TOAST_ID);
+    close = spyOn(toast, 'close');
   });
 
   afterEach(() => {
     add.mockRestore();
+    close.mockRestore();
   });
 
   test('settles the loading toast to done and returns the task result', async () => {
@@ -59,5 +62,14 @@ describe('withProgressToast', () => {
 
     expect(add).toHaveBeenCalledWith(aToast('loading', 'Deleting offsets...'));
     expect(add).toHaveBeenCalledWith(aToast('error', 'Could not delete - denied', { id: TOAST_ID }));
+  });
+
+  test('closes the loading toast on failure when the caller reports it', async () => {
+    const failure = new Error('boom');
+
+    await expect(withProgressToast('Applying offsets', () => Promise.reject(failure), null)).rejects.toBe(failure);
+
+    expect(close).toHaveBeenCalledWith(TOAST_ID);
+    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
   });
 });

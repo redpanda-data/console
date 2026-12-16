@@ -447,8 +447,11 @@ export class EditOffsetsModal extends Component<{
   async loadOffsetsForTimestamp(requiredTopics: string[], selectedOffsets: GroupOffset[]) {
     let offsetsForTimestamp: TopicOffset[];
     try {
-      offsetsForTimestamp = await withProgressToast('Fetching offsets for timestamp', () =>
-        api.getTopicOffsetsByTimestamp(requiredTopics, this.state.timestampUtcMs)
+      // The error modal below reports a failure.
+      offsetsForTimestamp = await withProgressToast(
+        'Fetching offsets for timestamp',
+        () => api.getTopicOffsetsByTimestamp(requiredTopics, this.state.timestampUtcMs),
+        null
       );
     } catch (err) {
       showErrorModal(
@@ -584,7 +587,8 @@ export class EditOffsetsModal extends Component<{
 
     this.setState({ isApplyingEdit: true });
     try {
-      await withProgressToast('Applying offsets', () => applyOffsetEdit(group.groupId, topics));
+      // The error modal below reports a failure.
+      await withProgressToast('Applying offsets', () => applyOffsetEdit(group.groupId, topics), null);
     } catch (err) {
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error('failed to apply offset edit', err);
