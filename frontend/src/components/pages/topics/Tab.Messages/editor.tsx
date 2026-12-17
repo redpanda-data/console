@@ -95,10 +95,10 @@ const FilterEditor: FC<FilterEditorProps> = ({ value, onValueChange }) => {
     }
   };
 
-  const getEditorValue = async () => editorRef.current?.getValue();
+  const getEditorValue = () => editorRef.current?.getValue();
 
   const handleValueChange: OnChange = async () => {
-    const editorValue = (await getEditorValue()) ?? '';
+    const editorValue = getEditorValue() ?? '';
     const formattedEditorUri = editorUri?.toString();
 
     let transpiledCode = editorValue; // Fallback to original code if transpilation fails

@@ -231,7 +231,7 @@ const userStep: { submission: unknown; props: Record<string, unknown> } = { subm
 function MockAddUserStep({ ref, ...props }: Record<string, unknown> & { ref?: React.Ref<unknown> }) {
   userStep.props = props;
   React.useImperativeHandle(ref, () => ({
-    triggerSubmit: async () => ({ success: true, data: userStep.submission }),
+    triggerSubmit: () => Promise.resolve({ success: true, data: userStep.submission }),
     isPending: false,
   }));
   return React.createElement('div', { 'data-testid': 'add-user-step' });

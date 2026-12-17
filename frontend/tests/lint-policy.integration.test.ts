@@ -4,9 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { compareCodeUnits } from '../src/utils/string';
 
-// Each fixture is linted through `bun run lint:policy` in an OS-temp project whose
-// config extends the checked-in one, so the real script, config and plugin run.
+// Each fixture is linted through `bun run lint:oxlint` in an OS-temp project whose
+// config re-exports the checked-in one, so the real script, config and plugin run.
 type Fixture = { file: string; source: string; reports: string[] };
 type Diagnostic = { code?: string; message: string; severity: string; filename: string };
 type PolicyRun = { exitCode: number | null; stderr: string; files: number; diagnostics: Diagnostic[] };
@@ -55,7 +56,7 @@ export const other: number = /* @ts-ignore */ 'text';
   },
   {
     file: 'suppression-directives.tsx',
-    reports: times(S, 3),
+    reports: [...times(S, 2), 'eslint(no-warning-comments)', N],
     source: `
 // oxlint-disable-next-line console/no-native-title-tooltip
 export const First = () => <span title="Copied" />;
@@ -77,9 +78,9 @@ export type Loose = any;
 export const typed: number = 'text';
 // oxlint-disable-next-line console/no-native-title-tooltip -- the third-party widget reads this attribute
 export const Widget = () => <span title="Copied" />;
-/* eslint-disable console/no-native-title-tooltip -- legacy embed markup mirrors the vendor snippet */
+/* oxlint-disable console/no-native-title-tooltip -- legacy embed markup mirrors the vendor snippet */
 export const Legacy = () => <span title="Vendor" />;
-/* eslint-enable console/no-native-title-tooltip */
+/* oxlint-enable console/no-native-title-tooltip */
 export const prose = '// @ts-ignore and /* biome-ignore lint/x: */ are fixture text';
 export const template = \`
   // oxlint-disable-next-line console/no-native-title-tooltip
@@ -524,7 +525,7 @@ test.skip('renames a connector', async () => {});
 test.describe.skip('connectors', () => {});
 test.todo('covers the empty state');
 test.fixme('edits a connector', async () => {});
-test('skips at runtime', async () => { test.skip(); });
+test('skips at runtime', () => { test.skip(); });
 test.skipIf(true)('static condition', async () => {});
 `,
   },
@@ -637,7 +638,7 @@ const promises: Fixture[] = [
   {
     file: 'src/promise-source.ts',
     reports: [],
-    source: 'export async function shouldInclude(topic: string) { return topic.length > 0; }',
+    source: 'export function shouldInclude(topic: string) { return Promise.resolve(topic.length > 0); }',
   },
   {
     file: 'tests/promise-misuse.spec.ts',
@@ -802,15 +803,83 @@ export async function complete() { await Promise.resolve(); }
 `,
   },
 ];
-const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers, promises, arrays, stockRules };
+// Rules shared with ADP UI's Oxlint config.
+const adpRules: Fixture[] = [
+  {
+    file: 'src/adp-shared.ts',
+    reports: [
+      'no-duplicate-type-constituents',
+      'no-redundant-type-constituents',
+      'require-array-sort-compare',
+      'require-await',
+      'return-await',
+      'unicorn(no-invalid-fetch-options)',
+      'unicorn(no-new-array)',
+      'unicorn(no-useless-fallback-in-spread)',
+      'unicorn(prefer-string-starts-ends-with)',
+    ],
+    source: `
+export const isApi = (path: string) => /^\\/api/.test(path);
+export const ping = () => fetch('/ping', { method: 'GET', body: 'x' });
+export const slots = (count: number) => new Array(count);
+export const merge = (base: object, extra?: object) => ({ ...base, ...(extra ?? {}) });
+export type Id = string | string;
+export type Anything = unknown | null;
+export const names = (list: string[]) => list.toSorted();
+export async function size(text: string) { return text.length; }
+export async function read(load: () => Promise<number>) { try { return load(); } catch { return 0; } }
+`,
+  },
+  {
+    file: 'src/adp-shared-valid.ts',
+    reports: [],
+    source: `
+export const isApi = (path: string) => path.startsWith('/api');
+export const ping = () => fetch('/ping', { method: 'POST', body: 'x' });
+export const slots = (count: number) => Array.from({ length: count }, () => 0);
+export const merge = (base: object, extra?: object) => ({ ...base, ...extra });
+export type Id = string;
+export type Anything = unknown;
+export const names = (list: string[]) => list.toSorted((left, right) => left.localeCompare(right));
+export function size(text: string) { return text.length; }
+export async function read(load: () => Promise<number>) { try { return await load(); } catch { return 0; } }
+`,
+  },
+  {
+    file: 'adp-blanket-directive.ts',
+    reports: ['unicorn(no-abusive-eslint-disable)'],
+    source: `
+// oxlint-disable-next-line -- the vendored snippet trips several checks
+export const sorted = [3, 1].sort();
+`,
+  },
+];
+const clusters = {
+  suppressions,
+  tooltips,
+  hooks,
+  waits,
+  clocks,
+  skips,
+  helpers,
+  promises,
+  arrays,
+  stockRules,
+  adpRules,
+};
 const fixtures = [...Object.values(clusters).flat(), scopeControl];
 let project = '';
 let mixed: PolicyRun;
 
-function copyTsconfigs(directory: string) {
+function copyConfigs(directory: string) {
   for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
     copyFileSync(join(frontendRoot, name), join(directory, name));
   }
+  symlinkSync(join(frontendRoot, 'lint-rules'), join(directory, 'lint-rules'), 'dir');
+  writeFileSync(
+    join(directory, 'oxlint.config.ts'),
+    `export { default } from ${JSON.stringify(join(frontendRoot, 'oxlint.config.ts'))};\n`
+  );
 }
 
 function createProject() {
@@ -818,8 +887,7 @@ function createProject() {
   const { scripts } = JSON.parse(readFileSync(join(frontendRoot, 'package.json'), 'utf8'));
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
   writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, scripts }));
-  writeFileSync(join(directory, '.oxlintrc.json'), JSON.stringify({ extends: [join(frontendRoot, '.oxlintrc.json')] }));
-  copyTsconfigs(directory);
+  copyConfigs(directory);
   for (const fixture of fixtures) {
     mkdirSync(dirname(join(directory, fixture.file)), { recursive: true });
     writeFileSync(join(directory, fixture.file), fixture.source);
@@ -828,7 +896,7 @@ function createProject() {
 }
 
 function runPolicy(files: string[]): PolicyRun {
-  const result = spawnSync('bun', ['run', 'lint:policy', '--', '--format', 'json', ...files], {
+  const result = spawnSync('bun', ['run', 'lint:oxlint', '--', '--format', 'json', ...files], {
     cwd: project,
     encoding: 'utf8',
   });
@@ -848,7 +916,7 @@ function reportsFor(run: PolicyRun, file: string) {
   return run.diagnostics
     .filter((diagnostic) => diagnostic.filename === file)
     .map((diagnostic) => diagnostic.code?.replace(RULE_CODE, '$1') ?? `uncoded: ${diagnostic.message}`)
-    .sort();
+    .toSorted(compareCodeUnits);
 }
 
 beforeAll(() => {
@@ -862,7 +930,10 @@ afterAll(() => {
 
 test.each(Object.entries(clusters))('%s fixtures report exactly the expected policy rules', (_name, cases) => {
   const actual = cases.map((fixture) => ({ file: fixture.file, reports: reportsFor(mixed, fixture.file) }));
-  const expected = cases.map((fixture) => ({ file: fixture.file, reports: fixture.reports.toSorted() }));
+  const expected = cases.map((fixture) => ({
+    file: fixture.file,
+    reports: fixture.reports.toSorted(compareCodeUnits),
+  }));
   expect(actual).toEqual(expected);
 });
 

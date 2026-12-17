@@ -41,6 +41,7 @@ import { useListTopicsQuery } from 'react-query/api/topic';
 import { useListUsersQuery } from 'react-query/api/user';
 import { toast } from 'sonner';
 
+import { compareCodeUnits } from '../../../../utils/string';
 import { AddSecretsDialog } from '../onboarding/add-secrets-dialog';
 import { AddTopicStep } from '../onboarding/add-topic-step';
 import { AddUserStep } from '../onboarding/add-user-step';
@@ -412,7 +413,7 @@ function useCommandMenuTopics(open: boolean, yamlContent: string, hideInternal: 
   const yamlTopics = useMemo(() => extractAllTopics(yamlContent), [yamlContent]);
   return useMemo(() => {
     const merged = new Set([...clusterTopics, ...yamlTopics]);
-    return [...merged].sort();
+    return [...merged].sort(compareCodeUnits);
   }, [clusterTopics, yamlTopics]);
 }
 

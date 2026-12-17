@@ -17,7 +17,7 @@ import {
 } from './ast.ts';
 
 // Test code is every Console test file plus the helpers tests delegate to, so moving a wait
-// into a helper does not hide it. Per-file exceptions belong in `.oxlintrc.json` overrides.
+// into a helper does not hide it. Per-file exceptions belong in `oxlint.config.ts` overrides.
 const TEST_FILE = /\.(?:cases|spec|test)\.[cm]?[jt]sx?$/u;
 const HELPER_FILES = [
   /(?:^|\/)tests\/shared\//u,
