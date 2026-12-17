@@ -14,7 +14,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from '@tanstack/react-router';
 import { Plus, X } from 'lucide-react';
 import type React from 'react';
-import { type FC, useEffect, useState } from 'react';
+import { type FC, useEffect, useRef, useState } from 'react';
 import {
   type Control,
   Controller,
@@ -338,6 +338,18 @@ function buildPublishRequest(topicName: string, data: Inputs): PublishMessageReq
 // Kafka headers are ordered pairs, not a map: keys may repeat and values may be empty.
 function RecordHeaders({ control, register }: Pick<UseFormReturn<Inputs>, 'control' | 'register'>) {
   const { fields: headers, append, remove } = useFieldArray({ control, name: 'headers' });
+  const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+  const addRowButton = useRef<HTMLButtonElement>(null);
+
+  // Hand focus to the row that takes the deleted row's place, or the previous row, or "Add row",
+  // so deleting with the keyboard doesn't drop focus to the page. Rows are keyed by id, so the
+  // focused button survives the re-render.
+  const removeHeader = (index: number) => {
+    const neighbour = headers[index + 1] ?? headers[index - 1];
+    const nextFocus = neighbour ? deleteButtons.current.get(neighbour.id) : addRowButton.current;
+    nextFocus?.focus();
+    remove(index);
+  };
 
   return (
     <FieldSet>
@@ -360,7 +372,15 @@ function RecordHeaders({ control, register }: Pick<UseFormReturn<Inputs>, 'contr
             <Button
               aria-label={`Delete header ${index + 1}`}
               data-testid={`produce-headers-delete-${index}`}
-              onClick={() => remove(index)}
+              onClick={() => removeHeader(index)}
+              ref={(button) => {
+                if (button) {
+                  deleteButtons.current.set(header.id, button);
+                }
+                return () => {
+                  deleteButtons.current.delete(header.id);
+                };
+              }}
               size="icon-sm"
               type="button"
               variant="ghost"
@@ -372,6 +392,7 @@ function RecordHeaders({ control, register }: Pick<UseFormReturn<Inputs>, 'contr
         <Button
           data-testid="produce-headers-add"
           onClick={() => append({ key: '', value: '' })}
+          ref={addRowButton}
           size="sm"
           type="button"
           variant="outline"

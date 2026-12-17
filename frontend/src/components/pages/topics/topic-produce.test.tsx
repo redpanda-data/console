@@ -11,7 +11,7 @@
 
 import { createClient, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { config } from 'config';
 import { ConsoleService } from 'protogen/redpanda/api/console/v1alpha1/console_service_pb';
 import type { PublishMessageRequest } from 'protogen/redpanda/api/console/v1alpha1/publish_messages_pb';
@@ -80,4 +80,23 @@ test('removing a header keeps the other row and updates its accessible labels', 
   expect(screen.getByRole('textbox', { name: 'Header 1 key' })).toHaveValue('keep');
   expect(screen.getByRole('textbox', { name: 'Header 1 value' })).toHaveValue('second');
   expect(screen.queryByRole('button', { name: 'Delete header 2' })).not.toBeInTheDocument();
+});
+
+async function deleteWithKeyboard(user: UserEvent, name: string) {
+  screen.getByRole('button', { name }).focus();
+  await user.keyboard('{Enter}');
+}
+
+test('deleting a header hands focus to the next row, then the previous row, then "Add row"', async () => {
+  const { user, addRow } = renderProducer();
+  await addRow();
+  await addRow();
+  await addRow();
+
+  await deleteWithKeyboard(user, 'Delete header 1');
+  expect(screen.getByRole('button', { name: 'Delete header 1' })).toHaveFocus();
+  await deleteWithKeyboard(user, 'Delete header 2');
+  expect(screen.getByRole('button', { name: 'Delete header 1' })).toHaveFocus();
+  await deleteWithKeyboard(user, 'Delete header 1');
+  expect(screen.getByTestId('produce-headers-add')).toHaveFocus();
 });
