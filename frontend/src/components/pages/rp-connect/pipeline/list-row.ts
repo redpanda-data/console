@@ -24,6 +24,8 @@ export type PipelineRow = {
   name: string;
   description: string;
   state: Pipeline_State;
+  /** The API's `status.error`, e.g. why a STARTING pipeline isn't running yet or why one failed; empty if unset. */
+  statusError: string;
   inputs: string[];
   outputs: string[];
   tags: TagPair[];
@@ -46,6 +48,7 @@ export const toPipelineRow = (apiPipeline: APIPipeline): PipelineRow => {
     name: apiPipeline.displayName,
     description: apiPipeline.description,
     state: apiPipeline.state,
+    statusError: apiPipeline.status?.error?.trim() ?? '',
     inputs,
     outputs,
     tags,

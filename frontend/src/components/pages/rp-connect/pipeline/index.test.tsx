@@ -508,7 +508,9 @@ const createdPipelineResponse = (id: string, state: Pipeline_State = Pipeline_St
     response: create(CreatePipelineResponseSchema, { pipeline: create(PipelineSchema, { id, state }) }),
   });
 
-const pipelineResponse = (overrides: Partial<{ state: Pipeline_State; configYaml: string; updateTime: unknown }>) =>
+const pipelineResponse = (
+  overrides: Partial<{ state: Pipeline_State; configYaml: string; updateTime: unknown; status: { error: string } }>
+) =>
   create(ConsoleGetPipelineResponseSchema, {
     response: create(GetPipelineResponseSchema, {
       pipeline: create(PipelineSchema, {
@@ -1170,6 +1172,21 @@ describe('the PipelinePage', () => {
 
       const canvas = await screen.findByTestId('flow-canvas');
       expect(canvas.getAttribute('data-configyaml')).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}');
+    });
+
+    it('shows why a starting pipeline is not running yet, not just that it is starting', async () => {
+      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+      const getPipelineMock = rs
+        .fn()
+        .mockReturnValue(
+          pipelineResponse({ state: Pipeline_State.STARTING, status: { error: 'egress gateway gw-1 does not exist' } })
+        );
+
+      render(<PipelinePage />, { transport: createTransport({ getPipelineMock }) });
+
+      expect(await screen.findByTestId('pipeline-status-error')).toHaveTextContent(
+        'egress gateway gw-1 does not exist'
+      );
     });
 
     it('confirms before stopping a running pipeline', async () => {
