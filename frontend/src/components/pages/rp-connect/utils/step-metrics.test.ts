@@ -30,6 +30,7 @@ import {
   shareOverlapNotes,
   stepCardSummary,
   stepWindow,
+  sumSeries,
   yamlPathOfMetric,
 } from './step-metrics';
 import { joinQuantiles } from './step-quantiles';
@@ -388,6 +389,24 @@ describe('parseStepSeries', () => {
   });
 });
 
+describe('sumSeries', () => {
+  it('adds series point by point, counting a missing point as 0', () => {
+    const hits = [
+      { t: 0, value: 2 },
+      { t: 60_000, value: 3 },
+    ];
+    const misses = [
+      { t: 60_000, value: 1 },
+      { t: 120_000, value: 4 },
+    ];
+    expect(sumSeries([hits, undefined, misses])).toEqual([
+      { t: 0, value: 2 },
+      { t: 60_000, value: 4 },
+      { t: 120_000, value: 4 },
+    ]);
+  });
+});
+
 describe('parseStepSnapshot', () => {
   it('reads replicas and sums duplicate rates', () => {
     const snapshot = parseStepSnapshot(
@@ -716,6 +735,36 @@ output:
     expect(model.byNode.get('output-switch-2')).toMatchObject({ rateOut: 10 });
     expect(model.byNode.get('output-switch-2')?.fanOutCounted).toBeUndefined();
     expect(model.byNode.get('output-switch')).toMatchObject({ rateOut: 40, fanOutCounted: true });
+  });
+});
+
+describe('buildStepMetricsModel fallback tiers', () => {
+  const ELEVEN_TIERS = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  fallback:
+${Array.from({ length: 11 }, () => '    - drop: {}').join('\n')}
+`;
+  // Tier `failing` errors; every tier writes.
+  const tiers = (failing: number): Series[] => [
+    { path: 'root.input', received: 10, p99: 1_000_000 },
+    ...Array.from({ length: 11 }, (_, i) => ({
+      path: `root.output.fallback.${i}`,
+      sent: 1,
+      errors: i === failing ? 1 : 0,
+      mean: 100,
+      p99: 200,
+    })),
+  ];
+
+  it('reads tier 10 as the last resort, after tier 9', () => {
+    // The last tier failing moves nothing on, so nothing went untimed.
+    expect(modelFor(ELEVEN_TIERS, tiers(10)).model.byNode.get('output-fallback')?.estimated).toBeUndefined();
+    expect(modelFor(ELEVEN_TIERS, tiers(9)).model.byNode.get('output-fallback')?.estimated).toEqual({
+      level: 'all',
+      causes: ['retries'],
+    });
   });
 });
 

@@ -10,6 +10,7 @@
  */
 
 import { timestampDate, timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
 import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useExecuteInstantQuery, useExecuteRangeQuery, useListQueries } from 'react-query/api/observability';
@@ -30,6 +31,7 @@ import {
   type StepSeriesPoint,
   type StepSnapshot,
   stepWindow,
+  sumSeries,
 } from '../utils/step-metrics';
 
 /** The Monitor tab's choices. */
@@ -62,7 +64,7 @@ export type StepMetricsStatus =
 
 export type StepMetricsState = {
   status: StepMetricsStatus;
-  /** Whether the catalog serves the queries; undefined until it answers. */
+  /** Whether to show the metrics: the catalog serves the queries, or failed in a way a retry may fix. Undefined until it answers. */
   available?: boolean;
   model?: StepMetricsModel;
   bindings: Map<string, StepBinding>;
@@ -90,9 +92,13 @@ function usePollClock(enabled: boolean): number {
   return now;
 }
 
+// A dataplane without observability, or a user it is closed to, keeps the metrics out of view.
+const NOT_SERVED = new Set([Code.Unimplemented, Code.PermissionDenied]);
+const isNotServed = (error: unknown): boolean => error instanceof ConnectError && NOT_SERVED.has(error.code);
+
 // Whether the catalog serves the instant queries this view needs.
 function useStepQueryCatalog(enabled: boolean) {
-  const { data, isLoading, isError, refetch } = useListQueries(
+  const { data, isLoading, isError, error, refetch } = useListQueries(
     { filter: { tags: { component: 'redpanda-connect', category: 'pipeline-steps' } } },
     { enabled }
   );
@@ -101,7 +107,8 @@ function useStepQueryCatalog(enabled: boolean) {
     available: names.has(STEP_QUERY.rates) && names.has(STEP_QUERY.latency),
     hasSeries: names.has(STEP_QUERY.series),
     isLoading,
-    isError,
+    /** Failed in a way a retry may fix. */
+    failed: isError && !isNotServed(error),
     refetch,
   };
 }
@@ -122,7 +129,10 @@ function statusOf({
   if (!enabled || catalog.isLoading) {
     return 'loading';
   }
-  if (catalog.isError || !catalog.available) {
+  if (catalog.failed) {
+    return 'error';
+  }
+  if (!catalog.available) {
     return 'unavailable';
   }
   if (window.seconds < MIN_STEP_WINDOW_S) {
@@ -147,7 +157,8 @@ function useStepSnapshot(pipelineId: string, window: { seconds: number }, ready:
     queryName,
     params: { filters: { pipeline_id: pipelineId, window: `${window.seconds}s` } },
   });
-  const opts = { enabled: ready, refetchInterval: POLL_MS } as const;
+  // A clamped window grows each poll; the last numbers stay up while the longer one loads.
+  const opts = { enabled: ready, refetchInterval: POLL_MS, keepPrevious: true } as const;
   const rates = useExecuteInstantQuery(request(STEP_QUERY.rates), opts);
   const latency = useExecuteInstantQuery(request(STEP_QUERY.latency), opts);
   const snapshot = useMemo(
@@ -219,7 +230,7 @@ export function useStepMetrics({
   });
   return {
     status,
-    available: enabled && !catalog.isLoading ? catalog.available && !catalog.isError : undefined,
+    available: enabled && !catalog.isLoading ? catalog.available || catalog.failed : undefined,
     model: status === 'ready' ? model : undefined,
     bindings,
     window,
@@ -253,9 +264,9 @@ export function useStepSeries({
   window: { seconds: number };
   enabled: boolean;
 }) {
-  const [end] = useState(() => Date.now());
   const chartable = Boolean(binding && canChartStep(binding));
-  const startMs = end - window.seconds * 1000;
+  // The start slides with the poll clock, on whole minutes so the key holds between polls.
+  const startMs = usePollClock(enabled) - window.seconds * 1000;
   const query = useExecuteRangeQuery(
     {
       queryName: STEP_QUERY.series,
@@ -264,7 +275,11 @@ export function useStepSeries({
         filters: { pipeline_id: pipelineId, path: binding?.path ?? '', label: binding?.label ?? '' },
       },
     },
-    { enabled: enabled && chartable && window.seconds >= MIN_STEP_WINDOW_S, refetchInterval: POLL_MS }
+    {
+      enabled: enabled && chartable && window.seconds >= MIN_STEP_WINDOW_S,
+      refetchInterval: POLL_MS,
+      keepPrevious: true,
+    }
   );
   const series = useMemo(
     () =>
@@ -282,7 +297,11 @@ export function useStepSeries({
     [query.data]
   );
   const pick = useCallback(
-    (selector: StepPercentile | 'received' | 'sent' | 'errors'): StepSeriesPoint[] => {
+    (selector: StepPercentile | 'received' | 'sent' | 'errors' | 'calls'): StepSeriesPoint[] => {
+      if (selector === 'calls') {
+        // A cache's calls: hits (`sent`), misses and errors.
+        return sumSeries([series.get('sent'), series.get('cache_not_found'), series.get('errors')]);
+      }
       if (selector === 'mean') {
         return series.get('latency_mean') ?? [];
       }

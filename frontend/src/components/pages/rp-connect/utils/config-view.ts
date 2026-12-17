@@ -68,6 +68,34 @@ export function fieldHint(field: RawFieldSpec): string | undefined {
 /** What a secret shows: a `${…}` reference as written, a literal masked. */
 export const secretDisplay = (text: string): string => (text.includes('${') ? text : '••••••••');
 
+// A key with no schema field, so only its name can mark it a secret.
+const untypedField = (name: string): RawFieldSpec => ({ name, type: 'string', kind: 'scalar' }) as RawFieldSpec;
+
+// `value` with every secret string masked, found by schema field or, without one, by name.
+function maskSecrets(value: unknown, fields: RawFieldSpec[] = []): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => maskSecrets(item, fields));
+  }
+  if (!isPlainObject(value)) {
+    return value;
+  }
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, maskField(item, byName.get(key) ?? untypedField(key))])
+  );
+}
+
+function maskField(value: unknown, field: RawFieldSpec): unknown {
+  if (typeof value === 'string') {
+    return isSecretField(field) ? secretDisplay(value) : value;
+  }
+  // Each of a map's values takes the field's children.
+  if (field.kind === 'map' && isPlainObject(value)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, maskSecrets(item, field.children)]));
+  }
+  return maskSecrets(value, field.children);
+}
+
 // A field that is a component, or a list or map of entries that each hold one (cases, branches).
 function holdsComponents(field: RawFieldSpec): boolean {
   if (isComponentField(field)) {
@@ -108,11 +136,11 @@ function nounOf(field: RawFieldSpec, count: number): string {
   return SINGULAR_ES.test(plural) ? plural.replace(ES_SUFFIX, '') : plural.replace(S_SUFFIX, '');
 }
 
-function scalarValue(value: Scalar, field?: RawFieldSpec): ConfigValue {
+function scalarValue(value: Scalar, field: RawFieldSpec): ConfigValue {
   if (typeof value !== 'string') {
     return { kind: 'text', text: String(value), block: false };
   }
-  if (field && isSecretField(field)) {
+  if (isSecretField(field)) {
     return { kind: 'secret', text: value };
   }
   const text = value.trimEnd();
@@ -135,8 +163,8 @@ function nestedValue(value: unknown, field: RawFieldSpec): ConfigValue {
   return { kind: 'nested', count, noun: nounOf(field, count) };
 }
 
-function configValue(value: unknown, field?: RawFieldSpec): ConfigValue {
-  if (field && holdsComponents(field)) {
+function configValue(value: unknown, field: RawFieldSpec): ConfigValue {
+  if (holdsComponents(field)) {
     return nestedValue(value, field);
   }
   if (isScalar(value)) {
@@ -146,14 +174,19 @@ function configValue(value: unknown, field?: RawFieldSpec): ConfigValue {
   if (items) {
     return { kind: 'list', items };
   }
-  if (isPlainObject(value) && Object.keys(value).length > 0 && field?.children?.length && field.kind !== 'map') {
+  if (isPlainObject(value) && Object.keys(value).length > 0 && field.children?.length && field.kind !== 'map') {
     return { kind: 'group', rows: rowsOf(value, field.children), defaults: defaultsOf(value, field.children) };
   }
-  return { kind: 'yaml', text: yamlStringify(value).trimEnd() };
+  return { kind: 'yaml', text: yamlStringify(maskField(value, field)).trimEnd() };
 }
 
 function rowOf(key: string, value: unknown, field?: RawFieldSpec): ConfigRow {
-  return { key, name: key, hint: field ? fieldHint(field) : undefined, value: configValue(value, field) };
+  return {
+    key,
+    name: key,
+    hint: field ? fieldHint(field) : undefined,
+    value: configValue(value, field ?? untypedField(key)),
+  };
 }
 
 // In the order written, each matched to its schema field when there is one.

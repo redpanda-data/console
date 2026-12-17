@@ -534,6 +534,9 @@ function Sparkline({
   );
 }
 
+// The series behind a card's throughput: outputs count writes, caches every call.
+const FLOW_SERIES: Partial<Record<ReturnType<typeof kindOf>, 'sent' | 'calls'>> = { output: 'sent', cache: 'calls' };
+
 // The points the trend draws for the mode, and how to read them.
 function trendPoints(
   series: ReturnType<typeof useStepSeries>,
@@ -546,13 +549,14 @@ function trendPoints(
   if (settings.mode === 'errors') {
     return { points: series.pick('errors'), format: formatRate };
   }
-  const kind = kindOf(m.binding);
-  return { points: series.pick(kind === 'output' || kind === 'cache' ? 'sent' : 'received'), format: formatRate };
+  return { points: series.pick(FLOW_SERIES[kindOf(m.binding)] ?? 'received'), format: formatRate };
 }
 
-function trendTitle(settings: StepMetricsSettings, seconds: number): string {
+function trendTitle(settings: StepMetricsSettings, seconds: number, m: StepMetrics): string {
   const prefix = settings.mode === 'latency' ? `${percentileLabel(settings.percentile)} ` : '';
-  return `${prefix}${SERIES_LABEL[settings.mode]}, last ${formatWindow(seconds)}`;
+  const label =
+    settings.mode === 'throughput' && kindOf(m.binding) === 'cache' ? 'calls per second' : SERIES_LABEL[settings.mode];
+  return `${prefix}${label}, last ${formatWindow(seconds)}`;
 }
 
 function TrendBody({
@@ -604,7 +608,7 @@ function StepTrend({
   return (
     <div className="flex flex-col gap-1" data-testid="step-metrics-trend">
       <span className="text-body-sm text-muted-foreground first-letter:uppercase">
-        {trendTitle(settings, state.window.seconds)}
+        {trendTitle(settings, state.window.seconds, m)}
       </span>
       <TrendBody m={m} series={series} settings={settings} />
     </div>
@@ -823,13 +827,7 @@ export function StepMetricsDetail({
         <>
           <StatGrid cells={cells.headline} columns={Math.max(3, cells.headline.length)} />
           <ShareBar m={metrics} model={model} percentile={settings.percentile} />
-          <StepTrend
-            key={`${metrics.nodeId}:${state.window.seconds}`}
-            m={metrics}
-            pipelineId={pipelineId}
-            settings={settings}
-            state={state}
-          />
+          <StepTrend key={metrics.nodeId} m={metrics} pipelineId={pipelineId} settings={settings} state={state} />
           <MetricsDetails
             cells={cells.detail}
             m={metrics}

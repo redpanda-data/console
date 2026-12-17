@@ -10,15 +10,17 @@
  */
 
 import { create } from '@bufbuild/protobuf';
-import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { createRouterTransport } from '@connectrpc/connect';
+import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import type { ComponentList } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import {
   DataPointSchema,
   type ExecuteInstantQueryRequest,
+  type ExecuteInstantQueryResponse,
   ExecuteInstantQueryResponseSchema,
+  type ExecuteRangeQueryRequest,
   ExecuteRangeQueryResponseSchema,
   InstantResultSchema,
   ListQueriesResponseSchema,
@@ -135,11 +137,12 @@ function instantResults(request: ExecuteInstantQueryRequest) {
   return [sample({ metric: 'replicas' }, 2), ...rates];
 }
 
-function buildTransport(queryNames: string[]) {
-  const instant = rs.fn((request: ExecuteInstantQueryRequest) =>
-    create(ExecuteInstantQueryResponseSchema, { results: instantResults(request) })
+function buildTransport(queryNames: string[], catalogError?: Code) {
+  const instant = rs.fn(
+    (request: ExecuteInstantQueryRequest): ExecuteInstantQueryResponse | Promise<ExecuteInstantQueryResponse> =>
+      create(ExecuteInstantQueryResponseSchema, { results: instantResults(request) })
   );
-  const range = rs.fn(() =>
+  const range = rs.fn((_request: ExecuteRangeQueryRequest) =>
     create(ExecuteRangeQueryResponseSchema, {
       results: [
         create(TimeSeriesSchema, {
@@ -153,11 +156,14 @@ function buildTransport(queryNames: string[]) {
     })
   );
   const transport = createRouterTransport(({ rpc }) => {
-    rpc(listQueries, () =>
-      create(ListQueriesResponseSchema, {
+    rpc(listQueries, () => {
+      if (catalogError !== undefined) {
+        throw new ConnectError('catalog failed', catalogError);
+      }
+      return create(ListQueriesResponseSchema, {
         queries: queryNames.map((name) => create(QueryMetadataSchema, { name, tags: { category: 'pipeline-steps' } })),
-      })
-    );
+      });
+    });
     rpc(executeInstantQuery, instant);
     rpc(executeRangeQuery, range);
   });
@@ -173,12 +179,14 @@ function renderView({
   queryNames = STEP_QUERIES,
   source = { pipeline: deployed() },
   onNavigateToYaml = rs.fn(),
+  catalogError,
 }: {
   queryNames?: string[];
   source?: StepMetricsSource;
   onNavigateToYaml?: () => void;
+  catalogError?: Code;
 } = {}) {
-  const { transport, instant, range } = buildTransport(queryNames);
+  const { transport, instant, range } = buildTransport(queryNames, catalogError);
   render(
     <PipelineEditorProvider>
       <VisualEditorPanel
@@ -307,6 +315,72 @@ describe('per-step metrics on the Visual tab', () => {
     renderView({ queryNames: ['connect_pipeline_input_received'] });
     await waitFor(() => expect(screen.getByTestId('flow-canvas')).toBeInTheDocument());
     // Let the catalog answer before checking that nothing appeared.
+    await waitFor(() => expect(screen.queryByTestId('step-metrics-toolbar')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('card-proc-0')).not.toBeInTheDocument();
+  });
+});
+
+// The poll clock runs on fake timers that still advance by themselves, so a poll passes on demand.
+describe('per-step metrics as the clock moves', () => {
+  beforeEach(() => {
+    rs.useFakeTimers({ shouldAdvanceTime: true });
+    rs.setSystemTime(NOW);
+    return () => {
+      rs.useRealTimers();
+    };
+  });
+
+  test('keeps the numbers up while a window that grows since a config update loads', async () => {
+    const { instant } = renderView({ source: { pipeline: deployed(5 * 60 * 1000) } });
+    expect(await screen.findByText('900 µs end to end | 50/s')).toBeInTheDocument();
+    // The longer window never answers, so only the kept numbers can show.
+    instant.mockImplementation(
+      () =>
+        new Promise<never>(() => {
+          // Never settles.
+        })
+    );
+    await rs.advanceTimersByTimeAsync(30_000);
+    await waitFor(() =>
+      expect(instant.mock.calls.at(-1)?.[0]).toMatchObject({ params: { filters: { window: '330s' } } })
+    );
+    expect(screen.getByText('900 µs end to end | 50/s')).toBeInTheDocument();
+    expect(screen.getByTestId('step-metrics-status')).not.toHaveTextContent('Loading');
+  });
+
+  test('slides the trend’s start with the clock', async () => {
+    const { range } = renderView({
+      source: { pipeline: deployed(), initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' } },
+    });
+    const startOf = (call?: [ExecuteRangeQueryRequest]) =>
+      call?.[0].params?.start ? timestampMs(call[0].params.start) : 0;
+    await waitFor(() => expect(range).toHaveBeenCalled());
+    const first = startOf(range.mock.calls[0]);
+    expect(first).toBe(NOW - 15 * 60_000);
+    await rs.advanceTimersByTimeAsync(60_000);
+    await waitFor(() => expect(startOf(range.mock.calls.at(-1))).toBe(first + 60_000));
+  });
+});
+
+describe('per-step metrics when the catalog fails', () => {
+  beforeEach(() => {
+    rs.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    rs.useRealTimers();
+  });
+
+  test('says so, with a refresh, when the failure may pass', async () => {
+    renderView({ catalogError: Code.Unavailable });
+    expect(await screen.findByTestId('step-metrics-status')).toHaveTextContent('Could not load metrics');
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    expect(screen.getByTestId('card-proc-0')).toBeInTheDocument();
+  });
+
+  test('stays out of the way where observability is not served', async () => {
+    renderView({ catalogError: Code.Unimplemented });
+    await waitFor(() => expect(screen.getByTestId('flow-canvas')).toBeInTheDocument());
     await waitFor(() => expect(screen.queryByTestId('step-metrics-toolbar')).not.toBeInTheDocument());
     expect(screen.queryByTestId('card-proc-0')).not.toBeInTheDocument();
   });

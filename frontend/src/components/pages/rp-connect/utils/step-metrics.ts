@@ -564,6 +564,15 @@ export function parseStepSeries(results: readonly StepSeriesResult[]): Map<strin
   return byKey;
 }
 
+/** Series added point by point; a time missing from one counts it as 0 there. */
+export function sumSeries(lists: readonly (StepSeriesPoint[] | undefined)[]): StepSeriesPoint[] {
+  const byTime = new Map<number, number>();
+  for (const point of lists.flatMap((list) => list ?? [])) {
+    byTime.set(point.t, (byTime.get(point.t) ?? 0) + point.value);
+  }
+  return [...byTime].sort(([a], [b]) => a - b).map(([t, value]) => ({ t, value }));
+}
+
 // ── Aggregation ──────────────────────────────────────────────────────────
 
 const sumDefined = (...values: (number | undefined)[]): number | undefined => {
@@ -1357,7 +1366,8 @@ export function buildStepMetricsModel(
   snapshot: StepSnapshot,
   percentile: StepPercentile
 ): StepMetricsModel {
-  const entries = [...snapshot.entries.values()].sort((a, b) => a.path.localeCompare(b.path));
+  // Numeric, so a fallback's tier 10 sorts after tier 2.
+  const entries = [...snapshot.entries.values()].sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }));
   const { metrics, unclaimed } = collectMetrics(bindings, snapshot, entries);
   const unplaced = assignHidden(metrics, unclaimed);
   setOutputIntake(metrics);

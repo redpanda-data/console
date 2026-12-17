@@ -242,6 +242,47 @@ describe('defaults', () => {
   });
 });
 
+const KAFKA_FRANZ = spec(
+  'kafka_franz',
+  'input',
+  field('', 'object', 'scalar', {
+    children: [
+      field('seed_brokers', 'string', 'array'),
+      field('sasl', 'object', 'array', {
+        children: [field('mechanism', 'string'), field('username', 'string'), field('password', 'string')],
+      }),
+    ],
+  })
+);
+
+describe('secrets', () => {
+  test('masks the secrets in a list of objects, and by name in keys the schema lacks', () => {
+    const rows = rowsOf(
+      componentConfigView(
+        {
+          kafka_franz: {
+            sasl: [{ mechanism: 'PLAIN', username: 'u', password: 'hunter2' }],
+            client_secret: 'abc',
+            extra: { api_key: 'k3y', region: 'eu', nested: [{ token: 't0k' }] },
+          },
+        },
+        'kafka_franz',
+        KAFKA_FRANZ
+      )
+    );
+    expect(rows.map((r) => r.value)).toEqual([
+      { kind: 'yaml', text: '- mechanism: PLAIN\n  username: u\n  password: ••••••••' },
+      { kind: 'secret', text: 'abc' },
+      { kind: 'yaml', text: 'api_key: ••••••••\nregion: eu\nnested:\n  - token: ••••••••' },
+    ]);
+  });
+
+  test('masks secrets by name in a component missing from the schema', () => {
+    const rows = rowsOf(componentConfigView({ custom: { url: 'http://a', password: 'hunter2' } }, 'custom'));
+    expect(rows.map((r) => r.value.kind)).toEqual(['text', 'secret']);
+  });
+});
+
 describe('fieldHint', () => {
   test('prefers the short description, else the first paragraph of the long one', () => {
     expect(fieldHint(field('a', 'string', 'scalar', { shortDescription: ' Short. ' }))).toBe('Short.');
