@@ -3,6 +3,10 @@
 // Copyright 2026 Redpanda Data, Inc.
 
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox';
+import { useFieldControl } from '@ui-sdk/react/field';
+import { usePart, usePrimitive } from '@ui-sdk/react/primitive';
+import { commitAgentChange } from '../../lib/commit-agent-change';
+import { baseComboboxAgent } from '../../lib/primitives/base-value-agent';
 import { Check, ChevronsUpDown, Plus, Search, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -162,6 +166,19 @@ function ComboboxGroup({
   );
 }
 
+function ComboboxAgentInput({
+  field,
+  ...props
+}: ComboboxPrimitive.Input.Props & { field: ReturnType<typeof useFieldControl> }) {
+  return usePart(
+    baseComboboxAgent,
+    'trigger',
+    {},
+    { render: <ComboboxPrimitive.Input {...(field ? field.props(props) : props)} /> },
+    'input'
+  );
+}
+
 function useComboboxValue(valueProp: string | undefined) {
   const [uncontrolledValue, setUncontrolledValue] = useState('');
   const isControlled = valueProp !== undefined;
@@ -188,7 +205,7 @@ export const Combobox = ({
   value: valueProp,
   onChange,
   placeholder,
-  disabled,
+  disabled: disabledProp,
   creatable,
   onCreateOption,
   createLabel = 'option',
@@ -214,22 +231,34 @@ export const Combobox = ({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
 }: ComboboxProps) => {
+  const field = useFieldControl({ id });
+  const disabled = disabledProp || field?.disabled;
   const portalContainer = usePortalContainer();
   const inputRef = useRef<HTMLInputElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ComboboxPrimitive.Root.Actions>(null);
   const highlightedValueRef = useRef<string | undefined>(undefined);
   const [open, setOpen] = useState(defaultOpen);
-  const { value, selectedLabel, commitValue, setUncontrolledValue } = useComboboxSelection(
-    valueProp,
-    options,
-    onChange
-  );
+  const {
+    value,
+    selectedLabel,
+    commitValue: applyValue,
+    setUncontrolledValue,
+  } = useComboboxSelection(valueProp, options, onChange);
   const [inputValue, setInputValue] = useComboboxInputLabel(value, selectedLabel);
 
   const canCreate = creatable === true && canCreateOption(options, inputValue, value);
   const { items, filter } = useComboboxItems(options, canCreate ? inputValue.trim() : undefined);
   useDefaultOpenFocus(inputRef, defaultOpen, preventAutoFocusOnOpen);
+
+  const handle = usePrimitive(baseComboboxAgent, {
+    value: value || null,
+    disabled,
+    items: options,
+    valid: (value) => value === null || typeof value === 'string',
+    onValueChange: (next, details) => commitAgentChange(() => applyValue(next ?? ''), next, details),
+  });
+  const commitValue = (next: string, event?: Event) => handle.api.setValue(next || null, event);
 
   const commitCreate = () => {
     const text = inputValue.trim();
@@ -246,7 +275,7 @@ export const Combobox = ({
     }
     const togglesOff =
       details.reason === 'item-press' && nextValue === value && !(details.event instanceof KeyboardEvent);
-    commitValue(togglesOff ? '' : (nextValue ?? ''));
+    if (!commitValue(togglesOff ? '' : (nextValue ?? ''), details.event)) details.cancel();
   };
 
   const handleInputValueChange = (nextInputValue: string, details: ComboboxPrimitive.Root.ChangeEventDetails) => {
@@ -294,7 +323,7 @@ export const Combobox = ({
     }
     event.preventDefault();
     setInputValue(option.label);
-    commitValue(option.value);
+    commitValue(option.value, event.nativeEvent);
     actionsRef.current?.close();
   };
 
@@ -312,7 +341,7 @@ export const Combobox = ({
     }
   };
 
-  return (
+  const combobox = (
     <ComboboxPrimitive.Root
       actionsRef={actionsRef}
       autoHighlight
@@ -331,17 +360,20 @@ export const Combobox = ({
       open={open}
       value={value === '' ? null : value}
     >
-      <ComboboxPrimitive.Input
-        aria-describedby={ariaDescribedBy}
-        aria-invalid={ariaInvalid}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
-        onBlur={restoreSelectedLabelOnLeave}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-        ref={inputRef}
-        render={comboboxInputDecoration({ className, clearable, disabled, inputTestId, start })}
-      />
+      {comboboxInputDecoration(
+        { className, clearable, disabled, inputTestId, start },
+        <ComboboxAgentInput
+          field={field}
+          aria-describedby={ariaDescribedBy}
+          aria-invalid={ariaInvalid}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          onBlur={restoreSelectedLabelOnLeave}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          ref={inputRef}
+        />
+      )}
       <ComboboxPopup
         ariaLabel={ariaLabel}
         ariaLabelledBy={ariaLabelledBy}
@@ -358,6 +390,7 @@ export const Combobox = ({
       />
     </ComboboxPrimitive.Root>
   );
+  return usePart(handle, 'root', {}, { render: () => combobox }, 'div');
 };
 
 interface ComboboxPopupProps {
@@ -505,15 +538,19 @@ function useDefaultOpenFocus(
   );
 }
 
-function comboboxInputDecoration({
-  className,
-  clearable,
-  disabled,
-  inputTestId,
-  start,
-}: Pick<ComboboxProps, 'className' | 'clearable' | 'disabled' | 'inputTestId' | 'start'>) {
+function comboboxInputDecoration(
+  {
+    className,
+    clearable,
+    disabled,
+    inputTestId,
+    start,
+  }: Pick<ComboboxProps, 'className' | 'clearable' | 'disabled' | 'inputTestId' | 'start'>,
+  render: React.ReactElement
+) {
   return (
     <Input
+      render={render}
       appearance="flat"
       className="relative w-full"
       containerClassName={className}

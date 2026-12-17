@@ -1,8 +1,11 @@
 'use client';
 
-import { Switch as SwitchPrimitive } from '@base-ui/react/switch';
+import { useFieldControl } from '@ui-sdk/react/field';
+import { Switch as SwitchPrimitive, SwitchThumb } from '@ui-sdk/react/switch';
 import { cva, type VariantProps } from 'class-variance-authority';
+import type { ComponentProps } from 'react';
 
+import { commitAgentChange } from '../lib/commit-agent-change';
 import { cn, type SharedProps } from '../lib/utils';
 
 const switchVariants = cva(
@@ -20,32 +23,33 @@ const switchVariants = cva(
   }
 );
 
-type SwitchProps = SwitchPrimitive.Root.Props & SharedProps & VariantProps<typeof switchVariants>;
+type SwitchProps = ComponentProps<typeof SwitchPrimitive> & SharedProps & VariantProps<typeof switchVariants>;
 
 function Switch(allProps: SwitchProps) {
-  const { className, testId, size, checked, ...props } = allProps;
-
-  // Normalize explicit `checked={undefined}` (e.g. react-hook-form initial value) to `false` so Base UI's `useControlled` doesn't warn.
-  const hasCheckedProp = 'checked' in allProps;
-  const checkedOverride = hasCheckedProp && checked === undefined ? false : checked;
+  const { className, testId, size, checked, onCheckedChange, ...props } = allProps;
+  const field = useFieldControl({ id: props.id });
+  // Preserve Console's explicitly controlled empty form value.
+  const checkedOverride = 'checked' in allProps ? (checked ?? false) : undefined;
 
   return (
-    <SwitchPrimitive.Root
+    <SwitchPrimitive
       checked={checkedOverride}
       className={cn(switchVariants({ size }), className)}
       data-size={size ?? 'md'}
       data-slot="switch"
       data-testid={testId}
-      {...props}
+      {...(field ? field.props(props) : props)}
+      disabled={props.disabled || field?.disabled}
+      onCheckedChange={(next, details) => commitAgentChange(onCheckedChange, next, details)}
     >
-      <SwitchPrimitive.Thumb
+      <SwitchThumb
         className={cn(
           'pointer-events-none block rounded-full bg-background ring-0 transition-transform data-checked:translate-x-[calc(100%-2px)] data-unchecked:translate-x-0 data-checked:bg-selected-foreground motion-reduce:transition-none',
           size === 'sm' ? 'size-3' : 'size-4'
         )}
         data-slot="switch-thumb"
       />
-    </SwitchPrimitive.Root>
+    </SwitchPrimitive>
   );
 }
 
