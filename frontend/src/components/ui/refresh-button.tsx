@@ -20,17 +20,26 @@ type RefreshButtonProps = {
   disabled?: boolean;
   label?: string;
   testId?: string;
+  /** `icon-sm` sits beside other small controls, as in a toolbar. */
+  size?: 'icon' | 'icon-sm';
 };
 
 /** Shared refresh button; icon spins while `loading`. */
-export function RefreshButton({ onClick, loading = false, disabled, label = 'Refresh', testId }: RefreshButtonProps) {
+export function RefreshButton({
+  onClick,
+  loading = false,
+  disabled,
+  label = 'Refresh',
+  testId,
+  size = 'icon',
+}: RefreshButtonProps) {
   return (
     <Button
       aria-label={label}
       data-testid={testId}
       disabled={disabled ?? loading}
       onClick={onClick}
-      size="icon"
+      size={size}
       variant="ghost"
     >
       <RefreshIcon className={cn('size-4', loading && 'animate-spin')} />

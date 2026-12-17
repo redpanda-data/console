@@ -10,7 +10,7 @@
  */
 
 import { ElementTooltip } from 'components/misc/element-tooltip';
-import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
+import { Tabs, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { YamlEditor } from 'components/ui/yaml/yaml-editor';
 import { ChevronRight } from 'lucide-react';
@@ -328,20 +328,12 @@ export function ReadOnlyConfig({
     <section aria-label="Configuration" className="flex flex-col gap-3 px-4 py-3" data-testid="node-config-view">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">Configuration</h3>
-        <ToggleGroup
-          aria-label="Show configuration as"
-          onValueChange={([next]) => {
-            if (next) {
-              setMode(next as ConfigViewMode);
-            }
-          }}
-          size="sm"
-          value={[mode]}
-          variant="outline"
-        >
-          <ToggleGroupItem value="fields">Fields</ToggleGroupItem>
-          <ToggleGroupItem value="yaml">YAML</ToggleGroupItem>
-        </ToggleGroup>
+        <Tabs onValueChange={(next) => setMode(next as ConfigViewMode)} value={mode}>
+          <TabsList aria-label="Show configuration as" className="h-8">
+            <TabsTrigger value="fields">Fields</TabsTrigger>
+            <TabsTrigger value="yaml">YAML</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
       {mode === 'yaml' ? (
         <ConfigYaml component={component} />

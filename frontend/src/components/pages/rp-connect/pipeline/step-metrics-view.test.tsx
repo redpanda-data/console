@@ -238,7 +238,7 @@ describe('per-step metrics on the Visual tab', () => {
     const user = userEvent.setup();
     renderView();
     await screen.findByText('900 µs end to end | 50/s');
-    await user.click(screen.getByRole('button', { name: 'Errors' }));
+    await user.click(screen.getByRole('tab', { name: 'Errors' }));
     expect(screen.getByTestId('card-proc-1')).toHaveTextContent('5/s errors | 10% of msgs');
     expect(screen.getByTestId('card-proc-0')).toHaveTextContent('No errors');
     expect(screen.getByTestId('card-proc-1')).toHaveAttribute('data-slowest', 'no');

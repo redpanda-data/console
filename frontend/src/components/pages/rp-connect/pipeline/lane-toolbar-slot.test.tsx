@@ -12,7 +12,7 @@
 import { describe, expect, it } from '@rstest/core';
 import { render, screen, within } from 'test-utils';
 
-import { LaneToolbar, LaneToolbarSlotContext } from './lane-toolbar-slot';
+import { LaneToolbar, LaneToolbarSlotContext, laneToolbarStart } from './lane-toolbar-slot';
 
 const toolbar = (
   <div data-testid="lane">
@@ -33,5 +33,31 @@ describe('the lane toolbar', () => {
     expect(within(slot).getByText('in tab row')).toBeInTheDocument();
     expect(within(screen.getByTestId('lane')).queryByText('in tab row')).not.toBeInTheDocument();
     slot.remove();
+  });
+});
+
+// A tab trigger whose right edge sits at `right`.
+function trigger(right: number): HTMLElement {
+  const element = document.createElement('button');
+  element.dataset.slot = 'tabs-trigger';
+  element.getBoundingClientRect = () => ({ left: right - 60, right }) as DOMRect;
+  return element;
+}
+
+function tabs(...triggers: HTMLElement[]): HTMLElement {
+  const root = document.createElement('div');
+  root.dataset.slot = 'tabs';
+  root.append(...triggers);
+  return root;
+}
+
+describe('laneToolbarStart', () => {
+  it('starts past the last lane tab, ignoring tabs among the controls in the slot', () => {
+    const row = document.createElement('div');
+    row.getBoundingClientRect = () => ({ left: 0, right: 1200 }) as DOMRect;
+    const overlay = document.createElement('div');
+    overlay.append(tabs(trigger(900)));
+    row.append(tabs(trigger(100), trigger(200)), overlay);
+    expect(laneToolbarStart(row)).toBe(216);
   });
 });

@@ -55,6 +55,7 @@ export {
   ChevronLeft as ChevronLeftIcon, // ChevronLeftIcon (Octicons)
   ChevronRight as ChevronRightIcon, // ChevronRightIcon (Heroicons/Octicons)
   ChevronUp as ChevronUpIcon,
+  Clock as ClockIcon,
   Code as CodeIcon, // MdJavascript
   Command as CommandIcon,
   Copy as CopyIcon, // MdContentCopy

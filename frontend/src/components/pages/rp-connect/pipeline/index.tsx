@@ -80,7 +80,7 @@ import {
 import { EditorTipsBar, type TipContext } from './editor-tips-bar';
 import { useEgressGatewayNames } from './egress-gateway-field';
 import { storedEgressGatewayIds } from './egress-gateways';
-import { LaneToolbarSlotContext } from './lane-toolbar-slot';
+import { LaneToolbarSlotContext, laneToolbarStart, observeTabRow } from './lane-toolbar-slot';
 import { PipelineCommandMenu } from './pipeline-command-menu';
 import { PipelineEditHeader, PipelineViewHeader } from './pipeline-header';
 import { PipelineStructureTree } from './pipeline-structure-tree';
@@ -1729,29 +1729,6 @@ function PipelinePageNotices({ page, expanded }: PageSectionProps) {
 const LANE_TOOLBAR_MIN_PX = 520;
 // The fullscreen toggle and the gaps around the controls.
 const LANE_TOOLBAR_RESERVED_PX = 56;
-const LANE_TOOLBAR_GAP_PX = 16;
-
-const TAB_TRIGGER = '[data-slot="tabs-trigger"]';
-
-// Where the controls can start: just past the last tab.
-function laneToolbarStart(row: HTMLElement): number {
-  const triggers = row.querySelectorAll(TAB_TRIGGER);
-  const last = triggers.item(triggers.length - 1);
-  return last ? last.getBoundingClientRect().right - row.getBoundingClientRect().left + LANE_TOOLBAR_GAP_PX : 0;
-}
-
-// Calls `measure` when the row or any tab resizes; returns the cleanup.
-function observeTabRow(row: HTMLElement, measure: () => void): () => void {
-  if (typeof ResizeObserver === 'undefined') {
-    return () => undefined;
-  }
-  const observer = new ResizeObserver(measure);
-  observer.observe(row);
-  for (const trigger of row.querySelectorAll(TAB_TRIGGER)) {
-    observer.observe(trigger);
-  }
-  return () => observer.disconnect();
-}
 
 // Where the controls start and whether they fit: the slot is offered only then.
 function useLaneToolbarRoom(onSlot: (slot: HTMLElement | null) => void, tabsKey: string) {

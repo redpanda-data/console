@@ -9,23 +9,27 @@
  * by the Apache License, Version 2.0
  */
 
+import { ChevronDownIcon, ClockIcon } from 'components/icons';
 import { ElementTooltip } from 'components/misc/element-tooltip';
+import { Button } from 'components/redpanda-ui/components/button';
 import { type ChartConfig, ChartContainer, ChartTooltip } from 'components/redpanda-ui/components/chart';
 import { CopyButton } from 'components/redpanda-ui/components/copy-button';
-import { Progress } from 'components/redpanda-ui/components/progress';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from 'components/redpanda-ui/components/select';
-import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from 'components/redpanda-ui/components/dropdown-menu';
+import { Progress } from 'components/redpanda-ui/components/progress';
+import { Tabs, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { RefreshButton } from 'components/ui/refresh-button';
 import { ChevronRight } from 'lucide-react';
 import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Area, AreaChart, YAxis } from 'recharts';
 import type { TimeRange } from 'utils/time-range';
 
@@ -124,6 +128,85 @@ function statusText(state: StepMetricsState, ago: string | undefined): string {
   }
 }
 
+// The mode switch: a segmented control, quieter than a toggle group's filled segment.
+function ModeSwitch({ mode, onChange }: { mode: StepMetricsMode; onChange: (mode: StepMetricsMode) => void }) {
+  return (
+    <Tabs onValueChange={(value) => onChange(value as StepMetricsMode)} value={mode}>
+      <TabsList aria-label="Metric" className="h-8">
+        {MODES.map((option) => (
+          <TabsTrigger key={option.value} value={option.value}>
+            {option.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+}
+
+// A compact menu of choices behind a button that shows the current one.
+function ChoiceMenu<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+  children: ReactNode;
+}) {
+  const current = options.find((option) => option.value === value)?.label ?? value;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button aria-label={`${label}: ${current}`} size="sm" variant="ghost" />}>
+        {children}
+        <ChevronDownIcon aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{label}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup onValueChange={(next) => onChange(next as T)} value={value}>
+            {options.map((option) => (
+              <DropdownMenuRadioItem key={option.value} value={option.value}>
+                {option.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const LAST_PREFIX = /^Last /;
+// "15 minutes" for "Last 15 minutes": the clock beside it already says it is a window.
+const rangeShortLabel = (range: TimeRange): string =>
+  (STEP_TIME_RANGES.find((r) => r.value === range)?.label ?? range).replace(LAST_PREFIX, '');
+
+// How fresh the numbers are, beside the button that refreshes them.
+function FreshnessStatus({ state, inTabRow }: { state: StepMetricsState; inTabRow: boolean }) {
+  const text = statusText(state, useAgo(state.updatedAt));
+  return (
+    <span className={cn('flex min-w-0 items-center gap-0.5', inTabRow ? 'order-first shrink' : 'ml-auto')}>
+      <ElementTooltip content={inTabRow ? text : undefined}>
+        <span
+          aria-live="polite"
+          className={cn(
+            'min-w-0 truncate text-body-sm text-muted-foreground',
+            state.status === 'error' && 'text-destructive'
+          )}
+          data-testid="step-metrics-status"
+        >
+          {text}
+        </span>
+      </ElementTooltip>
+      <RefreshButton loading={state.isFetching} onClick={state.refresh} size="icon-sm" />
+    </span>
+  );
+}
+
 /** Mode, percentile and window controls, with what the numbers cover: in the tab row, or a bar above the canvas. */
 export function StepMetricsToolbar({
   settings,
@@ -136,81 +219,38 @@ export function StepMetricsToolbar({
   state: StepMetricsState;
   inTabRow?: boolean;
 }) {
-  const ago = useAgo(state.updatedAt);
-  const text = statusText(state, ago);
   return (
     <div
       className={cn(
-        'flex items-center gap-3',
+        'flex items-center gap-4',
         inTabRow ? 'pointer-events-auto min-w-0' : 'flex-wrap border-b border-border bg-background px-3 py-2'
       )}
       data-testid="step-metrics-toolbar"
     >
-      <ToggleGroup
-        aria-label="Metric"
-        onValueChange={([mode]) => {
-          if (mode) {
-            onSettingsChange({ ...settings, mode: mode as StepMetricsMode });
-          }
-        }}
-        size="sm"
-        value={[settings.mode]}
-        variant="outline"
-      >
-        {MODES.map((mode) => (
-          <ToggleGroupItem key={mode.value} value={mode.value}>
-            {mode.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <Select
-        items={STEP_PERCENTILES}
-        onValueChange={(value) => onSettingsChange({ ...settings, percentile: value as StepPercentile })}
-        value={settings.percentile}
-      >
-        <SelectTrigger aria-label="Percentile" className="w-20" size="sm">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {STEP_PERCENTILES.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select
-        items={STEP_TIME_RANGES}
-        onValueChange={(value) => onSettingsChange({ ...settings, range: value as TimeRange })}
+      <span className="flex items-center gap-1">
+        {/* Before the mode it qualifies ("p99 latency"), so showing it moves nothing the pointer is on. */}
+        {settings.mode === 'latency' ? (
+          <ChoiceMenu
+            label="Percentile"
+            onChange={(percentile) => onSettingsChange({ ...settings, percentile })}
+            options={STEP_PERCENTILES}
+            value={settings.percentile}
+          >
+            {percentileLabel(settings.percentile)}
+          </ChoiceMenu>
+        ) : null}
+        <ModeSwitch mode={settings.mode} onChange={(mode) => onSettingsChange({ ...settings, mode })} />
+      </span>
+      <ChoiceMenu
+        label="Window"
+        onChange={(range) => onSettingsChange({ ...settings, range })}
+        options={STEP_TIME_RANGES}
         value={settings.range}
       >
-        <SelectTrigger aria-label="Window" className="w-44" size="sm">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {STEP_TIME_RANGES.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {/* How fresh the numbers are, beside the button that refreshes them. */}
-      <span className={cn('flex min-w-0 items-center gap-1', inTabRow ? 'order-first shrink' : 'ml-auto')}>
-        <ElementTooltip content={inTabRow ? text : undefined}>
-          <span
-            aria-live="polite"
-            className={cn(
-              'min-w-0 truncate text-body-sm text-muted-foreground',
-              state.status === 'error' && 'text-destructive'
-            )}
-            data-testid="step-metrics-status"
-          >
-            {text}
-          </span>
-        </ElementTooltip>
-        <RefreshButton loading={state.isFetching} onClick={state.refresh} />
-      </span>
+        <ClockIcon aria-hidden />
+        {rangeShortLabel(settings.range)}
+      </ChoiceMenu>
+      <FreshnessStatus inTabRow={inTabRow} state={state} />
     </div>
   );
 }

@@ -794,7 +794,7 @@ output:
 
       await user.click(screen.getByText('select-proc0'));
       const config = await screen.findByTestId('node-config-view');
-      await user.click(within(config).getByRole('button', { name: 'YAML' }));
+      await user.click(within(config).getByRole('tab', { name: 'YAML' }));
       expect(within(config).getByTestId('node-yaml')).toHaveValue('log:\n  message: hi');
       await user.click(screen.getByText('select-input'));
       expect(within(await screen.findByTestId('node-config-view')).getByTestId('node-yaml')).toBeInTheDocument();
