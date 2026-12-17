@@ -14,7 +14,7 @@ bun run test:file:integration tests/lint-policy.integration.test.ts
 The test drives `bun run lint:policy` in an OS-temp project whose config extends the
 checked-in one, so the real script, custom plugin and type-aware rules run.
 React Doctor does not adopt this config (`adoptExistingLintConfig: false` in
-`../doctor.config.json`), so `bun run lint` is the one gate for these rules.
+`../doctor.config.ts`), so `bun run lint` is the one gate for these rules.
 
 ## Type-aware rules
 
