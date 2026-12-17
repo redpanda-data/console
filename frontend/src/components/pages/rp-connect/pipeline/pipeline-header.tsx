@@ -41,7 +41,7 @@ import {
   Settings,
   Trash2,
 } from 'lucide-react';
-import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
+import { type Pipeline, Pipeline_State } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { Controller, useWatch } from 'react-hook-form';
@@ -329,6 +329,10 @@ export function PipelineViewHeader({
   const units = cpuToTasks(pipeline.resources?.cpuShares) ?? 0;
   const endSummary = useMemo(() => summarizePipelineEndYaml(pipeline.configYaml ?? ''), [pipeline.configYaml]);
   const viewingDraft = isDraft(pipeline);
+  const statusError = viewingDraft ? undefined : pipeline.status?.error?.trim() || undefined;
+  // On a STARTING pipeline the API's error says why it isn't running yet: held on an unavailable egress
+  // gateway, say, or an ordinary start step such as waiting for capacity. Informational, not a warning.
+  const startingReason = pipeline.state === Pipeline_State.STARTING ? statusError : undefined;
 
   return (
     <header className={headerClassName(expanded)}>
@@ -338,10 +342,7 @@ export function PipelineViewHeader({
           <ElementTooltip content={name}>
             <h1 className="min-w-0 truncate text-heading-xl">{name}</h1>
           </ElementTooltip>
-          <PipelineStateBadge
-            state={pipeline.state}
-            tooltip={viewingDraft ? DRAFT_BADGE_TOOLTIP : pipeline.status?.error || undefined}
-          />
+          <PipelineStateBadge state={pipeline.state} tooltip={viewingDraft ? DRAFT_BADGE_TOOLTIP : statusError} />
           <Button
             aria-label="View pipeline details"
             icon={<Info className="size-4!" />}
@@ -370,6 +371,15 @@ export function PipelineViewHeader({
           )}
         </div>
       </div>
+      {startingReason ? (
+        <p
+          className="flex min-w-0 items-start gap-1.5 text-body text-muted-foreground"
+          data-testid="pipeline-status-error"
+        >
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0 wrap-break-word">{startingReason}</span>
+        </p>
+      ) : null}
       <PipelineViewMeta endSummary={endSummary} pipeline={pipeline} units={units} />
     </header>
   );

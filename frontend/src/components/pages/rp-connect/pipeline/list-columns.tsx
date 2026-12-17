@@ -217,7 +217,7 @@ export const createColumns = ({
     cell: ({ row }) => (
       <StatusBadge
         size="sm"
-        title={row.original.isDraft ? DRAFT_BADGE_TOOLTIP : undefined}
+        title={row.original.isDraft ? DRAFT_BADGE_TOOLTIP : row.original.statusError || undefined}
         variant={PIPELINE_STATE_STATUS_VARIANT[row.original.state] ?? 'disabled'}
       >
         {PIPELINE_STATE_LABELS[row.original.state] ?? 'Unknown'}
