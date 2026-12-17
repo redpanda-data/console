@@ -1019,6 +1019,59 @@ function expectIndirectionRefsResolved(nodes: PipelineFlowNode[]): void {
   expect(nodes.find((n) => n.id === 'output-0')?.resourceRef).toBe('my_output');
 }
 
+describe('switch bypass edges', () => {
+  const PROCESSOR_SWITCH = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - switch:
+        - check: this.a
+          fallthrough: true
+          processors:
+            - mapping: root.a = true
+        - processors:
+            - mapping: root.b = true
+output:
+  drop: {}
+`;
+
+  it('routes a hidden bypass from a processor switch, below its cases, into its merge', () => {
+    const { rfNodes, rfEdges } = computeGraphLayout(parsePipelineFlowTree(PROCESSOR_SWITCH).nodes);
+    const bypass = rfEdges.find((e) => e.id.startsWith('bypass-'));
+    expect(bypass).toMatchObject({ hidden: true, sourceHandle: 'b', targetHandle: 'b', data: { tone: 'error' } });
+    expect(bypass?.target).toBe(`${bypass?.source}-merge`);
+    const caseBottom = Math.max(
+      ...rfNodes
+        .filter((n) => n.id.startsWith(`${bypass?.source}-case-`))
+        .map((n) => n.position.y + (n.initialHeight ?? 0))
+    );
+    const points = (bypass?.data as { points?: { y: number }[] } | undefined)?.points ?? [];
+    expect(points[1]?.y).toBeGreaterThan(caseBottom);
+  });
+
+  it('marks a case that falls through', () => {
+    const cases = parsePipelineFlowTree(PROCESSOR_SWITCH).nodes.filter((n) => n.isCase);
+    expect(cases.map((c) => c.fallsThrough)).toEqual([true, undefined]);
+  });
+
+  it('gives an output switch none: it routes writes, not steps', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  switch:
+    cases:
+      - check: this.a
+        output:
+          drop: {}
+`;
+    expect(computeGraphLayout(parsePipelineFlowTree(yaml).nodes).rfEdges.some((e) => e.id.startsWith('bypass-'))).toBe(
+      false
+    );
+  });
+});
+
 describe('enhanced flow semantics', () => {
   const ENRICHMENT = `pipeline:
   processors:

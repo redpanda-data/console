@@ -779,6 +779,14 @@ const FlowMergeNode = () => {
         style={{ left: 24, transform: 'none' }}
         type="target"
       />
+      {/* A switch's bypass comes up from below its cases. */}
+      <Handle
+        className={invisibleHandle}
+        id="b"
+        position={Position.Bottom}
+        style={{ left: 24, transform: 'none' }}
+        type="target"
+      />
       <ElementTooltip content={JOIN_HINT}>
         <span
           aria-label={JOIN_HINT}

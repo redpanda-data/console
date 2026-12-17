@@ -31,6 +31,8 @@ import {
   stepCardSummary,
   stepWindow,
   sumSeries,
+  switchBypass,
+  switchRoutes,
   withGaps,
   yamlPathOfMetric,
 } from './step-metrics';
@@ -756,6 +758,105 @@ output:
     expect(model.byNode.get('output-switch-2')).toMatchObject({ rateOut: 10 });
     expect(model.byNode.get('output-switch-2')?.fanOutCounted).toBeUndefined();
     expect(model.byNode.get('output-switch')).toMatchObject({ rateOut: 40, fanOutCounted: true });
+  });
+});
+
+// A switch on `this.a` with a default, or (`defaultless`) without one.
+const switchYaml = ({ defaultless = false, fallthrough = false } = {}) => `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - switch:
+        - check: this.a
+${fallthrough ? '          fallthrough: true\n' : ''}          processors:
+            - mapping: root.a = true
+${
+  defaultless
+    ? ''
+    : `        - processors:
+            - mapping: root.b = true
+`
+}output:
+  drop: {}
+`;
+
+const SWITCH_PATH = 'root.pipeline.processors.0';
+
+// 30/s in: 20/s run case 1, 4/s the default (if any), 6/s fail a check; case 1's step errs once a second.
+const switchSeries = (defaultless = false): Series[] => [
+  { path: 'root.input', received: 30 },
+  { path: SWITCH_PATH, received: 30, sent: 30, errors: 6 },
+  { path: `${SWITCH_PATH}.switch.0.processors.0`, received: 20, sent: 20, errors: 1 },
+  ...(defaultless ? [] : [{ path: `${SWITCH_PATH}.switch.1.processors.0`, received: 4, sent: 4, errors: 0 }]),
+];
+
+const routesOf = (yaml: string, series: Series[]) => {
+  const { nodes, model } = modelFor(yaml, series);
+  const id = metricsAt(model, SWITCH_PATH)?.nodeId ?? '';
+  return switchRoutes(id, nodes, model)?.map(({ label, rate, share, derived }) => ({ label, rate, share, derived }));
+};
+
+describe('switchRoutes', () => {
+  it('accounts for every message: each case, then the failed checks that ran none', () => {
+    expect(routesOf(switchYaml(), switchSeries())).toEqual([
+      { label: 'this.a', rate: 20, share: 20 / 30, derived: undefined },
+      { label: 'Default', rate: 4, share: 4 / 30, derived: undefined },
+      { label: 'Check failed, ran no case', rate: 6, share: 6 / 30, derived: undefined },
+    ]);
+  });
+
+  it('adds the messages no case took on a switch without a default', () => {
+    const routes = routesOf(switchYaml({ defaultless: true }), switchSeries(true));
+    expect(routes?.map((r) => [r.label, r.rate])).toEqual([
+      ['this.a', 20],
+      ['Matched no case', 4],
+      ['Check failed, ran no case', 6],
+    ]);
+  });
+
+  it('leaves out what no case took when a case falls through into the next', () => {
+    const routes = routesOf(switchYaml({ defaultless: true, fallthrough: true }), switchSeries(true));
+    expect(routes?.map((r) => r.label)).toEqual(['this.a', 'Check failed, ran no case']);
+  });
+
+  it('works out a case whose first step is a shared resource from the rest', () => {
+    // Two users, so the resource's numbers are neither one's own.
+    const yaml = switchYaml()
+      .replace('            - mapping: root.a = true', '            - resource: norm\n            - resource: norm')
+      .concat(`
+processor_resources:
+  - label: norm
+    mapping: root = this
+`);
+    const series = switchSeries().filter((s) => !s.path.endsWith('switch.0.processors.0'));
+    expect(routesOf(yaml, [...series, { path: 'root.processor_resources', label: 'norm', received: 99 }])?.[0]).toEqual(
+      {
+        label: 'this.a',
+        rate: 20,
+        share: 20 / 30,
+        derived: true,
+      }
+    );
+  });
+
+  it('is only for processor switches', () => {
+    const { nodes, model } = modelFor(switchYaml(), switchSeries());
+    const caseStep = metricsAt(model, `${SWITCH_PATH}.switch.0.processors.0`)?.nodeId ?? '';
+    expect(switchRoutes(caseStep, nodes, model)).toBeUndefined();
+  });
+});
+
+describe('switchBypass', () => {
+  it('draws the failed checks past the cases, and nothing while every check passes', () => {
+    const failing = modelFor(switchYaml(), switchSeries()).model;
+    const id = metricsAt(failing, SWITCH_PATH)?.nodeId ?? '';
+    expect(switchBypass(id, failing)?.label).toBe('check failed · 6/s');
+    const passing = modelFor(
+      switchYaml(),
+      switchSeries().map((s) => (s.path === SWITCH_PATH ? { ...s, errors: 0 } : s))
+    ).model;
+    expect(switchBypass(id, passing)).toBeUndefined();
   });
 });
 

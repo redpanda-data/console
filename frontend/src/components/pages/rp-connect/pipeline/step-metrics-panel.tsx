@@ -56,6 +56,7 @@ import {
   isEstimated,
   MIN_STEP_WINDOW_S,
   percentileLabel,
+  percentText,
   STEP_PERCENTILES,
   type StepBinding,
   type StepCardSummary,
@@ -68,9 +69,12 @@ import {
   type StepMetricsModel,
   type StepPercentile,
   type StepSeriesPoint,
+  type SwitchRoute,
   shareOverlapNotes,
   stepCardSummary,
   stepWeight,
+  switchBypass,
+  switchRoutes,
   withGaps,
 } from '../utils/step-metrics';
 
@@ -365,6 +369,7 @@ export function useCanvasStepMetrics(
     return {
       cards: stepCards(bindings, model, status, settings),
       edgeWidth: model ? (source, target) => edgeWidth(edgeRate(source, target, model), model.maxRate) : undefined,
+      bypass: model ? (switchId) => switchBypass(switchId, model) : undefined,
       legend: <StepMetricsLegend mode={settings.mode} />,
     };
   }, [available, bindings, model, status, settings]);
@@ -888,18 +893,62 @@ function MetricsDetails({
 }
 
 /** The selected step's numbers: its rates, errors and latency, its share and trend, then the detail. */
+function routeShare({ share }: SwitchRoute): string | undefined {
+  if (share === undefined) {
+    return;
+  }
+  return share === 0 ? '0%' : percentText(share);
+}
+
+// Conditions read as code; failed checks turn red once any message hits one.
+function routeTone(route: SwitchRoute): string | undefined {
+  if (route.kind === 'case') {
+    return 'font-mono';
+  }
+  return route.kind === 'skipped' && route.rate ? 'text-destructive' : 'text-muted-foreground';
+}
+
+const RouteLabel = ({ route }: { route: SwitchRoute }) => (
+  <span className={cn('min-w-0 wrap-break-word', routeTone(route))}>{route.label}</span>
+);
+
+// A switch's ways out, so messages that ran no case are accounted for.
+function SwitchRoutes({ routes }: { routes: SwitchRoute[] }) {
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="step-metrics-routes">
+      <span className="text-body-sm text-muted-foreground">Where messages went</span>
+      <ul className="flex flex-col gap-1">
+        {routes.map((route) => (
+          <li className="flex items-baseline justify-between gap-3 text-body-sm" key={route.id}>
+            <RouteLabel route={route} />
+            <span className="shrink-0 tabular-nums">
+              <span className="font-semibold">
+                {route.derived ? '≈ ' : ''}
+                {formatRate(route.rate)}
+              </span>
+              {routeShare(route) ? <span className="text-muted-foreground"> · {routeShare(route)}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function StepMetricsDetail({
   metrics,
   state,
   settings,
   pipelineId,
   link,
+  routes,
 }: {
   metrics?: StepMetrics;
   state: StepMetricsState;
   settings: StepMetricsSettings;
   pipelineId: string;
   link?: string;
+  routes?: SwitchRoute[];
 }) {
   const { model } = state;
   const cells =
@@ -917,6 +966,7 @@ export function StepMetricsDetail({
         <>
           <StatGrid cells={cells.headline} columns={Math.max(3, cells.headline.length)} />
           <ShareBar m={metrics} model={model} percentile={settings.percentile} />
+          {routes ? <SwitchRoutes routes={routes} /> : null}
           <StepTrend key={metrics.nodeId} m={metrics} pipelineId={pipelineId} settings={settings} state={state} />
           <MetricsDetails
             cells={cells.detail}
@@ -1009,6 +1059,7 @@ export function useStepMetricsView({
     settings,
     setSettings,
     state,
+    nodes,
     canvas: active ? canvas : undefined,
   };
 }
@@ -1021,11 +1072,13 @@ export function StepMetricsInspectorSection({ view, nodeId }: { view: StepMetric
   if (!(view.shown && binding)) {
     return null;
   }
+  const { model } = view.state;
   return (
     <StepMetricsDetail
       link={stepLink(binding, window.location.href)}
-      metrics={view.state.model?.byNode.get(nodeId)}
+      metrics={model?.byNode.get(nodeId)}
       pipelineId={view.pipelineId}
+      routes={model ? switchRoutes(nodeId, view.nodes, model) : undefined}
       settings={view.settings}
       state={view.state}
     />

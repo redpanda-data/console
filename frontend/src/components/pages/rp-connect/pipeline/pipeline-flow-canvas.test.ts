@@ -119,6 +119,29 @@ describe('regionGeometry — the arm reaches the entry marker', () => {
   });
 });
 
+describe('decorateEdges for a switch bypass', () => {
+  const bypass: Edge = {
+    id: 'bypass-sw',
+    source: 'sw',
+    target: 'sw-merge',
+    type: 'flowGraphEdge',
+    hidden: true,
+    data: { tone: 'error', bypassOf: 'sw' },
+  };
+
+  it('shows the bypass, with its rate, only while messages take it', () => {
+    const shown = decorateEdges([bypass], {
+      bypass: () => ({ width: 5, label: 'check failed · 6/s' }),
+      edgeWidth: () => 2,
+    });
+    expect(shown[0]).toMatchObject({ hidden: false, data: { label: 'check failed · 6/s', rateWidth: 5 } });
+    // Hidden, and never sized as the switch's flow.
+    const [quiet] = decorateEdges([bypass], { bypass: () => undefined, edgeWidth: () => 2 });
+    expect(quiet?.hidden).toBe(true);
+    expect((quiet?.data as { rateWidth?: number } | undefined)?.rateWidth).toBeUndefined();
+  });
+});
+
 describe('decorateEdges', () => {
   it('keeps resource-reference edges faint until an endpoint is selected or hovered', () => {
     // Reference edges never fully dim: even with an unrelated node selected they stay faint

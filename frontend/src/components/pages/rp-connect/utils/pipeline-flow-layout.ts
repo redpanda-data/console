@@ -241,10 +241,14 @@ type GraphInsertSpec = {
 
 type GraphSegment = { entry: string; exit: string } | null;
 
+// A processor switch's way past its cases, routed after layout below the graph nodes of its lanes.
+type BypassSpec = { ownerId: string; merge: string; laneIds: string[] };
+
 type GraphCtx = {
   gnodes: GraphNodeSpec[];
   gedges: GraphEdgeSpec[];
   inserts: GraphInsertSpec[];
+  bypasses: BypassSpec[];
   childrenOf: (id: string) => PipelineFlowNode[];
   dims: FlowDims;
   // Node-based add affordances are only emitted in edit mode; on-edge "+" slots are view-safe already.
@@ -431,8 +435,12 @@ function emitFan(
       : addGraphSplit(ctx, node, footerAdd)
     : undefined;
   const carriesCaseChips = CASE_CONTAINER_LABELS.has(node.label);
+  const laneStart = ctx.gnodes.length;
   for (const lane of fanLaneList(node, kids, ctx)) {
     emitFanLane(lane, { split, merge }, carriesCaseChips, ctx);
+  }
+  if (split && merge && node.label === 'switch' && fanUnwrapsChildren(node)) {
+    ctx.bypasses.push({ ownerId: node.id, merge, laneIds: ctx.gnodes.slice(laneStart).map((gn) => gn.id) });
   }
   return { entry: split ?? merge ?? node.id, exit: merge ?? split ?? node.id };
 }
@@ -633,6 +641,7 @@ function buildPipelineGraph(nodes: PipelineFlowNode[], editable: boolean, metric
     gnodes: [],
     gedges: [],
     inserts: [],
+    bypasses: [],
     childrenOf: (id) => childrenMap.get(id) ?? [],
     dims: FULL_DIMS,
     editable,
@@ -803,6 +812,47 @@ function placeResourceDependencies(
   return {
     right: Math.max(bounds.maxX, ...placements.map((p) => p.x + FULL_DIMS.cardW)),
     bottom: Math.max(bounds.maxY, ...placements.map((p) => lanes.laneY + p.h)),
+  };
+}
+
+// How far below a switch's lowest lane its bypass runs, and how tight its corners turn.
+const BYPASS_DROP = 28;
+const BYPASS_CORNER = 16;
+
+// A switch's bypass, hidden until metrics show messages taking it: down from the switch, along
+// below its lanes, and up into the merge. Not in the Dagre graph, so showing it moves nothing.
+function bypassEdge(spec: BypassSpec, boxes: Map<string, NodeBox>): Edge | undefined {
+  const from = boxes.get(spec.ownerId);
+  const to = boxes.get(spec.merge);
+  if (!(from && to)) {
+    return;
+  }
+  const lanes = spec.laneIds.flatMap((id) => boxes.get(id) ?? []);
+  const y = Math.max(...[from, to, ...lanes].map((b) => b.y + b.h / 2)) + BYPASS_DROP;
+  const startX = from.x - from.w / 2 + HANDLE_X;
+  return {
+    id: `bypass-${spec.ownerId}`,
+    source: spec.ownerId,
+    target: spec.merge,
+    sourceHandle: 'b',
+    targetHandle: 'b',
+    type: 'flowGraphEdge',
+    zIndex: 4,
+    hidden: true,
+    data: {
+      tone: 'error',
+      dashed: true,
+      bypassOf: spec.ownerId,
+      labelT: 0.5,
+      points: [
+        { x: startX, y: from.y + from.h / 2 },
+        { x: startX, y },
+        { x: startX + BYPASS_CORNER, y },
+        { x: to.x - BYPASS_CORNER, y },
+        { x: to.x, y },
+        { x: to.x, y: to.y + to.h / 2 },
+      ],
+    },
   };
 }
 
@@ -1026,7 +1076,10 @@ export function computeGraphLayout(
   const ctx = buildPipelineGraph(nodes, editable, metricsRows);
   const g = layoutGraph(ctx);
   const { rfNodes, centerById, extent } = placeFlowNodes(ctx, g);
-  const rfEdges = ctx.gedges.map((ge) => graphRfEdge(ge, g));
+  const rfEdges = [
+    ...ctx.gedges.map((ge) => graphRfEdge(ge, g)),
+    ...ctx.bypasses.flatMap((spec) => bypassEdge(spec, centerById) ?? []),
+  ];
   const inserts = placeGraphInserts(ctx, rfNodes, centerById);
   const bounds = {
     minX: extent.minX,

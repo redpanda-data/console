@@ -1333,6 +1333,8 @@ type DecorateEdgeOptions = {
   onSelectNode?: (nodeId: string, target: EditTarget, caseTarget?: EditTarget) => void;
   /** Stroke width of a flow edge from the messages per second it carries (metrics on). */
   edgeWidth?: (source: string, target: string) => number | undefined;
+  /** A switch's bypass while messages take it (metrics on). */
+  bypass?: CanvasStepMetrics['bypass'];
 };
 
 // Reference edges are context lines: never below the "faint" tier, highlighted when an endpoint is active.
@@ -1372,10 +1374,20 @@ function withLabelClick(edge: Edge, onSelectNode: DecorateEdgeOptions['onSelectN
   return { ...edge, data: { ...edge.data, onLabelClick: () => onSelectNode(selectId, selectTarget) } };
 }
 
-// A flow edge's stroke width from its rate; reference edges keep theirs.
+const bypassOf = (edge: Edge): string | undefined => (edge.data as { bypassOf?: string } | undefined)?.bypassOf;
+
+// A flow edge's stroke width from its rate; reference edges and bypasses keep theirs.
 function withRateWidth(edge: Edge, { edgeWidth }: DecorateEdgeOptions): Edge {
-  const rateWidth = edgeWidth && !edge.id.startsWith('ref-') ? edgeWidth(edge.source, edge.target) : undefined;
+  const flow = !(edge.id.startsWith('ref-') || bypassOf(edge));
+  const rateWidth = edgeWidth && flow ? edgeWidth(edge.source, edge.target) : undefined;
   return rateWidth === undefined ? edge : { ...edge, data: { ...edge.data, rateWidth } };
+}
+
+// A switch's bypass shows only while messages take it, labelled with their rate.
+function withBypass(edge: Edge, { bypass }: DecorateEdgeOptions): Edge {
+  const owner = bypassOf(edge);
+  const shown = owner ? bypass?.(owner) : undefined;
+  return shown ? { ...edge, hidden: false, data: { ...edge.data, label: shown.label, rateWidth: shown.width } } : edge;
 }
 
 // Per-render edge styling: reference edges stay faint until an endpoint is active; a selection
@@ -1384,7 +1396,10 @@ export function decorateEdges(edges: Edge[], options: DecorateEdgeOptions): Edge
   const { selectedScope, hoveredScope } = options;
   const activeScope = selectedScope ?? hoveredScope;
   return edges.map((edge) => {
-    const next = withRateWidth(withLabelClick(withInsertHandler(edge, options), options.onSelectNode), options);
+    const next = withBypass(
+      withRateWidth(withLabelClick(withInsertHandler(edge, options), options.onSelectNode), options),
+      options
+    );
     if (next.id.startsWith('ref-')) {
       return decorateReferenceEdge(next, activeScope);
     }
@@ -1452,9 +1467,16 @@ type PipelineFlowCanvasProps = {
   stepMetrics?: CanvasStepMetrics;
 };
 
+// A bypass the metrics show is an error path too.
+function withShownErrors<F extends { error: boolean }>(flags: F, edges: Edge[]): F {
+  return !flags.error && edges.some((e) => bypassOf(e) && !e.hidden) ? { ...flags, error: true } : flags;
+}
+
 export type CanvasStepMetrics = {
   cards: ReadonlyMap<string, CardStepMetrics>;
   edgeWidth?: (source: string, target: string) => number | undefined;
+  /** The edge past a switch's cases, while messages take it. */
+  bypass?: (switchId: string) => { width: number; label: string } | undefined;
   legend?: ReactNode;
 };
 
@@ -1472,7 +1494,7 @@ function layoutCanvasGraph(nodes: PipelineFlowNode[], editable: boolean, metrics
   // Which vocabularies appear — drives the adaptive legend (trivial pipelines stay legend-free).
   const legendFlags = {
     condition: layout.rfNodes.some((n: Node) => Boolean((n.data as FlowCardData | undefined)?.caseEditTarget)),
-    error: layout.rfEdges.some((e: Edge) => (e.data as { tone?: string } | undefined)?.tone === 'error'),
+    error: layout.rfEdges.some((e: Edge) => !e.hidden && (e.data as { tone?: string } | undefined)?.tone === 'error'),
     reference: layout.rfEdges.some((e: Edge) => e.id.startsWith('ref-')),
   };
 
@@ -1756,8 +1778,19 @@ export function PipelineFlowCanvas({
         onSlotInsert,
         onSelectNode,
         edgeWidth: stepMetrics?.edgeWidth,
+        bypass: stepMetrics?.bypass,
       }),
-    [layoutEdges, scopeOf, selectedNodeId, hoveredNodeId, onInsert, onSlotInsert, onSelectNode, stepMetrics?.edgeWidth]
+    [
+      layoutEdges,
+      scopeOf,
+      selectedNodeId,
+      hoveredNodeId,
+      onInsert,
+      onSlotInsert,
+      onSelectNode,
+      stepMetrics?.edgeWidth,
+      stepMetrics?.bypass,
+    ]
   );
 
   if (rfNodes.length === 0) {
@@ -1840,7 +1873,7 @@ export function PipelineFlowCanvas({
           <ZoomTool minZoom={minZoom} mode={zoomMode} setMode={setZoomMode} />
         </ReactFlow>
       </ReactFlowProvider>
-      <FlowLegend extra={stepMetrics?.legend} flags={legend} ref={legendRef} />
+      <FlowLegend extra={stepMetrics?.legend} flags={withShownErrors(legend, rfEdges)} ref={legendRef} />
     </div>
   );
 }

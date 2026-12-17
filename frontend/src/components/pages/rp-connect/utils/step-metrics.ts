@@ -915,6 +915,8 @@ export type StepMetrics = {
   rateOut?: number;
   /** Errors per second, including those of the steps a container holds. */
   errors?: number;
+  /** A processor switch: messages per second whose case check failed, so they ran no case. */
+  skipped?: number;
   /** Latency per batch (ns). */
   latency: Partial<Record<StepPercentile, number>>;
   /** Messages per batch. */
@@ -1095,6 +1097,8 @@ function nodeMetrics(
     nodeId: binding.nodeId,
     binding,
     errors,
+    // A switch's own errors are its failed checks; its cases' steps count their own.
+    skipped: isProcessorSwitch(binding, resolved.source) ? (counts.errors ?? 0) : undefined,
     latency: latencyOf(stats),
     batchSize,
     container,
@@ -1105,6 +1109,9 @@ function nodeMetrics(
     hidden: [],
   };
 }
+
+const isProcessorSwitch = (binding: StepBinding, source: StepSource): boolean =>
+  binding.component === 'switch' && binding.role === 'processor' && source === 'own';
 
 // The slowest step is a processor or output that holds no other steps (REQ-2): a container's latency
 // includes its children's, and the input's is the whole pipeline's.
@@ -1430,6 +1437,96 @@ export function edgeWidth(rate: number | undefined, maxRate: number): number {
   return EDGE_MIN_W + ((EDGE_MAX_W - EDGE_MIN_W) * Math.log1p(rate)) / Math.log1p(maxRate);
 }
 
+// ── Switch routes ────────────────────────────────────────────────────────
+
+/** One way out of a processor switch: a case, or past every case. */
+export type SwitchRoute = {
+  id: string;
+  kind: 'case' | 'default' | 'unmatched' | 'skipped';
+  label: string;
+  /** Messages per second. */
+  rate?: number;
+  /** Of the switch's messages, 0–1. */
+  share?: number;
+  /** Worked out from the switch's other routes, not measured. */
+  derived?: boolean;
+};
+
+// What a case takes in: its first step's intake, unless those numbers are a shared resource's.
+function caseRate(caseId: string, nodes: readonly PipelineFlowNode[], model: StepMetricsModel): number | undefined {
+  const entry = nodes.find((n) => n.parentId === caseId);
+  const m = entry ? model.byNode.get(entry.id) : undefined;
+  return m && m.source !== 'shared' ? m.rateIn : undefined;
+}
+
+// Messages no case took, on a switch without a default: what the cases and failed checks leave over.
+function unmatchedRate(
+  m: StepMetrics,
+  cases: readonly PipelineFlowNode[],
+  rates: (number | undefined)[]
+): number | undefined {
+  const counted = !cases.some((c) => c.isDefault || c.fallsThrough) && rates.every((r) => r !== undefined);
+  if (!counted || m.rateIn === undefined || m.skipped === undefined) {
+    return;
+  }
+  return Math.max(0, m.rateIn - m.skipped - rates.reduce<number>((sum, r) => sum + (r ?? 0), 0));
+}
+
+// With a default, every message runs a case or fails a check, so the one case the metrics
+// can't see (its first step is a shared resource) takes what the rest leave over.
+function leftOverCase(
+  m: StepMetrics,
+  cases: readonly PipelineFlowNode[],
+  rates: (number | undefined)[]
+): number | undefined {
+  const closed = cases.some((c) => c.isDefault) && !cases.some((c) => c.fallsThrough);
+  const unknown = rates.filter((r) => r === undefined).length;
+  if (!closed || unknown !== 1 || m.rateIn === undefined || m.skipped === undefined) {
+    return;
+  }
+  return Math.max(0, m.rateIn - m.skipped - rates.reduce<number>((sum, r) => sum + (r ?? 0), 0));
+}
+
+/** A processor switch's ways out, with the messages each took: its cases, then past every case. */
+export function switchRoutes(
+  switchId: string,
+  nodes: readonly PipelineFlowNode[],
+  model: StepMetricsModel
+): SwitchRoute[] | undefined {
+  const m = model.byNode.get(switchId);
+  if (m?.skipped === undefined) {
+    return;
+  }
+  const cases = nodes.filter((n) => n.parentId === switchId && n.isCase);
+  const rates = cases.map((c) => caseRate(c.id, nodes, model));
+  const unmatched = unmatchedRate(m, cases, rates);
+  const leftOver = leftOverCase(m, cases, rates);
+  const routes: SwitchRoute[] = [
+    ...cases.map(
+      (c, i): SwitchRoute => ({
+        id: c.id,
+        kind: c.isDefault ? 'default' : 'case',
+        label: c.condition ?? 'Default',
+        rate: rates[i] ?? leftOver,
+        ...(rates[i] === undefined && leftOver !== undefined ? { derived: true } : {}),
+      })
+    ),
+    ...(unmatched === undefined
+      ? []
+      : [{ id: 'unmatched', kind: 'unmatched' as const, label: 'Matched no case', rate: unmatched }]),
+    { id: 'skipped', kind: 'skipped', label: 'Check failed, ran no case', rate: m.skipped },
+  ];
+  return routes.map((r) => ({ ...r, share: r.rate !== undefined && m.rateIn ? r.rate / m.rateIn : undefined }));
+}
+
+/** The edge past a switch's cases, while messages take it: its width and label. */
+export function switchBypass(switchId: string, model: StepMetricsModel): { width: number; label: string } | undefined {
+  const skipped = model.byNode.get(switchId)?.skipped;
+  return skipped
+    ? { width: edgeWidth(skipped, model.maxRate), label: `check failed · ${formatRate(skipped)}` }
+    : undefined;
+}
+
 // ── Throughput change ────────────────────────────────────────────────────
 
 // Below this relative difference, in and out count as equal (messages in flight at the window edges).
@@ -1560,7 +1657,8 @@ const NO_DATA: StepCardSummary = {
   description: 'No metrics for this step in the selected window.',
 };
 
-const percentText = (value: number): string => {
+/** A fraction as a percentage: `<1%`, `4.2%`, `37%`. */
+export const percentText = (value: number): string => {
   const percent = value * 100;
   if (percent < 1) {
     return '<1%';

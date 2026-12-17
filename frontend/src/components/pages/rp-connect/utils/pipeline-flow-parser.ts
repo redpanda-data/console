@@ -74,6 +74,8 @@ export type PipelineFlowNode = {
   resourceRefCandidates?: ResourceRefCandidate[];
   // A `switch` case wrapper — structural sub-node (not editable); selecting it picks the parent.
   isCase?: boolean;
+  // A processor `switch` case with `fallthrough: true`: its messages go on into the next case.
+  fallsThrough?: boolean;
   // Edit target for the case's routing condition (`{ check, … }`), forwarded to the case's entry card.
   caseEditTarget?: EditTarget;
   // Id of the (non-rendered) case-wrapper node a processor-switch case entry stands in for, so a
@@ -724,6 +726,7 @@ function parseSwitchCases(cases: unknown[], ctx: BranchContext): PipelineFlowNod
       childFlow: 'sequential',
       ...caseRouting(caseRecord.check),
       isCase: true,
+      ...(caseRecord.fallthrough === true ? { fallsThrough: true } : {}),
       // The case object is editable for its `check` condition; its processors are their own nodes.
       editTarget: { kind: 'switchCase', path: [...ctx.path, ci] },
       caseEditTarget: { kind: 'switchCase', path: [...ctx.path, ci] },
