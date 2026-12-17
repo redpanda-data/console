@@ -31,6 +31,7 @@ import {
   stepCardSummary,
   stepWindow,
   sumSeries,
+  withGaps,
   yamlPathOfMetric,
 } from './step-metrics';
 import { joinQuantiles } from './step-quantiles';
@@ -404,6 +405,26 @@ describe('sumSeries', () => {
       { t: 60_000, value: 4 },
       { t: 120_000, value: 4 },
     ]);
+  });
+});
+
+describe('withGaps', () => {
+  const at = (minutes: number[]) => minutes.map((m) => ({ t: m * 60_000, value: m }));
+
+  it('breaks the line where samples stop for more than a step', () => {
+    expect(withGaps(at([0, 2, 4, 10, 12]))).toEqual([
+      { t: 0, value: 0 },
+      { t: 120_000, value: 2 },
+      { t: 240_000, value: 4 },
+      { t: 360_000, value: null },
+      { t: 600_000, value: 10 },
+      { t: 720_000, value: 12 },
+    ]);
+  });
+
+  it('leaves an unbroken series and a single point alone', () => {
+    expect(withGaps(at([0, 2, 4]))).toEqual(at([0, 2, 4]));
+    expect(withGaps(at([5]))).toEqual(at([5]));
   });
 });
 

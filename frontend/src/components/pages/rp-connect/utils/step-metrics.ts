@@ -573,6 +573,25 @@ export function sumSeries(lists: readonly (StepSeriesPoint[] | undefined)[]): St
   return [...byTime].sort(([a], [b]) => a - b).map(([t, value]) => ({ t, value }));
 }
 
+/** A charted point; `null` breaks the line. */
+export type StepChartPoint = { t: number; value: number | null };
+
+// The query's step: the closest two points sit one step apart.
+const stepOf = (points: readonly StepSeriesPoint[]): number =>
+  points.reduce((step, point, i) => {
+    const gap = i > 0 ? point.t - (points[i - 1]?.t ?? point.t) : 0;
+    return gap > 0 ? Math.min(step, gap) : step;
+  }, Number.POSITIVE_INFINITY);
+
+/** The points with a break wherever samples stop for more than a step. */
+export function withGaps(points: readonly StepSeriesPoint[]): StepChartPoint[] {
+  const step = stepOf(points);
+  return points.flatMap((point, i): StepChartPoint[] => {
+    const previous = points[i - 1];
+    return previous && point.t - previous.t > step * 1.5 ? [{ t: previous.t + step, value: null }, point] : [point];
+  });
+}
+
 // ── Aggregation ──────────────────────────────────────────────────────────
 
 const sumDefined = (...values: (number | undefined)[]): number | undefined => {

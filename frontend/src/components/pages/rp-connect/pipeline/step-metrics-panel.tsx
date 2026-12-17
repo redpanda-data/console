@@ -30,7 +30,7 @@ import { RefreshButton } from 'components/ui/refresh-button';
 import { ChevronRight } from 'lucide-react';
 import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Area, AreaChart, YAxis } from 'recharts';
+import { Area, AreaChart, XAxis, YAxis } from 'recharts';
 import type { TimeRange } from 'utils/time-range';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
@@ -59,6 +59,7 @@ import {
   STEP_PERCENTILES,
   type StepBinding,
   type StepCardSummary,
+  type StepChartPoint,
   type StepCombine,
   type StepEntry,
   type StepEstimateCause,
@@ -70,6 +71,7 @@ import {
   shareOverlapNotes,
   stepCardSummary,
   stepWeight,
+  withGaps,
 } from '../utils/step-metrics';
 
 const MODES: { value: StepMetricsMode; label: string }[] = [
@@ -528,12 +530,15 @@ const SERIES_LABEL: Record<StepMetricsMode, string> = {
 
 const sparkConfig = { value: { label: 'Value', color: 'var(--color-primary)' } } satisfies ChartConfig;
 
+// Spans the whole window on a time axis, so a stretch without samples shows as one.
 function Sparkline({
   points,
+  range,
   format,
   tone,
 }: {
   points: StepSeriesPoint[];
+  range: [number, number];
   format: (v: number) => string;
   tone?: 'error';
 }) {
@@ -541,18 +546,19 @@ function Sparkline({
   const color = tone === 'error' ? 'var(--color-destructive)' : 'var(--color-primary)';
   return (
     <ChartContainer className="aspect-auto h-12 w-full" config={sparkConfig}>
-      <AreaChart data={points} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+      <AreaChart data={withGaps(points)} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id={`spark-${id}`} x1="0" x2="0" y1="0" y2="1">
             <stop offset="5%" stopColor={color} stopOpacity={0.35} />
             <stop offset="95%" stopColor={color} stopOpacity={0.02} />
           </linearGradient>
         </defs>
+        <XAxis dataKey="t" domain={range} hide type="number" />
         <YAxis domain={[0, 'auto']} hide />
         <ChartTooltip
           content={({ active, payload }) => {
-            const point = active ? (payload?.[0]?.payload as StepSeriesPoint | undefined) : undefined;
-            return point ? (
+            const point = active ? (payload?.[0]?.payload as StepChartPoint | undefined) : undefined;
+            return point && point.value !== null ? (
               <div className="rounded-md border border-border bg-background px-2 py-1 text-body-sm shadow-sm">
                 <div className="font-semibold tabular-nums">{format(point.value)}</div>
                 <div className="text-muted-foreground">{new Date(point.t).toLocaleTimeString()}</div>
@@ -599,14 +605,52 @@ function trendTitle(settings: StepMetricsSettings, seconds: number, m: StepMetri
   return `${prefix}${label}, last ${formatWindow(seconds)}`;
 }
 
+type Trend = ReturnType<typeof trendPoints> & { peak?: string; empty?: string };
+
+const isFlat = (points: StepSeriesPoint[]): boolean => points.length >= 2 && points.every((p) => p.value === 0);
+
+// Why the window has nothing to draw: no errors, or nothing passed through the step.
+function emptyNote(
+  series: ReturnType<typeof useStepSeries>,
+  m: StepMetrics,
+  settings: StepMetricsSettings,
+  points: StepSeriesPoint[]
+): string | undefined {
+  if (settings.mode === 'errors') {
+    return isFlat(points) ? 'No errors' : undefined;
+  }
+  const kind = kindOf(m.binding);
+  const flow = settings.mode === 'throughput' ? points : series.pick(FLOW_SERIES[kind] ?? 'received');
+  if (!isFlat(flow)) {
+    return;
+  }
+  return kind === 'cache' ? 'No calls' : 'No messages';
+}
+
+// What the trend draws, its peak for scale, or why it draws nothing.
+function trendOf(
+  series: ReturnType<typeof useStepSeries>,
+  m: StepMetrics,
+  settings: StepMetricsSettings,
+  seconds: number
+): Trend {
+  const trend = trendPoints(series, m, settings);
+  const empty = emptyNote(series, m, settings, trend.points);
+  if (empty) {
+    return { ...trend, empty: `${empty} in the last ${formatWindow(seconds)}.` };
+  }
+  const peak = trend.points.length >= 2 ? Math.max(...trend.points.map((p) => p.value)) : undefined;
+  return { ...trend, peak: peak === undefined ? undefined : trend.format(peak) };
+}
+
 function TrendBody({
   series,
-  m,
-  settings,
+  trend,
+  tone,
 }: {
   series: ReturnType<typeof useStepSeries>;
-  m: StepMetrics;
-  settings: StepMetricsSettings;
+  trend: Trend | undefined;
+  tone?: 'error';
 }) {
   if (!series.chartable) {
     return (
@@ -618,14 +662,13 @@ function TrendBody({
   if (series.isError) {
     return <p className="text-body-sm text-destructive">Could not load the trend.</p>;
   }
-  if (series.isLoading) {
+  if (!trend) {
     return <div className="h-12 animate-pulse rounded bg-surface-subtle" />;
   }
-  const { points, format } = trendPoints(series, m, settings);
-  if (points.length < 2) {
-    return <p className="text-body-sm text-muted-foreground">Not enough data in the window yet.</p>;
+  if (trend.empty || trend.points.length < 2) {
+    return <p className="text-body-sm text-muted-foreground">{trend.empty ?? 'Not enough data in the window yet.'}</p>;
   }
-  return <Sparkline format={format} points={points} tone={settings.mode === 'errors' ? 'error' : undefined} />;
+  return <Sparkline format={trend.format} points={trend.points} range={series.range} tone={tone} />;
 }
 
 function StepTrend({
@@ -645,12 +688,19 @@ function StepTrend({
     window: state.window,
     enabled: true,
   });
+  const ready = series.chartable && !series.isLoading && !series.isError;
+  const trend = ready ? trendOf(series, m, settings, state.window.seconds) : undefined;
   return (
     <div className="flex flex-col gap-1" data-testid="step-metrics-trend">
-      <span className="text-body-sm text-muted-foreground first-letter:uppercase">
-        {trendTitle(settings, state.window.seconds, m)}
-      </span>
-      <TrendBody m={m} series={series} settings={settings} />
+      <div className="flex items-baseline justify-between gap-2 text-body-sm text-muted-foreground">
+        <span className="first-letter:uppercase">{trendTitle(settings, state.window.seconds, m)}</span>
+        {trend?.peak ? (
+          <span className="shrink-0 tabular-nums" data-testid="step-metrics-trend-peak">
+            Peak <span className="text-foreground">{trend.peak}</span>
+          </span>
+        ) : null}
+      </div>
+      <TrendBody series={series} tone={settings.mode === 'errors' ? 'error' : undefined} trend={trend} />
     </div>
   );
 }

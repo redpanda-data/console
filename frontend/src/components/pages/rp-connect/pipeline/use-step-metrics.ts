@@ -266,12 +266,13 @@ export function useStepSeries({
 }) {
   const chartable = Boolean(binding && canChartStep(binding));
   // The start slides with the poll clock, on whole minutes so the key holds between polls.
-  const startMs = usePollClock(enabled) - window.seconds * 1000;
+  const now = usePollClock(enabled);
+  const startMs = Math.floor((now - window.seconds * 1000) / 60_000) * 60_000;
   const query = useExecuteRangeQuery(
     {
       queryName: STEP_QUERY.series,
       params: {
-        start: timestampFromMs(Math.floor(startMs / 60_000) * 60_000),
+        start: timestampFromMs(startMs),
         filters: { pipeline_id: pipelineId, path: binding?.path ?? '', label: binding?.label ?? '' },
       },
     },
@@ -312,5 +313,6 @@ export function useStepSeries({
     },
     [series]
   );
-  return { chartable, pick, isLoading: query.isLoading, isError: query.isError };
+  const range: [number, number] = [startMs, now];
+  return { chartable, pick, range, isLoading: query.isLoading, isError: query.isError };
 }

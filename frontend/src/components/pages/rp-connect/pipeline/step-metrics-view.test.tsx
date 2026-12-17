@@ -25,6 +25,7 @@ import {
   InstantResultSchema,
   ListQueriesResponseSchema,
   QueryMetadataSchema,
+  type TimeSeries,
   TimeSeriesSchema,
 } from 'protogen/redpanda/api/dataplane/v1alpha3/observability_pb';
 import {
@@ -137,23 +138,25 @@ function instantResults(request: ExecuteInstantQueryRequest) {
   return [sample({ metric: 'replicas' }, 2), ...rates];
 }
 
-function buildTransport(queryNames: string[], catalogError?: Code) {
+// One point a minute, the last a minute before now.
+const seriesOf = (labels: Record<string, string>, values: number[]) =>
+  create(TimeSeriesSchema, {
+    name: 'default',
+    labels,
+    values: values.map((value, i) =>
+      create(DataPointSchema, { timestamp: timestampFromMs(NOW - (values.length - i) * 60_000), value })
+    ),
+  });
+
+const P99_SERIES = [seriesOf({ metric: 'latency', quantile: '0.99' }, [300_000, 300_001, 300_002])];
+
+function buildTransport(queryNames: string[], catalogError?: Code, series: TimeSeries[] = P99_SERIES) {
   const instant = rs.fn(
     (request: ExecuteInstantQueryRequest): ExecuteInstantQueryResponse | Promise<ExecuteInstantQueryResponse> =>
       create(ExecuteInstantQueryResponseSchema, { results: instantResults(request) })
   );
   const range = rs.fn((_request: ExecuteRangeQueryRequest) =>
-    create(ExecuteRangeQueryResponseSchema, {
-      results: [
-        create(TimeSeriesSchema, {
-          name: 'default',
-          labels: { metric: 'latency', quantile: '0.99' },
-          values: [0, 1, 2].map((i) =>
-            create(DataPointSchema, { timestamp: timestampFromMs(NOW - (3 - i) * 60_000), value: 300_000 + i })
-          ),
-        }),
-      ],
-    })
+    create(ExecuteRangeQueryResponseSchema, { results: series })
   );
   const transport = createRouterTransport(({ rpc }) => {
     rpc(listQueries, () => {
@@ -180,13 +183,15 @@ function renderView({
   source = { pipeline: deployed() },
   onNavigateToYaml = rs.fn(),
   catalogError,
+  series,
 }: {
   queryNames?: string[];
   source?: StepMetricsSource;
   onNavigateToYaml?: () => void;
   catalogError?: Code;
+  series?: TimeSeries[];
 } = {}) {
-  const { transport, instant, range } = buildTransport(queryNames, catalogError);
+  const { transport, instant, range } = buildTransport(queryNames, catalogError, series);
   render(
     <PipelineEditorProvider>
       <VisualEditorPanel
@@ -359,6 +364,32 @@ describe('per-step metrics as the clock moves', () => {
     expect(first).toBe(NOW - 15 * 60_000);
     await rs.advanceTimersByTimeAsync(60_000);
     await waitFor(() => expect(startOf(range.mock.calls.at(-1))).toBe(first + 60_000));
+  });
+});
+
+describe('the selected step’s trend', () => {
+  const enrich = { path: 'root.pipeline.processors.1', label: 'enrich' };
+
+  beforeEach(() => {
+    rs.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    rs.useRealTimers();
+  });
+
+  test('gives its peak for scale', async () => {
+    renderView({ source: { pipeline: deployed(), initialStep: enrich } });
+    expect(await screen.findByTestId('step-metrics-trend-peak')).toHaveTextContent('Peak 300 µs');
+  });
+
+  test('says so when nothing passed through the step', async () => {
+    renderView({
+      source: { pipeline: deployed(), initialStep: enrich },
+      series: [...P99_SERIES, seriesOf({ metric: 'received' }, [0, 0, 0])],
+    });
+    expect(await screen.findByText('No messages in the last 15 min.')).toBeInTheDocument();
+    expect(screen.queryByTestId('step-metrics-trend-peak')).not.toBeInTheDocument();
   });
 });
 
