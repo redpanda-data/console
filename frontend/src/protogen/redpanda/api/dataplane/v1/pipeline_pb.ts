@@ -301,12 +301,14 @@ export const Pipeline_StateSchema: GenEnum<Pipeline_State> = /*@__PURE__*/
  */
 export type Egress = Message<"redpanda.api.dataplane.v1.Egress"> & {
   /**
-   * The gateways, by ID. Serverless clusters only: elsewhere, setting any
-   * fails with FAILED_PRECONDITION. Creating a pipeline fails with NOT_FOUND
-   * for a gateway it cannot use, and with FAILED_PRECONDITION for one that is
-   * not yet provisioned or while the cluster's resource group is not yet
-   * known. An update checks only the gateways it adds. A draft's gateways are
-   * not checked until StartPipeline.
+   * The gateways, by ID: egress gateways on Serverless, egress connections on
+   * BYOC. Creating a pipeline fails with FAILED_PRECONDITION for a gateway the
+   * cluster does not have yet. On Serverless it also fails with NOT_FOUND for
+   * a gateway the pipeline cannot use, and with FAILED_PRECONDITION while the
+   * cluster's resource group is not yet known. On BYOC, adding a connection
+   * needs permission to attach it to pipelines (PERMISSION_DENIED otherwise).
+   * An update checks only the gateways it adds. A draft's gateways are not
+   * checked until StartPipeline, apart from that permission.
    *
    * @generated from field: repeated redpanda.api.dataplane.v1.EgressGatewayRef gateway_refs = 1;
    */
@@ -327,7 +329,7 @@ export const EgressSchema: GenMessage<Egress> = /*@__PURE__*/
  */
 export type EgressGatewayRef = Message<"redpanda.api.dataplane.v1.EgressGatewayRef"> & {
   /**
-   * The egress gateway's ID.
+   * The egress gateway's ID on Serverless, or the egress connection's on BYOC.
    *
    * @generated from field: string id = 1;
    */

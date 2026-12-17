@@ -26,7 +26,7 @@ import type React from 'react';
 import { useMemo } from 'react';
 
 import { useEgressGatewayNames } from './egress-gateway-field';
-import { isEgressGatewayPickerEnabled } from './egress-gateways';
+import { egressTargetsLabel, isEgressGatewayPickerEnabled } from './egress-gateways';
 import { cpuToTasks } from '../tasks';
 import { extractAllTopics } from '../utils/yaml';
 
@@ -202,7 +202,7 @@ export function DetailsDialog({ open, onOpenChange, pipeline, onRequestDelete }:
                   <ReferenceList items={visibleTags.map(([k, v]) => `${k}: ${v}`)} />
                 </DetailRow>
                 {isEgressGatewayPickerEnabled() && pipeline.egress?.gatewayRefs.length ? (
-                  <DetailRow label="Egress gateways">
+                  <DetailRow label={egressTargetsLabel()}>
                     <ReferenceList
                       items={pipeline.egress.gatewayRefs.map((ref) => gatewayNames.get(ref.id) ?? ref.id)}
                     />
