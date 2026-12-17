@@ -34,7 +34,7 @@ function findVitestUsages(files: URL[]): string[] {
 }
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
-const EXACT_RSTEST_VERSION = /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/;
+const EXACT_RSTEST_VERSION = /^\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?$/;
 
 function expectExactRstestPins(devDependencies: PackageJson['devDependencies']) {
   const core = devDependencies?.['@rstest/core'];
@@ -44,7 +44,8 @@ function expectExactRstestPins(devDependencies: PackageJson['devDependencies']) 
   expect(core).toMatch(EXACT_RSTEST_VERSION);
   expect(playwright).toMatch(EXACT_RSTEST_VERSION);
   expect(devDependencies?.['@rstest/coverage-v8']).toBe(core);
-  if (core?.includes('-beta.') || playwright?.includes('-beta.')) {
+  // Prereleases ship as one set, so every Rstest package must use the same pin.
+  if (core?.includes('-') || playwright?.includes('-')) {
     expect(playwright).toBe(core);
   }
 }
