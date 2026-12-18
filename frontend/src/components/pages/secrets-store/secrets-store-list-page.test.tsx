@@ -19,11 +19,14 @@ import React from 'react';
 import { SECRETS_LIST_PAGE_SIZE } from 'react-query/api/secret';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
+const { setPageHeader } = rs.hoisted(() => ({ setPageHeader: rs.fn() }));
+
 rs.mock('state/ui-state', () => ({
   uiState: {
     pageTitle: '',
     pageBreadcrumbs: [],
   },
+  setPageHeader,
 }));
 
 rs.mock('config', () => {
@@ -109,6 +112,20 @@ describe('the SecretsStoreListPage', () => {
         pageSize: SECRETS_LIST_PAGE_SIZE,
         pageToken: '',
       },
+    });
+  });
+
+  test('replaces the breadcrumbs of the page before', async () => {
+    const transport = createListSecretsTransport(
+      rs.fn().mockReturnValue(create(ListSecretsResponseSchema, { response: { secrets: [], nextPageToken: '' } }))
+    );
+
+    renderWithFileRoutes(<SecretsStoreListPage />, { transport });
+
+    await waitFor(() => {
+      expect(setPageHeader).toHaveBeenCalledWith('Secrets Store', [
+        { title: 'Secrets Store', linkTo: '/secrets', heading: 'Secrets Store' },
+      ]);
     });
   });
 

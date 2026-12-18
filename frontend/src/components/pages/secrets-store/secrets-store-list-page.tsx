@@ -38,20 +38,14 @@ import {
 } from 'protogen/redpanda/api/dataplane/v1/secret_pb';
 import React, { useEffect } from 'react';
 import { useDeleteSecretMutation, useListSecretsQuery } from 'react-query/api/secret';
-import { uiState } from 'state/ui-state';
+import { setPageHeader } from 'state/ui-state';
 import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
 import { SecretScopeBadge } from './secret-scope-badge';
 import { SecretsStoreActionsCell } from './secrets-store-actions';
 
 export const updatePageTitle = () => {
-  uiState.pageTitle = 'Secrets Store';
-  uiState.pageBreadcrumbs.pop();
-  uiState.pageBreadcrumbs.push({
-    title: 'Secrets Store',
-    linkTo: '/secrets',
-    heading: 'Secrets Store',
-  });
+  setPageHeader('Secrets Store', [{ title: 'Secrets Store', linkTo: '/secrets', heading: 'Secrets Store' }]);
 };
 
 export type SecretTableRow = {

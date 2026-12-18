@@ -15,11 +15,14 @@ rs.mock('config', () => ({
   addBearerTokenInterceptor: rs.fn((next) => async (request: unknown) => await next(request)),
 }));
 
+const { setPageHeader } = rs.hoisted(() => ({ setPageHeader: rs.fn() }));
+
 rs.mock('state/ui-state', () => ({
   uiState: {
     pageTitle: '',
     pageBreadcrumbs: [],
   },
+  setPageHeader,
 }));
 
 global.ResizeObserver = class ResizeObserver {
