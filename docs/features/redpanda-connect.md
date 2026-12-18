@@ -96,16 +96,27 @@ Console's messages start with "the Redpanda Operator's pipeline API":
   - `the service account token has expired`: Console kept sending an old token because it could not read
     `tokenFilepath`; Console logs `failed to read redpandaConnect.kubernetes.tokenFilepath`.
   - `Kubernetes did not authenticate the token`, followed by Kubernetes' reason, such as a deleted pod.
+  - `rejected a call without a bearer token`: Console sent no token, for example because the token file
+    is empty.
   - With only a shared token configured, `rejected a call without the pipeline API's token`: the two
     tokens differ.
+- **`the pipeline API could not verify the token with Kubernetes; see its log`**: the pipeline API's
+  TokenReview failed, for example because the Kubernetes API was unavailable; its log has the error.
+  Console's next call tries again.
+- **`the pipeline API is verifying too many new tokens; try again`**: more than ten new tokens a second
+  reached the pipeline API, which logs `refused to verify new tokens beyond the rate limit`. Console's own
+  token is new only every few minutes, so something else is presenting tokens.
 - **`… refused Console: <reason>`**: with the pipeline API's `tls.clientCaFile` set, Console sent no client
   certificate (`tls.certFilepath`); otherwise the pipeline API's own service account lacks a permission
-  from its Role, which the reason names. A reason of `the pipeline API cannot verify service account
+  from its Role, which the reason names, or an admission webhook or policy of the Kubernetes API refused
+  the change, which the reason then says. A reason of `the pipeline API cannot verify service account
   tokens: its service account may not create tokenreviews` means the ClusterRoleBinding that lets it
   create TokenReviews went away after the pod became ready.
+- **`Console does not trust the certificate of the Redpanda Operator's pipeline API at …`**:
+  `redpandaConnect.kubernetes.tls.caFilepath` does not hold the CA that signed the pipeline API's
+  certificate, or the certificate does not name the address's hostname.
 - **`remote error: tls: unknown certificate authority`** or **`bad certificate`**: Console's client
-  certificate is not signed by the pipeline API's `tls.clientCaFile`, or Console does not trust the
-  pipeline API's certificate.
+  certificate is not signed by the pipeline API's `tls.clientCaFile`.
 - **The pipeline API pod is not ready**: its log says why (`not ready`), usually the Role, a missing
   `Pipeline` CRD, with the secret store on, a Role without the `secrets` rule, or, with `serviceAccounts`,
   the missing ClusterRole that lets it create TokenReviews.
@@ -119,6 +130,9 @@ Console's messages start with "the Redpanda Operator's pipeline API":
   with a wrong token, at warn.
 - **A pipeline does not start**: its logs in Console include the lint init container, and
   `kubectl describe rpcn <id>` shows the operator's conditions.
+- **Pipelines show no logs, or no crash loops**: the pipeline API logs `pipeline states and logs are
+  incomplete until the pipeline API's service account may get and list pods and get pods/log`, at most
+  once a minute, when its Role lacks the `pods` or `pods/log` rule.
 
 ## Requirements
 
@@ -214,17 +228,19 @@ available. It is `False`, with a message, for these reasons; for all but `Permis
 - `AuthenticationRequired`: neither `config.authentication.basic.enabled` nor
   `config.authentication.oidc.enabled` is true (or set to `true` in `extraEnv` as
   `AUTHENTICATION_BASIC_ENABLED` or `AUTHENTICATION_OIDC_ENABLED`); Console would refuse to start.
-- `Invalid`: for example a `userRef` that is not a valid name.
+- `Invalid`: for example a `userRef` that is not a valid name, or `resources` the Kubernetes API would
+  refuse for a container.
 - `PermissionsFailed`: the operator could not create the ClusterRole and ClusterRoleBinding for
-  TokenReviews; the message says why. The pipeline API is deployed, but cannot verify Console yet.
+  TokenReviews, or delete them once `spec.pipelines` is off; the message says why. A deployed pipeline
+  API cannot verify Console until they exist.
 - `NotReady`: no pipeline API pod is available yet, for example because its image cannot be pulled; its
   Deployment's pods say why.
 
 Turning `spec.pipelines` off, or deleting the `Console`, removes all of it; `Pipeline` resources and
 pipeline secrets stay. Turn `spec.pipelines` off before you turn off the Connect controller: an operator
 without it does not watch the pipeline API's Role, RoleBinding, NetworkPolicy, ClusterRole and
-ClusterRoleBinding, so it leaves them until the Connect controller runs again. A `Console` deleted in
-the meantime leaves its ClusterRole and ClusterRoleBinding for you to delete.
+ClusterRoleBinding, so it leaves them until the Connect controller runs again. Deleting the `Console`
+removes them with or without it.
 
 ## Deploy the pipeline API yourself
 
@@ -255,6 +271,8 @@ config:
       # characters, for example from the REDPANDACONNECT_KUBERNETES_TOKEN environment variable.
       # token: <shared token>
     # When the pipeline API serves TLS. An https:// address needs this, and an http:// one refuses it.
+    # Without TLS, Console logs a warning at startup unless the address is a loopback one: its token
+    # would cross the network in clear.
     # tls:
     #   enabled: true
     #   caFilepath: /etc/tls/ca.crt
@@ -440,19 +458,27 @@ The operator merges the cluster's TLS settings only into a top-level `input.redp
 and the shared `redpanda:` block, and only where the block sets no `tls` of its own. A configuration from
 Cloud often has `tls: {enabled: true}` there, which keeps the cluster's CA out, so Connect fails with
 `x509: certificate signed by unknown authority` on a cluster with a private CA; remove that `tls` to use
-the cluster's settings. For a `redpanda` component inside a `broker`, `switch` or `read_until`, Console
-generates `tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the
-variables the operator sets. Components whose brokers you name, such as `kafka_franz` or
-`redpanda_migrator`, get `tls: {enabled: true}`, which trusts the system CAs: they usually connect to
-another cluster. To point one at the bound cluster, set `seed_brokers: [${REDPANDA_BROKERS}]` and that
-same `tls`. On a cluster that requires client certificates, add
-`client_certs: [{cert_file: ${RPK_TLS_CERT_FILE}, key_file: ${RPK_TLS_KEY_FILE}}]` yourself: Console
-cannot tell whether the cluster needs them, and empty paths would break clusters that do not.
+the cluster's settings. A `redpanda` component that Console inserts anywhere else, such as inside a
+`broker`, `switch`, `fallback` or `read_until`, or as a resource, gets
+`tls: {enabled: ${RPK_TLS_ENABLED:false}, root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` from the variables
+the operator sets; add the same to one you write there yourself. Components whose brokers you name,
+such as `kafka_franz` or `redpanda_migrator`, get `tls: {enabled: true}`, which trusts the system CAs:
+they usually connect to another cluster. To point one at the bound cluster, set
+`seed_brokers: [${REDPANDA_BROKERS}]` and that same `tls`. On a cluster that requires client
+certificates, add `client_certs: [{cert_file: ${RPK_TLS_CERT_FILE}, key_file: ${RPK_TLS_KEY_FILE}}]`
+yourself: Console cannot tell whether the cluster needs them, and empty paths would break clusters that
+do not.
+
+The operator sets no TLS for Schema Registry. On a cluster whose Schema Registry uses a private CA, add
+`tls: {root_cas_file: ${RPK_TLS_ROOT_CAS_FILE:}}` to the `schema_registry_encode` and
+`schema_registry_decode` processors, and also `enabled: ${RPK_TLS_ENABLED:false}` to the
+`schema_registry` input and output. That file is the CA of the cluster's Kafka API, which the Redpanda
+chart also signs Schema Registry's certificate with by default.
 
 ### Components and templates
 
 The component catalog, the editor's schema and linting come from the pipeline API, and follow the Connect
-version the operator deploys by default (4.123 on the operator branch; a test there fails if the two drift
+version the operator deploys by default (4.124 on the operator branch; a test there fails if the two drift
 apart). That is the full component set, including enterprise components such as
 the CDC inputs, which run on the license the operator passes to pipeline pods, except the components that
 run programs or read the pod's files (see [Security](#security)). A template is offered only when the
@@ -538,15 +564,15 @@ enforce this:
   `file_rel()` functions. The editor does not offer them, and saving or starting a pipeline rejects
   them, also when a secret or variable value would add them; so does changing or creating a secret that a
   running pipeline uses. YAML anchors, aliases and merge keys (`<<`) are refused too, because the checks
-  cannot see through them, and so is Connect's `http.debug_endpoints`, which serves the configuration,
-  secret values included, without authentication. The pipeline API's `components.allowAll` turns all of
-  this off.
+  cannot see through them, and so are keys set more than once in a mapping, of which Connect uses only
+  the last, and Connect's `http.debug_endpoints`, which serves the configuration, secret values included,
+  without authentication. The pipeline API's `components.allowAll` turns all of this off.
   Fields that load certificates and keys, such as `tls.root_cas_file`, still read the pod's files to
   connect.
 - **No superuser by default.** On a cluster that may use SASL, creating or starting a pipeline without a
-  `userRef` is refused unless the pipeline API sets `kubernetes.userRef` or `allowBootstrapUser`. Give
-  that User only the ACLs pipelines need: a pipeline can read its own credentials and send them
-  anywhere its configuration can reach.
+  `userRef`, or changing the configuration of a running one, is refused unless the pipeline API sets
+  `kubernetes.userRef` or `allowBootstrapUser`. Give that User only the ACLs pipelines need: a pipeline
+  can read its own credentials and send them anywhere its configuration can reach.
 - **Secrets.** A pipeline can use any secret in the store, and a pipeline that logs a secret shows it to
   everyone who can view pipelines.
 
