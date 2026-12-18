@@ -164,7 +164,7 @@ export const brokersPhrase = (nodeIds: readonly number[]) => {
   if (nodeIds.length === 1) {
     return `broker ${nodeIds[0]}`;
   }
-  return `brokers ${nodeIds.slice(0, -1).join(', ')} and ${nodeIds.at(-1)}`;
+  return `brokers ${nodeIds.slice(0, -1).join(', ')} and ${nodeIds.at(-1) ?? ''}`;
 };
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

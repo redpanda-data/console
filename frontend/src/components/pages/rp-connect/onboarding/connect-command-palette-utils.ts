@@ -198,7 +198,7 @@ function withArticles(labels: string[]): string {
   if (labeled.length <= 1) {
     return labeled[0] ?? '';
   }
-  return `${labeled.slice(0, -1).join(', ')} or ${labeled.at(-1)}`;
+  return `${labeled.slice(0, -1).join(', ')} or ${labeled.at(-1) ?? ''}`;
 }
 
 // Empty-state copy; a type-locked miss that exists as another type is called out ("it exists as an input").

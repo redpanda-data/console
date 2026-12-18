@@ -908,6 +908,7 @@ export async function read(load: () => Promise<number>) { try { return await loa
       'no-unnecessary-type-assertion',
       'no-unnecessary-type-assertion',
       'no-unsafe-enum-assignment',
+      'restrict-template-expressions',
       'switch-exhaustiveness-check',
       'use-unknown-in-catch-callback-variable',
     ],
@@ -918,6 +919,7 @@ export const settle = (task: Promise<number>) => task.catch((error) => String(er
 enum Level { Low = 1, High = 2 }
 export const level: Level = Number('1');
 export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; default: return 'Other'; } }
+export const greet = (name?: string) => \`Hello \${name}\`;
 `,
   },
   {
@@ -931,6 +933,7 @@ export const settle = (task: Promise<number>) => task.catch((error: unknown) => 
 enum Level { Low = 1, High = 2 }
 export const level: Level = Level.Low;
 export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; case 'write': default: return 'Other'; } }
+export const greet = (name = 'there') => \`Hello \${name}\`;
 `,
   },
   {

@@ -343,6 +343,14 @@ const FenceActions = ({
     </Button>
   );
 
+const ownCopyLabel = (copy: BrokerOwnCopy) => {
+  if (!copy.phase) {
+    return copy.errorMessage || 'no answer';
+  }
+  const phase = FENCE_PHASE_LABEL[copy.phase];
+  return copy.revision === undefined ? phase : `${phase}, revision ${copy.revision.toString()}`;
+};
+
 /** Each broker's own copy, read one by one while there's no controller leader to give the whole status. */
 const OwnCopies = ({ copies }: { copies: BrokerOwnCopy[] }) =>
   copies.length > 0 ? (
@@ -351,10 +359,7 @@ const OwnCopies = ({ copies }: { copies: BrokerOwnCopy[] }) =>
       <ul className="mt-1 flex flex-col gap-0.5" data-testid="cluster-fence-own-copies">
         {copies.map((copy, index) => (
           <li key={copy.nodeId ?? `self-${index}`}>
-            {copy.nodeId === undefined ? 'The broker that answered' : `Broker ${copy.nodeId}`}:{' '}
-            {copy.phase
-              ? `${FENCE_PHASE_LABEL[copy.phase]}, revision ${copy.revision?.toString()}`
-              : copy.errorMessage || 'no answer'}
+            {copy.nodeId === undefined ? 'The broker that answered' : `Broker ${copy.nodeId}`}: {ownCopyLabel(copy)}
           </li>
         ))}
       </ul>

@@ -257,7 +257,10 @@ function getLocationInfo(): InfoItem {
       Hash: window?.location?.hash ?? '<null>',
     });
     const padLength = items.max((item) => item.key.length);
-    return { name: 'Location', value: items.map((item) => `${item.key.padEnd(padLength)}: ${item.value}`).join('\n') };
+    return {
+      name: 'Location',
+      value: items.map((item) => `${item.key.padEnd(padLength)}: ${String(item.value)}`).join('\n'),
+    };
   } catch {
     return { name: 'Location', value: '(error printing location, please include the url in your bug report)' };
   }

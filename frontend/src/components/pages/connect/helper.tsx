@@ -518,7 +518,11 @@ export const ConnectorStatisticsCard = (p: { clusterName: string; connectorName:
         <Stat label="Cluster" size="lg" value={cluster?.clusterName} />
         <Stat label="Connector" size="lg" value={connector?.name} />
 
-        <Stat label="Tasks" size="lg" value={`${connector?.runningTasks} / ${connector?.totalTasks}`} />
+        <Stat
+          label="Tasks"
+          size="lg"
+          value={connector ? `${connector.runningTasks} / ${connector.totalTasks}` : undefined}
+        />
       </div>
     </Section>
   );

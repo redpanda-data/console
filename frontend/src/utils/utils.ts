@@ -502,7 +502,7 @@ export function randomId() {
  * "prefix-randomId()-randomId()"
  */
 export function simpleUniqueId(prefix?: string) {
-  return `${prefix}-${randomId()}-${randomId()}`;
+  return `${prefix ?? 'id'}-${randomId()}-${randomId()}`;
 }
 
 /**

@@ -104,11 +104,11 @@ type PatternMatchOptions = { caseSensitive: boolean };
 function stringsMatch(currentObjValue: string, patternValue: unknown, options: PatternMatchOptions): boolean {
   if (options.caseSensitive) {
     if (currentObjValue !== patternValue) {
-      logPatternMatch(`  strings don't match (case sensitive): "${currentObjValue}" != "${patternValue}"`);
+      logPatternMatch(`  strings don't match (case sensitive): "${currentObjValue}" != "${String(patternValue)}"`);
       return false;
     }
   } else if (String(currentObjValue).toUpperCase() !== String(patternValue).toUpperCase()) {
-    logPatternMatch(`  strings don't match (ignore case): "${currentObjValue}" != "${patternValue}"`);
+    logPatternMatch(`  strings don't match (ignore case): "${currentObjValue}" != "${String(patternValue)}"`);
     return false;
   }
   return true;
@@ -116,7 +116,7 @@ function stringsMatch(currentObjValue: string, patternValue: unknown, options: P
 
 function primitivesMatch(currentObjValue: unknown, patternValue: unknown): boolean {
   if (currentObjValue !== patternValue) {
-    logPatternMatch(`  primitives not equal: ${currentObjValue} != ${patternValue}`);
+    logPatternMatch(`  primitives not equal: ${String(currentObjValue)} != ${String(patternValue)}`);
     return false;
   }
   return true;
