@@ -54,6 +54,7 @@ export const getConnectorTypeProps = (type: ConnectComponentType): ConnectorProp
         icon: <HelpCircle className="h-3 w-3" />,
         text: 'Tracer',
       };
+    case 'custom':
     default:
       return {
         icon: <HelpCircle className="h-3 w-3" />,

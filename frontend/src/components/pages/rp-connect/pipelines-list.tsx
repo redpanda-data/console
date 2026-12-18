@@ -139,6 +139,7 @@ export const PipelineStatus = (p: { status: Pipeline_State }) => {
           Error
         </div>
       );
+    case Pipeline_State.DRAFT:
     default:
       return (
         <div className="flex items-center gap-2">

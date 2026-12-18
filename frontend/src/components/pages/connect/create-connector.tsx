@@ -421,6 +421,7 @@ function reportCreationFailure(e: unknown, wizard: WizardControls) {
     case 'ConnectorCreationError':
       wizard.setCreationFailure(error?.message);
       break;
+    case undefined:
     default:
       wizard.setGenericFailure(new Error(error?.message));
   }

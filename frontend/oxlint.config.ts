@@ -47,6 +47,10 @@ export default defineConfig({
     'typescript/no-unnecessary-type-assertion': 'error',
     'typescript/use-unknown-in-catch-callback-variable': 'error',
     'typescript/no-unsafe-enum-assignment': 'error',
+    'typescript/switch-exhaustiveness-check': [
+      'error',
+      { allowDefaultCaseForExhaustiveSwitch: true, considerDefaultExhaustiveForUnions: false },
+    ],
 
     // Console policy (lint-rules/README.md).
     'console/no-hookless-use-function': 'error',

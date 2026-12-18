@@ -101,6 +101,7 @@ function recordFor(name: CaseName): HexRecord {
       return { key, value: ORDER_HEX, headers: { [SCHEMA_ID_HEADER]: idLocator(order.id) } };
     case 'header-guid':
       return { key, value: ORDER_HEX, headers: { [SCHEMA_ID_HEADER]: guidLocator(order.guid) } };
+    case 'payload-guid':
     default:
       return { key, value: `${guidLocator(shipment.guid)}${SHIPMENT_HEX}` };
   }
@@ -120,6 +121,7 @@ function expectationFor(name: CaseName): Expectation {
         carries: 'GUID in header',
         location: 'from the GUID in the record header',
       };
+    case 'payload-guid':
     default:
       return {
         subject: SHIPMENT_SUBJECT_TEXT,

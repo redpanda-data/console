@@ -52,6 +52,13 @@ const getStatusCode = (code: Code): number => {
       return HTTP_SERVICE_UNAVAILABLE;
     case Code.Internal:
       return HTTP_INTERNAL_ERROR;
+    case Code.Canceled:
+    case Code.Unknown:
+    case Code.ResourceExhausted:
+    case Code.Aborted:
+    case Code.OutOfRange:
+    case Code.Unimplemented:
+    case Code.DataLoss:
     default:
       return HTTP_INTERNAL_ERROR;
   }

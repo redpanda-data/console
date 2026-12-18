@@ -760,6 +760,9 @@ export const ConfigEntryEditorController = <T extends string | number>(p: {
     case 'DECIMAL':
       return <NumInput id={p.id} onChange={(e) => onChange(e as T)} value={Number(value)} />;
 
+    case undefined:
+    case 'MULTI_SELECT':
+    case 'STRING':
     default:
       return <Input id={p.id} onChange={(e) => onChange(e.target.value as T)} value={String(value)} />;
   }

@@ -54,6 +54,8 @@ export const getResourceTypeLabel = (type: ACLResource | undefined): string => {
       return 'Schema Registry Subject';
     case ACLResource.ACL_RESOURCE_SR_REGISTRY:
       return 'Schema Registry';
+    case ACLResource.ACL_RESOURCE_UNSPECIFIED:
+    case ACLResource.ACL_RESOURCE_SR_ANY:
     default:
       return 'Any';
   }
@@ -72,6 +74,7 @@ export const getPatternTypeLabel = (pattern: ACLPattern | undefined): string => 
       return 'Prefixed';
     case ACLPattern.ACL_PATTERN_MATCH:
       return 'Match';
+    case ACLPattern.ACL_PATTERN_UNSPECIFIED:
     default:
       return 'Any';
   }
@@ -104,6 +107,7 @@ export const getOperationLabel = (operation: ACLOperation | undefined): string =
       return 'Alter Configs';
     case ACLOperation.ACL_OPERATION_IDEMPOTENT_WRITE:
       return 'Idempotent Write';
+    case ACLOperation.ACL_OPERATION_UNSPECIFIED:
     default:
       return 'Any';
   }
@@ -120,6 +124,7 @@ export const getPermissionTypeLabel = (permissionType: ACLPermissionType | undef
       return 'Allow';
     case ACLPermissionType.ACL_PERMISSION_TYPE_DENY:
       return 'Deny';
+    case ACLPermissionType.ACL_PERMISSION_TYPE_UNSPECIFIED:
     default:
       return 'Any';
   }

@@ -75,6 +75,8 @@ function endTone(kind: InputEndKind): EndTone {
       return 'natural';
     case 'invalid':
       return 'invalid';
+    case 'continuous':
+    case 'unknown':
     default:
       return 'open';
   }

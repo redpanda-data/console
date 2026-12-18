@@ -1088,6 +1088,8 @@ export function compressionTypeToNum(type: CompressionTypeType) {
       return CompressionTypeNum.LZ4;
     case CompressionType.ZStd:
       return CompressionTypeNum.ZStd;
+    case 'uncompressed':
+    case 'unknown':
     default:
       return CompressionTypeNum.None;
   }

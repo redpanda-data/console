@@ -340,6 +340,7 @@ const SchemaRegistryBadges = ({ mode }: { mode: SchemaRegistryShadowingMode | un
           </Badge>
         </>
       );
+    case undefined:
     default:
       return (
         <Badge testId="schema-registry-status-badge" tone="default" variant="subtle">
@@ -359,6 +360,7 @@ const SchemaRegistryBody = ({ mode }: { mode: SchemaRegistryShadowingMode | unde
           Replicate the source cluster's _schemas topic, which replaces the shadow cluster's Schema Registry.
         </div>
       );
+    case undefined:
     default:
       return (
         <div className="text-body text-muted-foreground" data-testid="schema-registry-disabled-description">

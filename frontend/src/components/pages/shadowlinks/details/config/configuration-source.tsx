@@ -31,6 +31,7 @@ const getScramMechanismLabel = (mechanism: number | undefined): string => {
       return 'SCRAM-SHA-256';
     case ScramMechanism.SCRAM_SHA_512:
       return 'SCRAM-SHA-512';
+    case undefined:
     default:
       return '-';
   }

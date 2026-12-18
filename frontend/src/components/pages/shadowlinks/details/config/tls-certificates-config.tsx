@@ -74,6 +74,7 @@ const summarizeTlsCertificates = (tlsSettings?: UnifiedTLSSettings): TlsCertific
         hasClientCertificates: Boolean(cert || key),
       };
     }
+    case undefined:
     default:
       return NO_TLS_CERTIFICATES;
   }

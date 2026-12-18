@@ -2635,6 +2635,7 @@ function applySearchControl(
     case 'data':
       appendSearchMessage(search, convertListMessageData(control.value), isLiveTail);
       break;
+    case undefined:
     default:
       break;
   }
