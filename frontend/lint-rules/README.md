@@ -12,8 +12,9 @@ bun run test:file:integration tests/lint-policy.integration.test.ts
 ```
 
 The test runs `bun run lint:oxlint` in an OS-temp project whose `oxlint.config.ts` re-exports
-the checked-in one, so the real script, config, plugin and type-aware rules run. Each enabled
-stock rule has a failing and a passing fixture. `type:check:tests` type-checks both TS configs.
+the checked-in one, so the real script, config, plugin and type-aware rules run. Every rule the
+config enables needs a failing fixture, or the test fails; passing fixtures show the fixed code
+lints clean. `type:check:tests` type-checks both TS configs.
 
 React Doctor has its own config, `../doctor.config.ts`, which shares ADP UI's rules. It does not
 adopt this config (`adoptExistingLintConfig: false`), so `bun run lint` is the one gate for these
