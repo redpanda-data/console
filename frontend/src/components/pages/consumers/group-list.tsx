@@ -327,7 +327,7 @@ const GroupList: FC = () => {
     return (
       <Alert variant="destructive">
         <AlertTitle>Failed to load consumer groups</AlertTitle>
-        <AlertDescription>{(error as Error).message}</AlertDescription>
+        <AlertDescription>{error.message}</AlertDescription>
       </Alert>
     );
   }

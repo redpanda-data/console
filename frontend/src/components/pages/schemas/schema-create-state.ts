@@ -140,7 +140,7 @@ export function addVersionEditorState(
     strategy: 'CUSTOM',
     userInput,
     keyOrValue: undefined,
-    format: schema.type as 'AVRO' | 'PROTOBUF',
+    format: schema.type,
     schemaText,
     references: schema.references.map((r) => ({ ...r, id: crypto.randomUUID(), context: contextId })),
     normalize: false,

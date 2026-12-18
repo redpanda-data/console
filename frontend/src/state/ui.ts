@@ -388,9 +388,9 @@ const defaultUiSettings: UISettings = {
     pageSize: DEFAULT_TABLE_PAGE_SIZE,
     quickSearch: '',
 
-    valueDisplay: 'friendly' as 'friendly' | 'raw',
-    propsFilter: 'onlyChanged' as 'all' | 'onlyChanged',
-    propsOrder: 'alphabetical' as 'changedFirst' | 'default' | 'alphabetical',
+    valueDisplay: 'friendly',
+    propsFilter: 'onlyChanged',
+    propsOrder: 'alphabetical',
 
     configTable: {
       pageSize: 100,
@@ -411,7 +411,7 @@ const defaultUiSettings: UISettings = {
 
     // Review
     pageSizeReview: 20,
-    maxReplicationTraffic: 0 as number | null, // bytes per second, or "no change"
+    maxReplicationTraffic: 0, // bytes per second, or "no change"
   },
 
   topicList: {
@@ -422,10 +422,10 @@ const defaultUiSettings: UISettings = {
     sortDesc: false,
 
     // Topic Configuration
-    valueDisplay: 'friendly' as ValueDisplay,
-    propsOrder: 'changedFirst' as 'changedFirst' | 'default' | 'alphabetical',
+    valueDisplay: 'friendly',
+    propsOrder: 'changedFirst',
 
-    configViewType: 'structured' as 'structured' | 'table',
+    configViewType: 'structured',
   },
 
   topicConsumersList: {
@@ -508,11 +508,11 @@ const defaultUiSettings: UISettings = {
   },
 
   schemaDetails: {
-    viewMode: 'fields' as 'json' | 'fields',
+    viewMode: 'fields',
   },
 
   kafkaConnect: {
-    selectedTab: 'clusters' as ConnectTabKeys,
+    selectedTab: 'clusters',
 
     clusters: {
       pageSize: undefined as unknown as number,
@@ -547,7 +547,7 @@ const defaultUiSettings: UISettings = {
   },
 
   userDefaults: {
-    paginationPosition: 'bottomRight' as 'bottomRight' | 'topRight',
+    paginationPosition: 'bottomRight',
   },
 };
 
@@ -675,7 +675,7 @@ export const useUISettingsStore = create<UISettingsStore>()(
         updateSettings: (settings: Partial<UISettings>) => {
           set((state) => {
             const newState = { ...state };
-            assignDeep(newState as unknown as Record<string, unknown>, settings as Record<string, unknown>);
+            assignDeep(newState, settings);
             return newState;
           });
         },
@@ -737,7 +737,7 @@ export function installUISettingsSideEffects(): () => void {
 
   const unsubStore = useUISettingsStore.subscribe((state) => {
     const { updateSettings: _, clearSettings: __, ...settingsToSave } = state;
-    scheduleSave(settingsToSave as UISettings);
+    scheduleSave(settingsToSave);
   });
 
   const onVisibilityChange = () => {
@@ -747,7 +747,7 @@ export function installUISettingsSideEffects(): () => void {
 
     const state = useUISettingsStore.getState();
     const { updateSettings: _, clearSettings: __, ...settingsToSave } = state;
-    saveImmediately(settingsToSave as UISettings);
+    saveImmediately(settingsToSave);
   };
   window.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -764,7 +764,7 @@ export function installUISettingsSideEffects(): () => void {
       }
       // Applying changes here will of course trigger the auto-save, but that's fine.
       // The settings will be serialized to the exact same json again, so no storage events will be triggered by `.setItem()`
-      useUISettingsStore.getState().updateSettings(upgradeSettings(newSettings) as UISettings);
+      useUISettingsStore.getState().updateSettings(upgradeSettings(newSettings));
     } catch (err) {
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error('error applying settings update from another tab', { storageEvent: e, error: err });
@@ -789,7 +789,7 @@ export const uiSettings = new Proxy({} as UISettings, {
     return useUISettingsStore.getState()[prop as keyof UISettings];
   },
   set(_target, prop: string, value: unknown) {
-    useUISettingsStore.getState().updateSettings({ [prop]: value } as Partial<UISettings>);
+    useUISettingsStore.getState().updateSettings({ [prop]: value });
     return true;
   },
 });

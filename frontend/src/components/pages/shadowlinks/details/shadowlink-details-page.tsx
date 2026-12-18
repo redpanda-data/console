@@ -235,7 +235,7 @@ const useShadowLinkFailover = (
       failoverShadowLink({
         name,
         shadowTopicName: failoverTopicName,
-      } as Parameters<typeof failoverShadowLink>[0]);
+      });
     }
   };
 

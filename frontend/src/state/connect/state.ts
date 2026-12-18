@@ -782,7 +782,7 @@ export class ConnectorPropertiesStore {
       lastErrors: [],
       showErrors: p.value.errors.length > 0,
       currentErrorIndex: 0,
-      lastErrorValue: undefined as unknown,
+      lastErrorValue: undefined,
       propertyGroup: undefined as unknown as PropertyGroup,
       crud: this.crud,
       isDisabled: undefined,

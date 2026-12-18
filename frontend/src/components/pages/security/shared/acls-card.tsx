@@ -110,19 +110,21 @@ const toAclRows = (list: AclDetail[]): AclRow[] =>
           rule.selectorType === 'any' ? ACL_ResourcePatternType.LITERAL : getGRPCResourcePatternType(rule.selectorType);
         return Object.entries(rule.operations)
           .filter(([, perm]) => perm !== OperationTypeNotSet)
-          .map(([op, perm]) => ({
-            resourceType: RESOURCE_TYPE_LABELS[rule.resourceType] ?? rule.resourceType,
-            resourceName: getResourceNameValue(rule),
-            patternType: getResourcePatternTypeLabel(rawPatternType),
-            operation: op.charAt(0) + op.slice(1).toLowerCase(),
-            permissionType: (perm === 'allow' ? 'Allow' : 'Deny') as 'Allow' | 'Deny',
-            host: detail.sharedConfig.host,
-            rawResourceType: getGRPCResourceType(rule.resourceType),
-            rawPatternType,
-            rawOperation: getGRPCOperationType(op),
-            rawPermissionType: getGRPCPermissionType(perm),
-            rawPrincipal: detail.sharedConfig.principal,
-          }));
+          .map(
+            ([op, perm]): Omit<AclRow, 'id'> => ({
+              resourceType: RESOURCE_TYPE_LABELS[rule.resourceType] ?? rule.resourceType,
+              resourceName: getResourceNameValue(rule),
+              patternType: getResourcePatternTypeLabel(rawPatternType),
+              operation: op.charAt(0) + op.slice(1).toLowerCase(),
+              permissionType: perm === 'allow' ? 'Allow' : 'Deny',
+              host: detail.sharedConfig.host,
+              rawResourceType: getGRPCResourceType(rule.resourceType),
+              rawPatternType,
+              rawOperation: getGRPCOperationType(op),
+              rawPermissionType: getGRPCPermissionType(perm),
+              rawPrincipal: detail.sharedConfig.principal,
+            })
+          );
       })
     )
     .map((row, index) => ({ ...row, id: String(index) }));

@@ -31,11 +31,7 @@ import { useEffect, useState } from 'react';
 import { SingleSelect } from './select';
 import wavingPanda from '../../assets/redpanda/WavingPanda.svg';
 import { config as appConfig } from '../../config';
-import {
-  AuthenticationMethod,
-  type LoginSaslScramRequest,
-  SASLMechanism,
-} from '../../protogen/redpanda/api/console/v1alpha1/authentication_pb';
+import { AuthenticationMethod, SASLMechanism } from '../../protogen/redpanda/api/console/v1alpha1/authentication_pb';
 import { appGlobal } from '../../state/app-global';
 import { useUIStateStore } from '../../state/ui-state';
 
@@ -74,7 +70,7 @@ const authenticationApiClient = {
         username,
         password,
         mechanism,
-      } as LoginSaslScramRequest)
+      })
       .then(() => {
         appGlobal.historyPush('/overview');
       });

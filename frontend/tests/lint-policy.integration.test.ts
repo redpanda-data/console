@@ -903,6 +903,23 @@ export async function read(load: () => Promise<number>) { try { return await loa
 `,
   },
   {
+    file: 'src/assertions.ts',
+    reports: ['no-unnecessary-type-assertion', 'no-unnecessary-type-assertion'],
+    source: `
+export const name = (topic: { name: string }) => topic.name as string;
+export const first = (names: string[]) => names.find((name) => name.length > 0) as string | undefined;
+`,
+  },
+  {
+    file: 'src/assertions-valid.ts',
+    reports: [],
+    source: `
+export const name = (topic: { name: string }) => topic.name;
+export const first = (names: string[]) => names.find((name) => name.length > 0);
+export const input = (root: ParentNode) => root.querySelector<HTMLInputElement>('input');
+`,
+  },
+  {
     file: 'adp-blanket-directive.ts',
     reports: ['unicorn(no-abusive-eslint-disable)'],
     source: `

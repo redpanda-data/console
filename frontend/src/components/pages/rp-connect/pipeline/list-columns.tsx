@@ -139,7 +139,7 @@ export const createColumns = ({
     accessorKey: 'name',
     header: ({ column }) => <DataTableColumnHeader column={column} title="Pipeline" />,
     filterFn: (row, _columnId, filterValue: string) => matchesNameOrId(filterValue, row.original.name, row.original.id),
-    cell: ({ row }) => <PipelineNameCell name={row.getValue('name') as string} pipeline={row.original} />,
+    cell: ({ row }) => <PipelineNameCell name={row.getValue<string>('name')} pipeline={row.original} />,
   },
   {
     accessorKey: 'inputs',
@@ -148,14 +148,14 @@ export const createColumns = ({
     // Without this, faceting keys on the array itself and the per-option counts never resolve.
     // Deduplicated per row, or two `redpanda` inputs would count 2 against a single row.
     getUniqueValues: (row) => [...new Set(row.inputs)],
-    cell: ({ row }) => <ConnectorBadges names={row.getValue('inputs') as string[]} />,
+    cell: ({ row }) => <ConnectorBadges names={row.getValue<string[]>('inputs')} />,
   },
   {
     accessorKey: 'outputs',
     header: 'Output',
     filterFn: 'arrIncludesSome',
     getUniqueValues: (row) => [...new Set(row.outputs)],
-    cell: ({ row }) => <ConnectorBadges names={row.getValue('outputs') as string[]} />,
+    cell: ({ row }) => <ConnectorBadges names={row.getValue<string[]>('outputs')} />,
   },
   {
     id: 'end',

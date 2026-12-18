@@ -431,10 +431,7 @@ describe('useFailoverShadowLinkMutation', () => {
       }),
       { wrapper }
     );
-    const failOverLink = () =>
-      result.current.failover.mutate({ name: 'test-shadow-link' } as Parameters<
-        typeof result.current.failover.mutate
-      >[0]);
+    const failOverLink = () => result.current.failover.mutate({ name: 'test-shadow-link' });
     return { reads, result, onSuccess, failOverLink };
   };
 
