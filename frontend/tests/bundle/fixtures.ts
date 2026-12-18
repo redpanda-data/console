@@ -16,6 +16,32 @@ const topic = {
   allowedActions: ['all'],
 };
 
+// The served schema's shape, cut down to the generate input the pipeline specs type.
+const CONFIG_SCHEMA = {
+  properties: { input: { $ref: '#/definitions/input' } },
+  definitions: {
+    input: {
+      allOf: [
+        {
+          anyOf: [
+            {
+              type: 'object',
+              properties: {
+                generate: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: { interval: { type: 'string' }, mapping: { type: 'string' } },
+                  required: ['mapping'],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  },
+};
+
 const responses: Record<string, unknown> = {
   '/api/topics': { topics: [topic] },
   '/api/brokers': [],
@@ -90,6 +116,8 @@ const responses: Record<string, unknown> = {
   ListShadowLinks: {},
   ListPipelines: { response: { pipelines: [] } },
   ListComponents: { components: {} },
+  GetPipelineServiceConfigSchema: { configSchema: JSON.stringify(CONFIG_SCHEMA) },
+  LintPipelineConfig: { lintHints: [] },
   ListSecrets: { response: { secrets: [] } },
   GetPipelinesBySecrets: { response: { pipelinesForSecret: [] } },
 };

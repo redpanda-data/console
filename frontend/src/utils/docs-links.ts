@@ -21,8 +21,6 @@ export const docsLinks = {
   cloud: {
     connectAbout: `${DOCS_ROOT}/cloud-data-platform/develop/connect/about/`,
     connectQuickstart: `${DOCS_ROOT}/cloud-data-platform/develop/connect/connect-quickstart/`,
-    connectCookbooks: `${DOCS_ROOT}/cloud-data-platform/develop/connect/cookbooks/`,
-    connectComponentCatalog: `${DOCS_ROOT}/cloud-data-platform/develop/connect/components/about/`,
     /** Base for per-component reference pages (no trailing slash), e.g. `${connectComponents}/inputs/kafka/`. */
     connectComponents: `${DOCS_ROOT}/cloud-data-platform/develop/connect/components`,
     managedConnectors: `${DOCS_ROOT}/cloud-data-platform/develop/managed-connectors/`,
@@ -43,6 +41,7 @@ export const docsLinks = {
     rpkInstall: `${DOCS_ROOT}/streaming/current/get-started/rpk-install/`,
     console: `${DOCS_ROOT}/streaming/current/manage/console/`,
     consoleConfig: `${DOCS_ROOT}/streaming/current/console/config/configure-console/`,
+    kafkaConnect: `${DOCS_ROOT}/streaming/current/deploy/kafka-connect/`,
     enterpriseEdition: `${DOCS_ROOT}/streaming/current/get-started/licensing/overview/#enterprise-edition`,
     rbac: `${DOCS_ROOT}/streaming/current/manage/security/authorization/rbac/`,
     acl: `${DOCS_ROOT}/streaming/current/manage/security/authorization/acl/`,

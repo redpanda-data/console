@@ -19,6 +19,7 @@ rs.mock('../utils/fetch-with-timeout', () => ({ default: rs.fn() }));
 
 import { api, rolesApi, useApiStore, useRolesStore } from './backend-api';
 import type { TopicConsumer, TopicDescription, UserData } from './rest-interfaces';
+import { useSupportedFeaturesStore } from './supported-features';
 import { config } from '../config';
 import { AuthenticationMethod } from '../protogen/redpanda/api/console/v1alpha1/authentication_pb';
 import {
@@ -148,6 +149,45 @@ function clusterStatusClient(options: { failAuthorizer: boolean }) {
   });
   return { client: createClient(ClusterStatusService, transport), getSchemaRegistryInfo };
 }
+
+// Pages that wait for endpoint compatibility, such as the standalone Connect overview, stop
+// waiting on this flag.
+describe('refreshSupportedEndpoints', () => {
+  beforeEach(() => {
+    rs.mocked(fetchWithTimeout).mockReset();
+    useSupportedFeaturesStore.setState({ endpointCompatibility: null, endpointCompatibilityFailed: false });
+  });
+
+  test('records a failed request', async () => {
+    const consoleError = rs.spyOn(console, 'error').mockImplementation(() => undefined);
+    rs.mocked(fetchWithTimeout).mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(api.refreshSupportedEndpoints()).resolves.toBeNull();
+    expect(useSupportedFeaturesStore.getState().endpointCompatibilityFailed).toBe(true);
+    consoleError.mockRestore();
+  });
+
+  test('records a forbidden request', async () => {
+    rs.mocked(fetchWithTimeout).mockResolvedValue(new Response('', { status: 403 }));
+
+    await expect(api.refreshSupportedEndpoints()).resolves.toBeNull();
+    expect(useSupportedFeaturesStore.getState().endpointCompatibilityFailed).toBe(true);
+  });
+
+  test('stores the answer', async () => {
+    const endpointCompatibility = { kafkaVersion: '4.0', endpoints: [] };
+    rs.mocked(fetchWithTimeout).mockResolvedValue(
+      new Response(JSON.stringify({ licenses: [], endpointCompatibility }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    await api.refreshSupportedEndpoints();
+    expect(useSupportedFeaturesStore.getState().endpointCompatibilityFailed).toBe(false);
+    expect(useSupportedFeaturesStore.getState().endpointCompatibility).toEqual(endpointCompatibility);
+  });
+});
 
 describe('refreshClusterOverview', () => {
   const originalClient = config.clusterStatusClient;
