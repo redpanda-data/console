@@ -65,6 +65,9 @@ const (
 	// PipelineServiceGetPipelinesBySecretsProcedure is the fully-qualified name of the
 	// PipelineService's GetPipelinesBySecrets RPC.
 	PipelineServiceGetPipelinesBySecretsProcedure = "/redpanda.api.console.v1alpha1.PipelineService/GetPipelinesBySecrets"
+	// PipelineServiceStreamPipelineLogsProcedure is the fully-qualified name of the PipelineService's
+	// StreamPipelineLogs RPC.
+	PipelineServiceStreamPipelineLogsProcedure = "/redpanda.api.console.v1alpha1.PipelineService/StreamPipelineLogs"
 )
 
 // These variables are the protoreflect.Descriptor objects for the RPCs defined in this package.
@@ -80,6 +83,7 @@ var (
 	pipelineServiceGetPipelineServiceConfigSchemaMethodDescriptor = pipelineServiceServiceDescriptor.Methods().ByName("GetPipelineServiceConfigSchema")
 	pipelineServiceGetPipelinesForSecretMethodDescriptor          = pipelineServiceServiceDescriptor.Methods().ByName("GetPipelinesForSecret")
 	pipelineServiceGetPipelinesBySecretsMethodDescriptor          = pipelineServiceServiceDescriptor.Methods().ByName("GetPipelinesBySecrets")
+	pipelineServiceStreamPipelineLogsMethodDescriptor             = pipelineServiceServiceDescriptor.Methods().ByName("StreamPipelineLogs")
 )
 
 // PipelineServiceClient is a client for the redpanda.api.console.v1alpha1.PipelineService service.
@@ -94,6 +98,9 @@ type PipelineServiceClient interface {
 	GetPipelineServiceConfigSchema(context.Context, *connect.Request[v1alpha1.GetPipelineServiceConfigSchemaRequest]) (*connect.Response[v1alpha1.GetPipelineServiceConfigSchemaResponse], error)
 	GetPipelinesForSecret(context.Context, *connect.Request[v1alpha1.GetPipelinesForSecretRequest]) (*connect.Response[v1alpha1.GetPipelinesForSecretResponse], error)
 	GetPipelinesBySecrets(context.Context, *connect.Request[v1alpha1.GetPipelinesBySecretsRequest]) (*connect.Response[v1alpha1.GetPipelinesBySecretsResponse], error)
+	// StreamPipelineLogs streams the log lines of a pipeline's pods. Only
+	// pipelines that run on Kubernetes support it.
+	StreamPipelineLogs(context.Context, *connect.Request[v1alpha1.StreamPipelineLogsRequest]) (*connect.ServerStreamForClient[v1alpha1.StreamPipelineLogsResponse], error)
 }
 
 // NewPipelineServiceClient constructs a client for the
@@ -167,6 +174,12 @@ func NewPipelineServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(pipelineServiceGetPipelinesBySecretsMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		streamPipelineLogs: connect.NewClient[v1alpha1.StreamPipelineLogsRequest, v1alpha1.StreamPipelineLogsResponse](
+			httpClient,
+			baseURL+PipelineServiceStreamPipelineLogsProcedure,
+			connect.WithSchema(pipelineServiceStreamPipelineLogsMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -182,6 +195,7 @@ type pipelineServiceClient struct {
 	getPipelineServiceConfigSchema *connect.Client[v1alpha1.GetPipelineServiceConfigSchemaRequest, v1alpha1.GetPipelineServiceConfigSchemaResponse]
 	getPipelinesForSecret          *connect.Client[v1alpha1.GetPipelinesForSecretRequest, v1alpha1.GetPipelinesForSecretResponse]
 	getPipelinesBySecrets          *connect.Client[v1alpha1.GetPipelinesBySecretsRequest, v1alpha1.GetPipelinesBySecretsResponse]
+	streamPipelineLogs             *connect.Client[v1alpha1.StreamPipelineLogsRequest, v1alpha1.StreamPipelineLogsResponse]
 }
 
 // CreatePipeline calls redpanda.api.console.v1alpha1.PipelineService.CreatePipeline.
@@ -235,6 +249,11 @@ func (c *pipelineServiceClient) GetPipelinesBySecrets(ctx context.Context, req *
 	return c.getPipelinesBySecrets.CallUnary(ctx, req)
 }
 
+// StreamPipelineLogs calls redpanda.api.console.v1alpha1.PipelineService.StreamPipelineLogs.
+func (c *pipelineServiceClient) StreamPipelineLogs(ctx context.Context, req *connect.Request[v1alpha1.StreamPipelineLogsRequest]) (*connect.ServerStreamForClient[v1alpha1.StreamPipelineLogsResponse], error) {
+	return c.streamPipelineLogs.CallServerStream(ctx, req)
+}
+
 // PipelineServiceHandler is an implementation of the redpanda.api.console.v1alpha1.PipelineService
 // service.
 type PipelineServiceHandler interface {
@@ -248,6 +267,9 @@ type PipelineServiceHandler interface {
 	GetPipelineServiceConfigSchema(context.Context, *connect.Request[v1alpha1.GetPipelineServiceConfigSchemaRequest]) (*connect.Response[v1alpha1.GetPipelineServiceConfigSchemaResponse], error)
 	GetPipelinesForSecret(context.Context, *connect.Request[v1alpha1.GetPipelinesForSecretRequest]) (*connect.Response[v1alpha1.GetPipelinesForSecretResponse], error)
 	GetPipelinesBySecrets(context.Context, *connect.Request[v1alpha1.GetPipelinesBySecretsRequest]) (*connect.Response[v1alpha1.GetPipelinesBySecretsResponse], error)
+	// StreamPipelineLogs streams the log lines of a pipeline's pods. Only
+	// pipelines that run on Kubernetes support it.
+	StreamPipelineLogs(context.Context, *connect.Request[v1alpha1.StreamPipelineLogsRequest], *connect.ServerStream[v1alpha1.StreamPipelineLogsResponse]) error
 }
 
 // NewPipelineServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -316,6 +338,12 @@ func NewPipelineServiceHandler(svc PipelineServiceHandler, opts ...connect.Handl
 		connect.WithSchema(pipelineServiceGetPipelinesBySecretsMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	pipelineServiceStreamPipelineLogsHandler := connect.NewServerStreamHandler(
+		PipelineServiceStreamPipelineLogsProcedure,
+		svc.StreamPipelineLogs,
+		connect.WithSchema(pipelineServiceStreamPipelineLogsMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/redpanda.api.console.v1alpha1.PipelineService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PipelineServiceCreatePipelineProcedure:
@@ -338,6 +366,8 @@ func NewPipelineServiceHandler(svc PipelineServiceHandler, opts ...connect.Handl
 			pipelineServiceGetPipelinesForSecretHandler.ServeHTTP(w, r)
 		case PipelineServiceGetPipelinesBySecretsProcedure:
 			pipelineServiceGetPipelinesBySecretsHandler.ServeHTTP(w, r)
+		case PipelineServiceStreamPipelineLogsProcedure:
+			pipelineServiceStreamPipelineLogsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -385,4 +415,8 @@ func (UnimplementedPipelineServiceHandler) GetPipelinesForSecret(context.Context
 
 func (UnimplementedPipelineServiceHandler) GetPipelinesBySecrets(context.Context, *connect.Request[v1alpha1.GetPipelinesBySecretsRequest]) (*connect.Response[v1alpha1.GetPipelinesBySecretsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("redpanda.api.console.v1alpha1.PipelineService.GetPipelinesBySecrets is not implemented"))
+}
+
+func (UnimplementedPipelineServiceHandler) StreamPipelineLogs(context.Context, *connect.Request[v1alpha1.StreamPipelineLogsRequest], *connect.ServerStream[v1alpha1.StreamPipelineLogsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("redpanda.api.console.v1alpha1.PipelineService.StreamPipelineLogs is not implemented"))
 }

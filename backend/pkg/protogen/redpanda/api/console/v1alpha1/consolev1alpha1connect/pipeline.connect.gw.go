@@ -10,6 +10,8 @@ import (
 
 	runtime "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	connect_gateway "go.vallahaye.net/connect-gateway"
+	codes "google.golang.org/grpc/codes"
+	status "google.golang.org/grpc/status"
 
 	v1alpha1 "github.com/redpanda-data/console/backend/pkg/protogen/redpanda/api/console/v1alpha1"
 )
@@ -84,6 +86,10 @@ func (s *PipelineServiceGatewayServer) GetPipelinesForSecret(ctx context.Context
 
 func (s *PipelineServiceGatewayServer) GetPipelinesBySecrets(ctx context.Context, req *v1alpha1.GetPipelinesBySecretsRequest) (*v1alpha1.GetPipelinesBySecretsResponse, error) {
 	return s.getPipelinesBySecrets(ctx, req)
+}
+
+func (s *PipelineServiceGatewayServer) StreamPipelineLogs(*v1alpha1.StreamPipelineLogsRequest, v1alpha1.PipelineService_StreamPipelineLogsServer) error {
+	return status.Error(codes.Unimplemented, "streaming calls are not yet supported in the in-process transport")
 }
 
 // RegisterPipelineServiceHandlerGatewayServer registers the Connect handlers for the

@@ -115,7 +115,11 @@ import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema
 import type { AddTopicFormData, BaseStepRef, UserStepRef, UserStepSubmissionData } from '../types/wizard';
 import { navigateToConnectClusters } from '../utils/navigation';
 import { changedNodeIds } from '../utils/pipeline-diff';
-import { isPipelineFeatureEnabled, usePipelineSecretsAvailable } from '../utils/pipeline-experience';
+import {
+  isPipelineFeatureEnabled,
+  isSelfHostedPipelines,
+  usePipelineSecretsAvailable,
+} from '../utils/pipeline-experience';
 import { parsePipelineFlowTree, shouldOfferTemplate } from '../utils/pipeline-flow-parser';
 import { enclosingNodeId, mapLintHintsToNodes, nodeLineRanges } from '../utils/pipeline-lint';
 import { useCreateModeInitialYaml } from '../utils/use-create-mode-initial-yaml';
@@ -402,6 +406,11 @@ function YamlViewPanel({
   );
 }
 
+// Pod logs also cover a pipeline that is starting or failing, which is when they explain what goes wrong.
+const canFollowLogs = (state: Pipeline_State): boolean =>
+  state === Pipeline_State.RUNNING ||
+  (isSelfHostedPipelines() && (state === Pipeline_State.STARTING || state === Pipeline_State.ERROR));
+
 function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
   const observabilityApi = useSupportedFeaturesStore((s) => s.observabilityApi);
   if (!pipeline) {
@@ -429,9 +438,10 @@ function ViewModePanel({ pipeline }: { pipeline: Pipeline | undefined }) {
         {isPipelineFeatureEnabled('enableNewPipelineLogs') ? (
           // Title renders inline in the explorer's control row to line up with the table.
           <LogExplorer
-            enableLiveView={pipeline.state === Pipeline_State.RUNNING}
+            enableLiveView={canFollowLogs(pipeline.state)}
             pipeline={pipeline}
             serverless={isServerless()}
+            source={isSelfHostedPipelines() ? 'pods' : 'topic'}
             title="Logs"
           />
         ) : (
@@ -873,7 +883,8 @@ function usePipelineSettingsForm() {
 }
 
 // Create mode proves draft support from another pipeline. Embedded, the Cloud flag vouches for an empty
-// cluster or a failed sample; standalone has no flag, so there only a pipeline proves it.
+// cluster or a failed sample, and the operator's pipeline API always has drafts; elsewhere standalone has
+// no flag, so there only a pipeline proves it.
 function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
   const draftsFlagEnabled = areDraftsEnabled();
   const {
@@ -884,7 +895,7 @@ function useDraftSupport(mode: PipelineMode, pipeline: Pipeline | undefined) {
     enabled: draftsFlagEnabled && mode === 'create',
   });
   const samplePipelines = sampleResponse?.response?.pipelines;
-  const flagVouches = isEmbedded() && (isSampleFailed || samplePipelines?.length === 0);
+  const flagVouches = (isEmbedded() || isSelfHostedPipelines()) && (isSampleFailed || samplePipelines?.length === 0);
   const draftsEnabled =
     draftsFlagEnabled &&
     (mode === 'create' ? flagVouches || provesDraftSupport(samplePipelines?.[0]) : provesDraftSupport(pipeline));

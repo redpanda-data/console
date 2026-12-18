@@ -30,7 +30,10 @@ export const docsLinks = {
   /** Platform-agnostic Redpanda Connect reference (`/connect`). */
   connect: {
     home: `${DOCS_ROOT}/connect/home/`,
+    configuration: `${DOCS_ROOT}/connect/configuration/about/`,
     componentCatalog: `${DOCS_ROOT}/connect/components/about/`,
+    /** Base for per-component reference pages (no trailing slash), e.g. `${components}/inputs/kafka/`. */
+    components: `${DOCS_ROOT}/connect/components`,
     cookbookCustomMetrics: `${DOCS_ROOT}/connect/cookbooks/custom_metrics/`,
     outputKafkaFranz: `${DOCS_ROOT}/connect/components/outputs/kafka_franz/`,
     redpandaComponent: `${DOCS_ROOT}/connect/components/redpanda/about/`,

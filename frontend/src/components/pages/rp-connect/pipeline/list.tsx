@@ -25,7 +25,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from 'c
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { Link } from 'components/redpanda-ui/components/typography';
 import { FadePresence } from 'components/ui/fade-presence';
-import { isEmbedded } from 'config';
 import { AlertCircle, Search, X } from 'lucide-react';
 import type { Pipeline as APIPipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import {
@@ -48,7 +47,6 @@ import {
 } from 'react-query/api/pipeline';
 import { appGlobal } from 'state/app-global';
 import { useResetRpcnWizardStore } from 'state/rpcn-wizard-store';
-import { docsLinks } from 'utils/docs-links';
 import { isModifiedClick } from 'utils/mouse-events';
 import { showToast } from 'utils/toast.utils';
 
@@ -73,6 +71,7 @@ import {
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
 import { KafkaConnectDescription, TabKafkaConnect } from '../../connect/overview';
+import { offersStopConditions, pipelineDocsLinks } from '../utils/pipeline-experience';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
 // flag gates making drafts, not seeing the ones already made — turning it back off must not strand a
@@ -168,7 +167,7 @@ const usePipelineListColumns = () => {
         startMutation,
         stopMutation,
         isDeletingPipeline,
-      }),
+      }).filter((column) => offersStopConditions() || column.id !== 'end'),
     [navigate, deleteMutation, startMutation, stopMutation, isDeletingPipeline]
   );
 };
@@ -220,7 +219,11 @@ const usePipelinesTable = (pipelines: PipelineRow[], isLoading: boolean) => {
   const { search, update } = listSearch;
   const columns = usePipelineListColumns();
   const sorting = useMemo(() => sortingFromSearch(search), [search]);
-  const columnFilters = useMemo(() => columnFiltersFromSearch(search), [search]);
+  // Kubernetes has no end column, so a stale ?runs= link filters nothing.
+  const columnFilters = useMemo(
+    () => columnFiltersFromSearch(search).filter((filter) => offersStopConditions() || filter.id !== 'end'),
+    [search]
+  );
   const pagination = useMemo(
     () => ({ pageIndex: (search.page ?? 1) - 1, pageSize: search.size ?? DEFAULT_PAGE_SIZE }),
     [search.page, search.size]
@@ -417,7 +420,9 @@ const PipelineListToolbar = ({
       <DataTableFacetedFilter column={table.getColumn('inputs')} options={inputOptions} title="Input" />
       <DataTableFacetedFilter column={table.getColumn('outputs')} options={outputOptions} title="Output" />
       <DataTableFacetedFilter column={table.getColumn('tags')} options={tagOptions} title="Tags" />
-      <DataTableFacetedFilter column={table.getColumn('end')} options={PIPELINE_END_RUNS} title="Runs" />
+      {offersStopConditions() ? (
+        <DataTableFacetedFilter column={table.getColumn('end')} options={PIPELINE_END_RUNS} title="Runs" />
+      ) : null}
       <FadePresence show={nameSearch.hasActiveFilters}>
         <Button onClick={nameSearch.clearFilters} size="sm" variant="ghost">
           <X /> Clear filters
@@ -569,11 +574,7 @@ const RedpandaConnectContent = () => (
       Redpanda Connect is a data streaming service for building scalable, high-performance data pipelines that drive
       real-time analytics and actionable business insights. Integrate data across systems with hundreds of prebuilt
       connectors, change data capture (CDC) capabilities, and YAML-configurable pipelines.{' '}
-      <Link
-        href={isEmbedded() ? docsLinks.cloud.connectAbout : docsLinks.connect.home}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
+      <Link href={pipelineDocsLinks().about} rel="noopener noreferrer" target="_blank">
         Learn more
       </Link>
     </div>

@@ -29,7 +29,6 @@ import { Spinner } from 'components/redpanda-ui/components/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { List, ListItem } from 'components/redpanda-ui/components/typography';
 import { cn } from 'components/redpanda-ui/lib/utils';
-import { isEmbedded } from 'config';
 import {
   AlertTriangle,
   BookOpen,
@@ -46,10 +45,9 @@ import { Fragment, type ReactNode, useMemo } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { Controller, useWatch } from 'react-hook-form';
 import { attachedFirstClassName, attachedLastClassName } from 'utils/attached-controls';
-import { docsLinks } from 'utils/docs-links';
 
 import { UNSAVED_CHANGES_PILL_TOOLTIP } from './changes-summary';
-import { DRAFT_BADGE_TOOLTIP, draftIssueSummary, isDraft, relativeAgeLabel, timestampToMillis } from './draft-copy';
+import { draftBadgeTooltip, draftIssueSummary, isDraft, relativeAgeLabel, timestampToMillis } from './draft-copy';
 import { PipelineEndMeta } from './pipeline-end-chip';
 import { PipelineRunButton, PipelineStateBadge } from './pipeline-run-controls';
 import {
@@ -63,11 +61,9 @@ import { useStartDraftConfirm } from './start-draft-dialog';
 import { cpuToTasks } from '../tasks';
 import { toBadgeGroupItems } from '../utils/badge-group-items';
 import { type PipelineEndSummary, summarizePipelineEndYaml } from '../utils/input-end-behavior';
+import { offersStopConditions, pipelineDocsLinks } from '../utils/pipeline-experience';
 import { extractAllTopics } from '../utils/yaml';
 import type { PipelineFormValues } from '.';
-
-/** Cloud's quickstart walks through Cloud UI, so standalone Console links Connect's own docs. */
-const docsUrl = () => (isEmbedded() ? docsLinks.cloud.connectQuickstart : docsLinks.connect.home);
 
 type TagEntry = { key: string; value: string };
 
@@ -296,7 +292,10 @@ function PipelineViewMeta({
       key: 'topics',
       node: topicCount > 0 ? <CountMeta count={topicCount} noun={topicCount === 1 ? 'topic' : 'topics'} /> : null,
     },
-    { key: 'end', node: endSummary.status === 'none' ? null : <PipelineEndMeta summary={endSummary} /> },
+    {
+      key: 'end',
+      node: endSummary.status === 'none' || !offersStopConditions() ? null : <PipelineEndMeta summary={endSummary} />,
+    },
     {
       key: 'url',
       node: pipeline.url ? <CopyableMeta href={pipeline.url} label="Endpoint" value={pipeline.url} /> : null,
@@ -349,7 +348,7 @@ export function PipelineViewHeader({
           <ElementTooltip content={name}>
             <h1 className="min-w-0 truncate text-heading-xl">{name}</h1>
           </ElementTooltip>
-          <PipelineStateBadge state={pipeline.state} tooltip={viewingDraft ? DRAFT_BADGE_TOOLTIP : statusError} />
+          <PipelineStateBadge state={pipeline.state} tooltip={viewingDraft ? draftBadgeTooltip() : statusError} />
           <Button
             aria-label="View pipeline details"
             icon={<Info className="size-4!" />}
@@ -359,7 +358,14 @@ export function PipelineViewHeader({
           />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button as="a" href={docsUrl()} icon={<BookOpen />} rel="noopener noreferrer" target="_blank" variant="ghost">
+          <Button
+            as="a"
+            href={pipelineDocsLinks().gettingStarted}
+            icon={<BookOpen />}
+            rel="noopener noreferrer"
+            target="_blank"
+            variant="ghost"
+          >
             Docs
           </Button>
           <Button
@@ -496,7 +502,7 @@ export function PipelineEditHeader({
           <div className="flex min-w-0 flex-auto flex-wrap items-center gap-2">
             <BackButton onClick={onBack} />
             <EditableTitle form={form} placeholder={mode === 'create' ? 'New pipeline' : 'Untitled pipeline'} />
-            {editingDraft ? <PipelineStateBadge state={pipelineState} tooltip={DRAFT_BADGE_TOOLTIP} /> : null}
+            {editingDraft ? <PipelineStateBadge state={pipelineState} tooltip={draftBadgeTooltip()} /> : null}
             <Button className="shrink-0" icon={<Settings />} onClick={onEditSettings} size="sm" variant="outline">
               Edit settings
             </Button>
@@ -507,7 +513,7 @@ export function PipelineEditHeader({
           <div className="relative ml-auto flex shrink-0 items-center gap-2">
             <Button
               as="a"
-              href={docsUrl()}
+              href={pipelineDocsLinks().gettingStarted}
               icon={<BookOpen />}
               rel="noopener noreferrer"
               target="_blank"

@@ -146,6 +146,10 @@ export const MISSING_SERVICE_ACCOUNT_MESSAGE =
 export const MISSING_SERVICE_ACCOUNT_STANDALONE_MESSAGE =
   "This config logs in with the pipeline's service account, but the pipeline doesn't have one. Use a SASL user.";
 
+/** Service accounts are Redpanda Cloud's, so a pipeline on Kubernetes never has one. */
+export const MISSING_SERVICE_ACCOUNT_KUBERNETES_MESSAGE =
+  "This config logs in with a Redpanda Cloud service account, which pipelines on Kubernetes don't have. Use a SASL user.";
+
 export function saveSuccessMessage(context: SaveContext, run: SaveRunIntent): string {
   const isCreate = context.mode === 'create';
   if (run === 'draft') {
