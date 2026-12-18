@@ -304,8 +304,8 @@ const AdminDebugBundleContent: FC = () => {
                 await api.refreshDebugBundleStatuses();
                 appGlobal.historyPush(`/debug-bundle/progress/${result.jobId}`);
               })
-              .catch((err: ErrorResponse) => {
-                setCreateBundleError(err);
+              .catch((err: unknown) => {
+                setCreateBundleError(err as ErrorResponse);
               })
               .finally(() => {
                 setSubmitInProgress(false);

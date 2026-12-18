@@ -115,8 +115,8 @@ const BasicAuthComponent = () => {
     setIsLoading(true);
     await authenticationApiClient
       .loginWithUsername({ username, password, mechanism })
-      .catch((ex) => {
-        setError(ex.message);
+      .catch((ex: unknown) => {
+        setError(ex instanceof Error ? ex.message : String(ex));
       })
       .finally(() => {
         setIsLoading(false);

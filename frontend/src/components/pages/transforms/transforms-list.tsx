@@ -165,7 +165,7 @@ const columns: DataTableColumnDef<TransformMetadata>[] = [
                 });
                 transformsApi.refreshTransforms(true);
               })
-              .catch((err) => {
+              .catch((err: unknown) => {
                 showToast({
                   status: 'error',
                   title: 'Failed to delete transform',

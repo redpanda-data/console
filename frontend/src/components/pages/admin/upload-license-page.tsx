@@ -35,8 +35,8 @@ const UploadLicenseForm: FC<{
         onSuccess();
         api.listLicenses(); // refetch licenses
       })
-      .catch((err) => {
-        setErrorMessage(err.message);
+      .catch((err: unknown) => {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
       });
   };
 
@@ -61,7 +61,7 @@ const UploadLicenseForm: FC<{
                     setLicenseFile(text);
                     setDroppedFiles(acceptedFiles);
                   })
-                  .catch((err: Error) => setErrorMessage(err.message));
+                  .catch((err: unknown) => setErrorMessage(err instanceof Error ? err.message : String(err)));
               }}
               onError={(err) => {
                 // A rejected drop replaces nothing; drop the previous file so the error is about what is shown.

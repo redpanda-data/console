@@ -30,7 +30,7 @@ export default function fetchWithTimeout(
         hasSettled = true;
         resolve(result);
       },
-      (err) => {
+      (err: unknown) => {
         hasSettled = true;
         reject(err);
       }
