@@ -1,4 +1,4 @@
-import { assignDeep, substringWithEllipsis } from './utils'; // Adjust the import path as needed
+import { assignDeep, getOidcSubject, substringWithEllipsis } from './utils'; // Adjust the import path as needed
 import { describe, expect, test } from 'bun:test';
 
 describe('assignDeep', () => {
@@ -55,5 +55,25 @@ describe('substringWithEllipsis', () => {
 
   test('correctly handles an empty input string', () => {
     expect(substringWithEllipsis('', 5)).toBe('');
+  });
+});
+
+describe('getOidcSubject', () => {
+  const oidc = { debug: { metadata: { login_type: 'OIDC', subject: 'alice@example.com' } } };
+
+  test('returns the subject of the OIDC detail', () => {
+    const basic = { debug: { metadata: { login_type: 'BASIC', subject: 'bob' } } };
+    expect(getOidcSubject({ details: [basic, oidc] })).toBe('alice@example.com');
+  });
+
+  test('returns null without an OIDC detail', () => {
+    expect(getOidcSubject({})).toBeNull();
+    expect(getOidcSubject({ details: [{ debug: { metadata: { login_type: 'BASIC', subject: 'bob' } } }] })).toBeNull();
+  });
+
+  test('skips details that are not shaped like OIDC metadata', () => {
+    const malformed = [null, 'text', { debug: 'text' }, { debug: { metadata: { login_type: 'OIDC', subject: 42 } } }];
+    expect(getOidcSubject({ details: malformed })).toBeNull();
+    expect(getOidcSubject({ details: [...malformed, oidc] })).toBe('alice@example.com');
   });
 });

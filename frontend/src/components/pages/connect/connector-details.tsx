@@ -757,7 +757,7 @@ function restartConnectorLogSearch(
   const search = createMessageSearch();
   searchRef.current = search;
   executeMessageSearch(search, LOGS_TOPIC_NAME, connectorName)
-    .catch((x) => {
+    .catch((x: unknown) => {
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error('error loading connector logs', x);
     })
@@ -982,7 +982,7 @@ function executeMessageSearch(search: MessageSearch, topicName: string, connecto
   } as MessageSearchRequest;
 
   try {
-    return search.startSearch(request).catch((err) => {
+    return search.startSearch(request).catch((err: unknown) => {
       const msg = (err as Error).message ?? String(err);
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error(`error in connectorLogsMessageSearch: ${msg}`);

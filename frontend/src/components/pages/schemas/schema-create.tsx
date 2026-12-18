@@ -401,7 +401,7 @@ async function validateSchema(state: SchemaEditorStateHelper): Promise<{
       references: buildQualifiedReferences(state.references, state.context),
     })
     .catch(
-      (err): SchemaRegistryValidateSchemaResponse => ({
+      (err: unknown): SchemaRegistryValidateSchemaResponse => ({
         compatibility: { isCompatible: false },
         isValid: false,
         parsingError: String(err),

@@ -716,16 +716,19 @@ export function decodeURIComponentPercents(encodedStr: string): string {
  * Pulls the `subject` out of a permission error's details, from the entry whose
  * `login_type` is `OIDC`. Null when there is no such entry.
  */
-export function getOidcSubject(error: {
-  details?: { debug?: { metadata?: { login_type?: string; subject?: string } } }[];
-}): string | null {
-  if (!error.details) {
-    return null;
-  }
-  for (const detail of error.details) {
-    if (detail.debug?.metadata?.login_type === 'OIDC' && detail.debug.metadata.subject) {
-      return detail.debug.metadata.subject;
+export function getOidcSubject(error: { details?: readonly unknown[] }): string | null {
+  for (const detail of error.details ?? []) {
+    const metadata = isRecord(detail) && isRecord(detail.debug) ? detail.debug.metadata : undefined;
+    if (
+      isRecord(metadata) &&
+      metadata.login_type === 'OIDC' &&
+      typeof metadata.subject === 'string' &&
+      metadata.subject
+    ) {
+      return metadata.subject;
     }
   }
-  return null; // Return null if no OIDC subject is found
+  return null;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;

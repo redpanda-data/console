@@ -118,7 +118,7 @@ const useUpdatePipeline = (pipeline: Pipeline, pipelineId: string) => {
         await pipelinesApi.refreshPipelines(true);
         appGlobal.historyPush(`/rp-connect/${pipelineId}`);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         showToast({
           status: 'error',
           title: 'Failed to update pipeline',

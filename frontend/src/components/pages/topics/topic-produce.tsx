@@ -10,6 +10,7 @@
  */
 
 import { create } from '@bufbuild/protobuf';
+import { ConnectError } from '@connectrpc/connect';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from '@tanstack/react-router';
 import { Plus, X } from 'lucide-react';
@@ -449,9 +450,9 @@ const PublishTopicForm: FC<{ topicName: string }> = ({ topicName }) => {
       return;
     }
 
-    const result = await api.publishMessage(req).catch((err) => {
+    const result = await api.publishMessage(req).catch((err: unknown) => {
       setError('root.serverError', {
-        message: err.rawMessage,
+        message: ConnectError.from(err).rawMessage,
       });
     });
 

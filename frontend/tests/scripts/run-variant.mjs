@@ -202,8 +202,10 @@ if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
   const variantName = args[0];
   const rstestArgs = args.slice(1);
 
-  runVariant(variantName, rstestArgs).catch((error) => {
-    console.error(error.message);
+  try {
+    await runVariant(variantName, rstestArgs);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
-  });
+  }
 }

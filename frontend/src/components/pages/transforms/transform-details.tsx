@@ -108,7 +108,7 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
                     });
                     transformsApi.refreshTransforms(true);
                   })
-                  .catch((err) => {
+                  .catch((err: unknown) => {
                     showToast({
                       status: 'error',
                       title: 'Failed to delete transform',
@@ -447,7 +447,7 @@ function executeMessageSearch(search: MessageSearch, topicName: string, transfor
   } as MessageSearchRequest;
 
   try {
-    return search.startSearch(request).catch((err) => {
+    return search.startSearch(request).catch((err: unknown) => {
       const msg = (err as Error).message ?? String(err);
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error(`error in transformLogsMessageSearch: ${msg}`);

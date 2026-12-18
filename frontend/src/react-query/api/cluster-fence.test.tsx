@@ -370,7 +370,9 @@ describe('useFenceClusterMutation', () => {
 
     let failure: unknown;
     await act(async () => {
-      failure = await result.current.mutateAsync({ settings: reviewed, opened: openedAt(4) }).catch((error) => error);
+      failure = await result.current
+        .mutateAsync({ settings: reviewed, opened: openedAt(4) })
+        .catch((error: unknown) => error);
     });
 
     expect(calls).toEqual(['save']);

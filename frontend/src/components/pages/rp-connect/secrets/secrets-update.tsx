@@ -69,7 +69,7 @@ const RpConnectSecretUpdateContent = ({ secretId }: { secretId: string }) => {
         pipelinesApi.refreshPipelines(true);
         appGlobal.historyPush(returnToListTab);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         showToast({
           status: 'error',
           title: 'Failed to update secret',

@@ -26,8 +26,7 @@ React Doctor rules apply to new code without failing on existing issues.
 - **Waiting on existing violations**: `strict-boolean-expressions`, `no-unsafe-assignment`,
   `no-unsafe-member-access`, `no-unsafe-argument`, `no-unsafe-call`, `no-unsafe-return`,
   `no-unsafe-type-assertion`, `restrict-template-expressions`,
-  `switch-exhaustiveness-check`, `use-unknown-in-catch-callback-variable` and
-  `no-unsafe-enum-assignment`.
+  `switch-exhaustiveness-check` and `no-unsafe-enum-assignment`.
 - **Owned by another check**: Biome's `noFloatingPromises` and `noMisusedPromises` own promise
   misuse, so `no-floating-promises` is off and `no-misused-promises` skips void-return callbacks.
   Biome's `noVoid` and `useLiteralKeys` cover `no-meaningless-void-operator` and `dot-notation`.

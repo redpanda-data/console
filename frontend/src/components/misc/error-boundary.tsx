@@ -82,7 +82,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             return { infoItems: newInfoItems, decodingDone: true };
           });
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
           // Decode Error
           this.setState((prevState) => {
             const newInfoItems = [...prevState.infoItems];

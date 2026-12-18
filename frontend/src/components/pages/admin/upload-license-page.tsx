@@ -35,8 +35,8 @@ const UploadLicenseForm: FC<{
         onSuccess();
         api.listLicenses(); // refetch licenses
       })
-      .catch((err) => {
-        setErrorMessage(err.message);
+      .catch((err: unknown) => {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
       });
   };
 
@@ -61,7 +61,7 @@ const UploadLicenseForm: FC<{
                     setLicenseFile(text);
                     setDroppedFiles(acceptedFiles);
                   })
-                  .catch((err: Error) => setErrorMessage(err.message));
+                  .catch((err: unknown) => setErrorMessage(err instanceof Error ? err.message : String(err)));
               }}
               onError={() => {
                 // Dropzone reports the rejection itself. It replaces nothing, so drop the previous file too.
