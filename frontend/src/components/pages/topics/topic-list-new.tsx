@@ -114,8 +114,12 @@ function useDeleteTopic(onDeleted: () => void) {
         setTopicToDelete(null);
         onDeleted();
       })
-      .catch((err: Error) => {
-        showToast({ status: 'error', title: 'Failed to delete topic', description: err.message });
+      .catch((err: unknown) => {
+        showToast({
+          status: 'error',
+          title: 'Failed to delete topic',
+          description: err instanceof Error ? err.message : String(err),
+        });
       })
       .finally(() => setDeletionPending(false));
   };

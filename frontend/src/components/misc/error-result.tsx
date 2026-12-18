@@ -8,7 +8,7 @@ import errorBananaSlip from '../../assets/redpanda/ErrorBananaSlip.svg';
 import type { WrappedApiError } from '../../state/rest-interfaces';
 
 type ErrorResultProps = {
-  error?: ConnectError | WrappedApiError | null;
+  error?: ConnectError | WrappedApiError | Error | null;
   title?: string;
   message?: string;
 };
@@ -57,7 +57,7 @@ const getStatusCode = (code: Code): number => {
   }
 };
 
-function getErrorData(error: ConnectError | WrappedApiError) {
+function getErrorData(error: ConnectError | WrappedApiError | Error) {
   const statusCode = isConnectError(error)
     ? getStatusCode(error.code)
     : isWrappedApiError(error)

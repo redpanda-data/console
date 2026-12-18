@@ -118,7 +118,9 @@ function LargePayloadNotice({ loadLargeMessage }: { loadLargeMessage: () => Prom
         onClick={() => {
           setLoadingLargeMessage(true);
           loadLargeMessage()
-            .catch((err) => showToast({ status: 'error', title: err instanceof Error ? err.message : String(err) }))
+            .catch((err: unknown) =>
+              showToast({ status: 'error', title: err instanceof Error ? err.message : String(err) })
+            )
             .finally(() => setLoadingLargeMessage(false));
         }}
         size="sm"

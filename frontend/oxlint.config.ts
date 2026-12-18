@@ -45,6 +45,7 @@ export default defineConfig({
     'typescript/no-unsafe-unary-minus': 'error',
     'typescript/require-await': 'error',
     'typescript/no-unnecessary-type-assertion': 'error',
+    'typescript/use-unknown-in-catch-callback-variable': 'error',
 
     // Console policy (lint-rules/README.md).
     'console/no-hookless-use-function': 'error',

@@ -140,7 +140,7 @@ const RpConnectPipelinesDetailsContent = ({ pipeline, pipelineId }: { pipeline: 
                 // biome-ignore lint/suspicious/noConsole: error logging for unhandled promise rejections
                 watchPipelineUpdates(pipeline.id).catch(console.error);
               })
-              .catch((err) => {
+              .catch((err: unknown) => {
                 showToast({
                   status: 'error',
                   title: `Failed to ${isStopped ? 'start' : 'stop'} pipeline`,
@@ -169,7 +169,7 @@ const RpConnectPipelinesDetailsContent = ({ pipeline, pipelineId }: { pipeline: 
                   pipelinesApi.refreshPipelines(true);
                   appGlobal.historyPush('/connect-clusters');
                 })
-                .catch((err) => {
+                .catch((err: unknown) => {
                   showToast({
                     status: 'error',
                     title: 'Failed to delete pipeline',
