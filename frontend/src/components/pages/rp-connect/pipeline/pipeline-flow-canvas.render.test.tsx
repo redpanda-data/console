@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, rs } 
 import userEvent from '@testing-library/user-event';
 import { type EdgeProps, Position, ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import { useEffect } from 'react';
-import { render, screen, waitFor } from 'test-utils';
+import { render, screen, waitFor, within } from 'test-utils';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
@@ -464,6 +464,25 @@ output:
   });
 });
 
+// A step's latest log lines: errors, and a warning newer than any of them.
+const LOGGED = new Map([
+  [
+    'proc-0',
+    {
+      key: 'proc-0',
+      nodeId: 'proc-0',
+      path: 'root.pipeline.processors.0',
+      errors: 12,
+      warnings: 1,
+      lastTime: 2000,
+      messages: [
+        { level: 'warn' as const, text: 'slow write', count: 1, lastTime: 2000 },
+        { level: 'error' as const, text: 'cannot multiply types null', count: 12, lastTime: 1000 },
+      ],
+    },
+  ],
+]);
+
 describe('the PipelineFlowCanvas — per-step metrics', () => {
   beforeEach(() => {
     useCanvasViewPrefs.setState({ legendOpen: true });
@@ -492,6 +511,25 @@ describe('the PipelineFlowCanvas — per-step metrics', () => {
     // The footer's meaning is spoken, not only shown.
     expect(screen.getByText('380 µs · 42% described')).toHaveClass('sr-only');
     expect(screen.getByText('Line width = messages per second')).toBeInTheDocument();
+  });
+
+  it('marks a step that logged errors, with its latest error as the tooltip', async () => {
+    const user = userEvent.setup();
+    render(
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{ cards: new Map([['proc-0', metricsCard('380 µs · 42%')]]), logs: LOGGED }}
+      />
+    );
+    const mark = await screen.findByTestId('card-logged-errors');
+    expect(mark).toHaveTextContent('12');
+    expect(within(mark).getByText('12 errors, 1 warning logged')).toHaveClass('sr-only');
+    await user.hover(mark);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('12 errors, 1 warning in the latest logs');
+    // The newest error, not the newer warning.
+    expect(tooltip).toHaveTextContent('cannot multiply types null');
+    expect(tooltip).not.toHaveTextContent('slow write');
   });
 
   it('leaves the kind out of a processor card, which every step is, and keeps it on the input', async () => {

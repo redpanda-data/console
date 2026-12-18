@@ -51,6 +51,7 @@ import { useResilientParse } from './use-resilient-parse';
 import { computeGraphLayout, type FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import { buildChildrenMap, type PipelineFlowNode } from '../utils/pipeline-flow-parser';
 import type { StopConditionDraft } from '../utils/read-until';
+import type { StepErrorGroup } from '../utils/step-errors';
 import type { EditTarget } from '../utils/yaml';
 
 const PARSE_DEBOUNCE_MS = 300;
@@ -1141,6 +1142,8 @@ type CanvasCallbacks = {
   previousIds: ReadonlySet<string>;
   /** Metrics footers by node id. */
   stepCards?: ReadonlyMap<string, CardStepMetrics>;
+  /** Latest error and warning log lines by node id. */
+  stepLogs?: ReadonlyMap<string, StepErrorGroup>;
 };
 
 // Edit-mode fixes for a card's missing pieces: an empty section, a missing topic or SASL user.
@@ -1209,6 +1212,10 @@ function applyStatusMarks(data: FlowCardData, node: Node, cb: CanvasCallbacks): 
   if (cb.flashNodeIds?.has(node.id)) {
     data.flash = true;
     data.flashToken = cb.flashToken;
+  }
+  const logged = cb.stepLogs?.get(node.id);
+  if (logged) {
+    data.loggedErrors = logged;
   }
 }
 
@@ -1511,6 +1518,8 @@ export type CanvasStepMetrics = {
   edgeFlows?: (source: string, target: string) => boolean;
   /** The edge past a switch's cases, while messages take it. */
   bypass?: (switchId: string) => { width: number; label: string } | undefined;
+  /** Latest error and warning log lines by node id. */
+  logs?: ReadonlyMap<string, StepErrorGroup>;
   legend?: ReactNode;
 };
 
@@ -1667,6 +1676,7 @@ function useDecoratedNodes({
   flashNodeIds,
   flashToken,
   stepCards,
+  stepLogs,
 }: DecoratedNodesOptions): Node[] {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(new Set());
   const toggleCollapse = useCallback((nodeId: string) => {
@@ -1704,6 +1714,7 @@ function useDecoratedNodes({
       flashToken,
       previousIds: previousIdsRef.current,
       stepCards,
+      stepLogs,
     };
     return focusDimNodes(
       layoutNodes.map((node: Node) => injectNodeData(node, callbacks)),
@@ -1729,6 +1740,7 @@ function useDecoratedNodes({
     showingStale,
     focusOf,
     stepCards,
+    stepLogs,
   ]);
 
   // Record the committed node ids so the next render can tell which nodes are new.
@@ -1798,6 +1810,7 @@ export function PipelineFlowCanvas({
     flashNodeIds,
     flashToken,
     stepCards: stepMetrics?.cards,
+    stepLogs: stepMetrics?.logs,
   });
   const { measuredNodes, onNodesChange } = useMeasuredNodes(rfNodes);
 

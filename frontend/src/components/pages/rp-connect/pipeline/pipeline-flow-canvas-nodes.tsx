@@ -28,6 +28,7 @@ import {
   Repeat,
   RotateCw,
   Rows3,
+  ScrollText,
   ShieldAlert,
   ShieldCheck,
   Shuffle,
@@ -47,6 +48,7 @@ import { FLOW_CARD_WIDTH, FLOW_SPINE_HANDLE_LEFT, type FlowInsertPayload } from 
 import type { NodeMetaEntry } from '../utils/pipeline-flow-meta';
 import { type StopSlot, sectionLabel, showsStopRow } from '../utils/pipeline-flow-parser';
 import type { StopConditionDraft } from '../utils/read-until';
+import { errorCountText, type StepErrorGroup } from '../utils/step-errors';
 import type { EditTarget } from '../utils/yaml';
 
 const invisibleHandle = '!w-1.5 !h-1.5 !border-0 !bg-transparent !min-w-0 !min-h-0';
@@ -249,6 +251,8 @@ export type FlowCardData = {
   onSetStopCondition?: (draft: StopConditionDraft | null) => boolean;
   /** Per-step metrics footer (view mode, metrics on). */
   stepMetrics?: CardStepMetrics;
+  /** The step's latest error and warning log lines (view mode, metrics on). */
+  loggedErrors?: StepErrorGroup;
 };
 
 // An input's stop row, on cards and broker/sequence markers that can take a stop condition. With
@@ -450,6 +454,39 @@ const DeprecatedBadge = ({ messages }: { messages?: string[] }) =>
     </ElementTooltip>
   ) : null;
 
+// The step's latest error (or, without one, warning) log lines: a count, with the newest as its tooltip.
+const LoggedErrorsBadge = ({ group }: { group?: StepErrorGroup }) => {
+  if (!group) {
+    return null;
+  }
+  const isError = group.errors > 0;
+  const latest = group.messages.find((m) => m.level === (isError ? 'error' : 'warn'));
+  return (
+    <ElementTooltip
+      content={
+        <span className="flex max-w-xs flex-col gap-1">
+          <span className="font-medium">{errorCountText(group)} in the latest logs</span>
+          {latest ? <span className="line-clamp-4 font-mono wrap-break-word">{latest.text}</span> : null}
+        </span>
+      }
+    >
+      <span
+        className={cn(
+          'inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-2xs font-medium',
+          isError
+            ? 'border-destructive/40 bg-destructive/5 text-destructive'
+            : 'border-warning/50 bg-warning-wash text-warning'
+        )}
+        data-testid="card-logged-errors"
+      >
+        <ScrollText className="size-3" />
+        <span aria-hidden>{isError ? group.errors : group.warnings}</span>
+        <span className="sr-only">{errorCountText(group)} logged</span>
+      </span>
+    </ElementTooltip>
+  );
+};
+
 // An info-toned dot marking a node whose config differs from the last-saved pipeline.
 const UnsavedDot = ({ show }: { show?: boolean }) =>
   show ? (
@@ -481,6 +518,7 @@ const CardMarks = ({ data }: { data: FlowCardData }) => (
     {data.caseEditTarget ? null : <BranchConditionChip data={data} />}
     <LintBadge errors={data.lintErrors} />
     <DeprecatedBadge messages={data.deprecations} />
+    <LoggedErrorsBadge group={data.loggedErrors} />
     <UnsavedDot show={data.unsaved} />
     <SlowestStepBadge show={data.stepMetrics?.slowest} />
   </>
@@ -759,6 +797,7 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
           {data.labelText ? <LabelBadge className="max-w-[32%]" label={data.labelText} /> : null}
           <LintBadge errors={data.lintErrors} />
           <DeprecatedBadge messages={data.deprecations} />
+          <LoggedErrorsBadge group={data.loggedErrors} />
           <UnsavedDot show={data.unsaved} />
         </div>
         <InputStopRow data={data} isGroup />

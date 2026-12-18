@@ -82,6 +82,7 @@ import { useEgressGatewayNames } from './egress-gateway-field';
 import { storedEgressGatewayIds } from './egress-gateways';
 import { LaneToolbarSlotContext, laneToolbarStart, observeTabRow } from './lane-toolbar-slot';
 import { PipelineCommandMenu } from './pipeline-command-menu';
+import { PipelineErrorsPanel } from './pipeline-errors-panel';
 import { PipelineEditHeader, PipelineViewHeader } from './pipeline-header';
 import { PipelineStructureTree } from './pipeline-structure-tree';
 import { PipelineThroughputCard } from './pipeline-throughput-card';
@@ -118,6 +119,7 @@ import { navigateToConnectClusters } from '../utils/navigation';
 import { changedNodeIds } from '../utils/pipeline-diff';
 import { parsePipelineFlowTree, shouldOfferTemplate } from '../utils/pipeline-flow-parser';
 import { enclosingNodeId, mapLintHintsToNodes, nodeLineRanges } from '../utils/pipeline-lint';
+import type { StepBinding } from '../utils/step-metrics';
 import { useCreateModeInitialYaml } from '../utils/use-create-mode-initial-yaml';
 import { useEnrichedComponents } from '../utils/use-enriched-components';
 import { type PipelineMode, usePipelineMode } from '../utils/use-pipeline-mode';
@@ -1449,11 +1451,13 @@ function usePipelineEditorActions({
 function viewLaneTabs({
   editingDraft,
   isVisualEditorEnabled,
+  isErrorsLaneEnabled,
   goToYamlNode,
   setActiveViewLane,
 }: {
   editingDraft: boolean;
   isVisualEditorEnabled: boolean;
+  isErrorsLaneEnabled: boolean;
   goToYamlNode: () => void;
   setActiveViewLane: (lane: ViewLane) => void;
 }): LaneTab[] {
@@ -1466,6 +1470,10 @@ function viewLaneTabs({
   ];
   if (isVisualEditorEnabled) {
     viewLanes.push({ value: 'visual', label: 'Visual', onSelect: () => setActiveViewLane('visual') });
+  }
+  // Errors name the canvas steps that logged them, and a draft has logged nothing.
+  if (isVisualEditorEnabled && isErrorsLaneEnabled && !editingDraft) {
+    viewLanes.push({ value: 'errors', label: 'Errors', onSelect: () => setActiveViewLane('errors') });
   }
   return viewLanes;
 }
@@ -1505,11 +1513,11 @@ function editLaneTabs({
 
 /** Which surfaces the active lane shows. */
 function laneLayout(mode: PipelineMode, viewLane: ViewLane, editLane: EditLane, editingDraft: boolean) {
-  const isViewVisualLane = mode === 'view' && viewLane === 'visual';
+  const isViewVisualLane = mode === 'view' && (viewLane === 'visual' || viewLane === 'errors');
   const isEditVisualLane = mode !== 'view' && editLane === 'visual';
   const isEditChangesLane = mode === 'edit' && editLane === 'changes';
   return {
-    // Visual and changes lanes take the full canvas.
+    // Visual, errors and changes lanes take the full width.
     showSidebar: !(isViewVisualLane || isEditVisualLane || isEditChangesLane),
     isEditChangesLane,
     // Excludes a draft here, not just in the corrective effect below: that runs after the commit, by
@@ -1589,7 +1597,15 @@ function usePipelineLanes({
   const { pipeline, editingDraft } = server;
   const lanes = useMemo<LaneTab[]>(() => {
     if (mode === 'view') {
-      return pipeline ? viewLaneTabs({ editingDraft, isVisualEditorEnabled, goToYamlNode, setActiveViewLane }) : [];
+      return pipeline
+        ? viewLaneTabs({
+            editingDraft,
+            isVisualEditorEnabled,
+            isErrorsLaneEnabled: config.isStepMetricsEnabled,
+            goToYamlNode,
+            setActiveViewLane,
+          })
+        : [];
     }
     return editLaneTabs({
       mode,
@@ -1604,6 +1620,7 @@ function usePipelineLanes({
     pipeline,
     editingDraft,
     isVisualEditorEnabled,
+    config.isStepMetricsEnabled,
     goToYamlNode,
     setActiveViewLane,
     setActiveEditLane,
@@ -1818,6 +1835,41 @@ function stepMetricsSourceOf({ config, server }: PipelinePageModel): StepMetrics
     : undefined;
 }
 
+// Opens the Visual tab on a step: the step link's params select it once the canvas mounts.
+function useOpenStep(setActiveViewLane: (lane: ViewLane) => void) {
+  const navigate = useNavigate();
+  return useCallback(
+    (binding: StepBinding) => {
+      navigate({
+        to: '.',
+        search: (prev: Record<string, unknown>): Record<string, unknown> => ({
+          ...prev,
+          view: 'visual',
+          step: binding.path,
+          stepLabel: binding.label,
+        }),
+        replace: true,
+      })
+        // The link lands first, so the canvas mounts with it.
+        .then(() => setActiveViewLane('visual'))
+        .catch((error: unknown) => {
+          showToast({ status: 'error', title: 'Could not open the step', description: String(error) });
+        });
+    },
+    [navigate, setActiveViewLane]
+  );
+}
+
+// The view page's Errors lane, which opens a step on the Visual lane.
+function ErrorsLane({ page }: { page: PipelinePageModel }) {
+  const { config, editorState, server } = page;
+  const openStep = useOpenStep(editorState.actions.setActiveViewLane);
+  if (!(config.mode === 'view' && server.pipeline && editorState.activeViewLane === 'errors')) {
+    return null;
+  }
+  return <PipelineErrorsPanel onOpenStep={openStep} pipeline={server.pipeline} />;
+}
+
 function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
   const { config, editorState, server, saveSession, documentSession, actions, lanes } = page;
   const { mode } = config;
@@ -1867,6 +1919,7 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
             yamlContent={pipeline.configYaml}
           />
         ) : null}
+        <ErrorsLane page={page} />
         {mode !== 'view' && editorState.activeEditLane === 'visual' ? (
           <VisualEditorPanel
             componentList={server.componentList ?? ({} as ComponentList)}

@@ -264,6 +264,18 @@ function MockLogExplorer() {
 }
 
 rs.mock('components/ui/connect/log-explorer', () => ({ LogExplorer: MockLogExplorer }));
+
+// The Errors tab's read of the pipeline's latest log lines.
+let mockLogLines: unknown[] = [];
+rs.mock('react-query/api/logs', () => ({
+  useLogSearch: () => ({
+    messages: mockLogLines,
+    phase: null,
+    error: null,
+    progress: { bytesConsumed: 0, messagesConsumed: 0 },
+    refresh: () => undefined,
+  }),
+}));
 function MockAddConnectorDialog(props: {
   isOpen: boolean;
   onAddConnector?: (name: string, type: string) => void;
@@ -1170,6 +1182,49 @@ describe('the PipelinePage', () => {
 
       const canvas = await screen.findByTestId('flow-canvas');
       expect(canvas.getAttribute('data-configyaml')).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}');
+      // The Errors tab comes with per-step metrics.
+      expect(screen.queryByRole('tab', { name: 'Errors' })).not.toBeInTheDocument();
+    });
+
+    describe('the Errors lane', () => {
+      // A view page with per-step metrics on, whose logs hold one error from the output.
+      const renderWithLoggedError = () => {
+        mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+        mockIsFeatureFlagEnabled.mockImplementation(
+          (flag: string) =>
+            flag === 'enableRpcnVisualEditor' || flag === 'enablePipelineDiagrams' || flag === 'enableRpcnStepMetrics'
+        );
+        mockIsEmbedded.mockReturnValue(true);
+        mockNavigate.mockImplementation(() => Promise.resolve());
+        mockLogLines = [
+          { timestamp: 1000, value: { payload: { level: 'ERROR', message: 'write failed', path: 'root.output' } } },
+        ];
+        render(<PipelinePage />, { transport: createTransport() });
+      };
+
+      afterEach(() => {
+        mockLogLines = [];
+        mockNavigate.mockReset();
+      });
+
+      it('lists logged errors by step, and opens one on the Visual lane', async () => {
+        const user = userEvent.setup();
+        renderWithLoggedError();
+        await user.click(await screen.findByRole('tab', { name: 'Errors' }));
+        const panel = await screen.findByTestId('pipeline-errors-panel');
+        expect(panel).toHaveTextContent('stdout');
+        expect(panel).toHaveTextContent('write failed');
+
+        await user.click(screen.getByRole('button', { name: 'Show on canvas' }));
+        expect(await screen.findByTestId('flow-canvas')).toBeInTheDocument();
+        const [{ search }] = mockNavigate.mock.calls.at(-1) as [{ search: (prev: object) => object }];
+        expect(search({ serverless: 'true' })).toEqual({
+          serverless: 'true',
+          view: 'visual',
+          step: 'root.output',
+          stepLabel: undefined,
+        });
+      });
     });
 
     it('confirms before stopping a running pipeline', async () => {

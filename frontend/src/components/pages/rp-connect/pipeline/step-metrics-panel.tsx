@@ -34,8 +34,10 @@ import { Area, AreaChart, XAxis, YAxis } from 'recharts';
 import type { TimeRange } from 'utils/time-range';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
+import { StepLogsSection } from './pipeline-errors-panel';
 import type { CanvasStepMetrics } from './pipeline-flow-canvas';
 import type { CardStepMetrics } from './step-metrics-card';
+import { useStepErrors } from './use-step-errors';
 import {
   DEFAULT_STEP_METRICS_SETTINGS,
   STEP_TIME_RANGES,
@@ -1021,18 +1023,19 @@ export function stepLink(binding: StepBinding, href: string): string {
   return url.toString();
 }
 
-// Select the linked step once: a resource's own card wins over the components that reference it.
+// Select each linked step once: a resource's own card wins over the components that reference it.
 function useLinkedStep(
   initial: StepMetricsSource['initialStep'],
   bindings: Map<string, StepBinding>,
   onSelect: (nodeId: string) => void
 ) {
-  const done = useRef<boolean>(false);
+  const applied = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (done.current || !initial || bindings.size === 0) {
+    const key = initial && `${initial.path}\u0000${initial.label ?? ''}`;
+    if (!initial || applied.current === key || bindings.size === 0) {
       return;
     }
-    done.current = true;
+    applied.current = key;
     const matches = [...bindings.values()].filter(
       (b) => b.path === initial.path && (b.label ?? '') === (initial.label ?? '')
     );
@@ -1062,15 +1065,19 @@ export function useStepMetricsView({
   const state = useStepMetrics({ pipeline: source?.pipeline ?? NO_PIPELINE, yaml, nodes, settings, enabled: active });
   const canvas = useCanvasStepMetrics(state, settings);
   useLinkedStep(active ? source?.initialStep : undefined, state.bindings, onSelectNode);
+  const shown = active && state.available === true;
+  const errors = useStepErrors({ pipelineId: source?.pipeline.id ?? '', yaml, nodes, enabled: shown });
+  const withLogs = useMemo(() => (canvas ? { ...canvas, logs: errors.byNode } : undefined), [canvas, errors.byNode]);
   return {
     /** Shown: the catalog serves the queries for a deployed pipeline in view mode. */
-    shown: active && state.available === true,
+    shown,
     pipelineId: source?.pipeline.id ?? '',
     settings,
     setSettings,
     state,
     nodes,
-    canvas: active ? canvas : undefined,
+    errors,
+    canvas: active ? withLogs : undefined,
   };
 }
 
@@ -1083,14 +1090,18 @@ export function StepMetricsInspectorSection({ view, nodeId }: { view: StepMetric
     return null;
   }
   const { model } = view.state;
+  const logged = view.errors.byNode.get(nodeId);
   return (
-    <StepMetricsDetail
-      link={stepLink(binding, window.location.href)}
-      metrics={model?.byNode.get(nodeId)}
-      pipelineId={view.pipelineId}
-      routes={model ? switchRoutes(nodeId, view.nodes, model) : undefined}
-      settings={view.settings}
-      state={view.state}
-    />
+    <>
+      {logged ? <StepLogsSection group={logged} /> : null}
+      <StepMetricsDetail
+        link={stepLink(binding, window.location.href)}
+        metrics={model?.byNode.get(nodeId)}
+        pipelineId={view.pipelineId}
+        routes={model ? switchRoutes(nodeId, view.nodes, model) : undefined}
+        settings={view.settings}
+        state={view.state}
+      />
+    </>
   );
 }

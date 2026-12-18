@@ -33,7 +33,8 @@ import {
   executeRangeQuery,
   listQueries,
 } from 'protogen/redpanda/api/dataplane/v1alpha3/observability-ObservabilityService_connectquery';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
+import type { TopicMessage } from 'state/rest-interfaces';
 import { render, screen, waitFor, within } from 'test-utils';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
@@ -59,6 +60,11 @@ function MockPipelineFlowCanvas(props: {
           {card.secondary ? ` | ${card.secondary}` : ''}
         </div>
       ))}
+      {[...(props.stepMetrics?.logs ?? [])].map(([id, group]) => (
+        <div data-testid={`logs-${id}`} key={id}>
+          {group.errors}
+        </div>
+      ))}
       {props.stepMetrics?.legend ? <div data-testid="legend">{props.stepMetrics.legend}</div> : null}
       <button onClick={() => props.onSelectNode?.('proc-1', { kind: 'processor', index: 1 })} type="button">
         select-proc1
@@ -82,6 +88,18 @@ rs.mock('components/ui/yaml/yaml-editor', () => ({
 
 rs.mock('react-query/api/secret', () => ({
   useListSecretsQuery: () => ({ data: { secrets: [] } }),
+}));
+
+// The pipeline's latest log lines, as the logs topic serves them.
+let mockLogLines: TopicMessage[] = [];
+rs.mock('react-query/api/logs', () => ({
+  useLogSearch: () => ({
+    messages: mockLogLines,
+    phase: null,
+    error: null,
+    progress: { bytesConsumed: 0, messagesConsumed: 0 },
+    refresh: () => undefined,
+  }),
 }));
 
 // recharts ResponsiveContainer needs measured dimensions.
@@ -327,6 +345,66 @@ describe('per-step metrics on the Visual tab', () => {
 });
 
 // The poll clock runs on fake timers that still advance by themselves, so a poll passes on demand.
+const enrichLine = (message: string) =>
+  ({
+    timestamp: NOW - 60_000,
+    value: { payload: { level: 'ERROR', message, path: 'root.pipeline.processors.1', label: 'enrich' } },
+  }) as unknown as TopicMessage;
+
+const LINKED_PIPELINE = deployed();
+
+// The Visual tab with a link that a button moves to another step, as the Errors tab does.
+function Relinking() {
+  const [step, setStep] = useState<{ path: string; label?: string }>({
+    path: 'root.pipeline.processors.1',
+    label: 'enrich',
+  });
+  return (
+    <PipelineEditorProvider>
+      <button onClick={() => setStep({ path: 'root.pipeline.processors.0' })} type="button">
+        relink
+      </button>
+      <VisualEditorPanel
+        componentList={{} as ComponentList}
+        components={[]}
+        mode="view"
+        onYamlChange={rs.fn()}
+        stepMetrics={{ pipeline: LINKED_PIPELINE, initialStep: step }}
+        yamlContent={YAML}
+      />
+    </PipelineEditorProvider>
+  );
+}
+
+describe('logged errors and links on the Visual tab', () => {
+  beforeEach(() => {
+    rs.setSystemTime(NOW);
+    useCanvasViewPrefs.setState({ metricsDetailsOpen: false });
+    return () => {
+      mockLogLines = [];
+      rs.useRealTimers();
+    };
+  });
+
+  test('marks a step that logged errors, and lists them when it is selected', async () => {
+    mockLogLines = [enrichLine('cannot multiply types null'), enrichLine('cannot multiply types null')];
+    await selectEnrich(userEvent.setup());
+    expect(screen.getByTestId('logs-proc-1')).toHaveTextContent('2');
+    expect(screen.queryByTestId('logs-proc-0')).not.toBeInTheDocument();
+    const section = screen.getByTestId('step-logs-section');
+    expect(section).toHaveTextContent('2 errors');
+    expect(section).toHaveTextContent('cannot multiply types null');
+  });
+
+  test('selects a step linked later too', async () => {
+    const user = userEvent.setup();
+    render(<Relinking />, { transport: buildTransport(STEP_QUERIES).transport });
+    expect(await screen.findByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
+    await user.click(screen.getByRole('button', { name: 'relink' }));
+    await waitFor(() => expect(screen.getByTestId('step-metrics-share')).toHaveTextContent('≈ 2%'));
+  });
+});
+
 describe('per-step metrics as the clock moves', () => {
   beforeEach(() => {
     rs.useFakeTimers({ shouldAdvanceTime: true });

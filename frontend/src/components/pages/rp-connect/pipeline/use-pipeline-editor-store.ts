@@ -20,7 +20,7 @@ import { type RedpandaSetupResultLike, tryPatchRedpandaYaml } from '../utils/yam
 type CommandMenuFilter = 'all' | 'variables' | 'secrets' | 'topics' | 'users' | null;
 type AddConnectorType = ConnectComponentType | 'resource' | null;
 type ConnectorSection = 'input' | 'output';
-export type ViewLane = 'monitor' | 'configuration' | 'visual';
+export type ViewLane = 'monitor' | 'configuration' | 'visual' | 'errors';
 export type EditLane = 'yaml' | 'visual' | 'changes';
 
 // Canonical config YAML (plus baseline) that all views read/mutate through these actions.
