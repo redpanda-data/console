@@ -17,10 +17,14 @@ import { compareCodeUnits } from '../utils/string';
 
 rs.mock('../utils/fetch-with-timeout', () => ({ default: rs.fn() }));
 
+import { appGlobal } from './app-global';
 import { api, rolesApi, useApiStore, useRolesStore } from './backend-api';
 import type { TopicConsumer, TopicDescription, UserData } from './rest-interfaces';
 import { config } from '../config';
-import { AuthenticationMethod } from '../protogen/redpanda/api/console/v1alpha1/authentication_pb';
+import {
+  AuthenticationMethod,
+  AuthenticationService,
+} from '../protogen/redpanda/api/console/v1alpha1/authentication_pb';
 import {
   ClusterStatusService,
   GetConsoleInfoResponseSchema,
@@ -211,6 +215,46 @@ const brokerBundleStatus = (status: DebugBundleStatus_Status, jobId: string) =>
 
 const brokerBundleError = create(GetDebugBundleStatusResponse_DebugBundleBrokerStatusSchema, {
   value: { case: 'error', value: create(BundleErrorSchema, { message: 'broker unreachable' }) },
+});
+
+// A denied identity whose details may name the OIDC subject, as the backend's error details do.
+function deniedIdentityClient(subject?: string) {
+  const error = new ConnectError('permission denied', Code.PermissionDenied);
+  if (subject) {
+    error.details.push({
+      type: 'redpanda.api.common.v1.ErrorInfo',
+      value: new Uint8Array(),
+      debug: { metadata: { login_type: 'OIDC', subject } },
+    });
+  }
+  const client = createClient(
+    AuthenticationService,
+    createRouterTransport(() => undefined)
+  );
+  rs.spyOn(client, 'getIdentity').mockRejectedValue(error);
+  return client;
+}
+
+describe('refreshUserData', () => {
+  const originalClient = config.authenticationClient;
+  afterEach(() => {
+    config.authenticationClient = originalClient;
+    rs.restoreAllMocks();
+    useApiStore.setState({ userData: undefined, userDataError: null, isUserDataFetchInProgress: false });
+  });
+
+  test.each([
+    ['alice+ops@example.com', '/login?error_code=permission_denied&oidc_subject=alice%2Bops%40example.com'],
+    [undefined, '/login?error_code=permission_denied'],
+  ])('sends a denied user to the login page (OIDC subject %s)', async (subject, path) => {
+    const historyPush = rs.spyOn(appGlobal, 'historyPush').mockImplementation(() => undefined);
+    config.authenticationClient = deniedIdentityClient(subject);
+
+    await useApiStore.getState().refreshUserData();
+
+    expect(historyPush).toHaveBeenCalledWith(path);
+    expect(useApiStore.getState().userData).toBeNull();
+  });
 });
 
 describe('api debug bundle getters', () => {

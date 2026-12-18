@@ -61,7 +61,8 @@ export const WARNING_VARIANT = { danger: 'destructive', warning: 'warning', info
 const linkNotesFor = (suggestions: PrincipalSuggestion[]) => {
   const notes = new Map<string, string>();
   for (const { principal, linkName } of suggestions) {
-    notes.set(principal, notes.has(principal) ? `${notes.get(principal)}, ${linkName}` : linkName);
+    const existing = notes.get(principal);
+    notes.set(principal, existing === undefined ? linkName : `${existing}, ${linkName}`);
   }
   return notes;
 };

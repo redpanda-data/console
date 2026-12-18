@@ -180,7 +180,7 @@ const ACLFilterSection = ({ filters }: { filters: UnifiedACLFilter[] }) => {
               <ACLFilterDisplay
                 filter={filter}
                 index={index}
-                key={`acl-${filter.resourceFilter?.resourceType}-${filter.resourceFilter?.name}-${filter.accessFilter?.principal}`}
+                key={`acl-${filter.resourceFilter?.resourceType ?? ''}-${filter.resourceFilter?.name ?? ''}-${filter.accessFilter?.principal ?? ''}`}
               />
             ))}
           </div>

@@ -25,7 +25,7 @@ function formatEnabledFeatures(features: { name: string; enabled: boolean }[]): 
     return `${enabledFeatures[0]} and ${enabledFeatures[1]}`;
   }
 
-  return `${enabledFeatures.slice(0, -1).join(', ')}, and ${enabledFeatures.at(-1)}`;
+  return `${enabledFeatures.slice(0, -1).join(', ')}, and ${enabledFeatures.at(-1) ?? ''}`;
 }
 
 export default class LicenseExpiredPage extends PageComponent {

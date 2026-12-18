@@ -302,7 +302,7 @@ export const ReadScopePopover = ({
                 <Select onValueChange={(value) => onPartitionIdChange(Number(value))} value={String(partitionId)}>
                   <SelectTrigger className="w-40" testId="read-scope-partition-select">
                     <SelectValue>
-                      {(value: unknown) => (Number(value) === -1 ? 'All partitions' : `Partition ${value}`)}
+                      {(value: unknown) => (Number(value) === -1 ? 'All partitions' : `Partition ${String(value)}`)}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
