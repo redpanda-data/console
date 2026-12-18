@@ -170,6 +170,9 @@ spec:
     # refused without it, unless allowBootstrapUser is true.
     userRef: {name: connect-pipelines}
     # allowBootstrapUser: false
+    # The number of pipeline API pods, spread across nodes where possible. More keep Console's pipeline
+    # pages available when a node fails.
+    # replicas: 1
     # The pipeline API's container resources. Setting them replaces the defaults, which are these:
     # resources:
     #   requests: {cpu: 50m, memory: 64Mi}
@@ -185,20 +188,26 @@ spec:
 The operator then:
 
 - deploys the pipeline API from its own image as `<console>-pipeline-api`: a ServiceAccount, a Role and
-  RoleBinding with the permissions in [RBAC](#rbac), a ConfigMap with its config, a Deployment, a Service
-  and a NetworkPolicy that admits only Console;
+  RoleBinding with the permissions in [RBAC](#rbac), a ConfigMap with its config, a Deployment with
+  `replicas` pods spread across nodes, a Service and a NetworkPolicy that admits only Console;
+- generates a self-signed certificate for the pipeline API's Service, valid for 10 years, in the Secret
+  `<console>-pipeline-api-tls`. The pipeline API serves TLS with it, and Console trusts only it for this
+  connection. The operator replaces it 30 days before it expires, or when you delete the Secret, and then
+  restarts both;
 - creates a ClusterRole and ClusterRoleBinding, `redpanda-pipeline-api:<namespace>:<console>`, that let it
   create TokenReviews;
 - configures the pipeline API with the cluster reference, the User, the Schema Registry address of the
   cluster's Service, which pipelines get as `${REDPANDA_SCHEMA_REGISTRY_URL}`, the Kubernetes secret
   store, and Console's service account as the only caller;
-- sets Console's `redpandaConnect.kubernetes` and `secretStore.kubernetes`, and mounts a projected token
-  of Console's service account for the pipeline API.
+- sets Console's `redpandaConnect.kubernetes`, with an `https://` address, and `secretStore.kubernetes`,
+  and mounts a projected token of Console's service account for the pipeline API, and the certificate.
 
-The `PipelineAPIDeployed` condition on the `Console` is `True` once this is done. It is `False`, with a
-message, for these reasons; for all but the last, the operator deploys nothing:
+The `PipelineAPIDeployed` condition on the `Console` is `True` once this is done and a pipeline API pod is
+available. It is `False`, with a message, for these reasons; for all but `PermissionsFailed` and
+`NotReady`, the operator deploys nothing:
 
-- `ConnectControllerDisabled`: the operator does not run its Connect controller.
+- `ConnectControllerDisabled`: the operator does not run its Connect controller. Also set after
+  `spec.pipelines` is turned off while the Connect controller is off: see below.
 - `UnsupportedCluster`: no `cluster.clusterRef` to a Redpanda in the Console's namespace.
 - `UnsupportedServiceAccount`: Console runs as the `default` service account.
 - `ConflictingConfig`: `config` sets `redpandaConnect` or `secretStore`.
@@ -208,9 +217,14 @@ message, for these reasons; for all but the last, the operator deploys nothing:
 - `Invalid`: for example a `userRef` that is not a valid name.
 - `PermissionsFailed`: the operator could not create the ClusterRole and ClusterRoleBinding for
   TokenReviews; the message says why. The pipeline API is deployed, but cannot verify Console yet.
+- `NotReady`: no pipeline API pod is available yet, for example because its image cannot be pulled; its
+  Deployment's pods say why.
 
 Turning `spec.pipelines` off, or deleting the `Console`, removes all of it; `Pipeline` resources and
-pipeline secrets stay.
+pipeline secrets stay. Turn `spec.pipelines` off before you turn off the Connect controller: an operator
+without it does not watch the pipeline API's Role, RoleBinding, NetworkPolicy, ClusterRole and
+ClusterRoleBinding, so it leaves them until the Connect controller runs again. A `Console` deleted in
+the meantime leaves its ClusterRole and ClusterRoleBinding for you to delete.
 
 ## Deploy the pipeline API yourself
 
