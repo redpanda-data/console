@@ -126,7 +126,7 @@ const DetailBody = ({
     <Accordion
       className="min-h-0 flex-1 overflow-y-auto"
       multiple
-      onValueChange={(value) => onOpenSectionsChange(value as DetailSectionKey[])}
+      onValueChange={(value) => onOpenSectionsChange(value)}
       value={SECTION_KEYS.filter((key) => sections[key])}
     >
       <MetadataSection msg={msg} />

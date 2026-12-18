@@ -268,7 +268,7 @@ describe('the tab the ShadowLinkListPage opens on', () => {
     mockedUseListShadowLinksQuery.mockReturnValue(
       mockQueryResult({
         error: new ConnectError('Cluster link feature is disabled', Code.FailedPrecondition),
-      } as never)
+      })
     );
     renderWithFileRoutes(<ShadowLinkListPage />, { transport: routeLoaderTransport });
 
@@ -280,7 +280,7 @@ describe('the tab the ShadowLinkListPage opens on', () => {
   test('keeps its tabs while a list that failed loads again', async () => {
     mockFence({ available: true, known: true, phase: 'unfenced' });
     // A failed query that fetches again starts over with no data and no error.
-    mockedUseListShadowLinksQuery.mockReturnValue(mockQueryResult({ isLoading: true, isFetched: true } as never));
+    mockedUseListShadowLinksQuery.mockReturnValue(mockQueryResult({ isLoading: true, isFetched: true }));
     renderWithFileRoutes(<ShadowLinkListPage />, { transport: routeLoaderTransport });
 
     expect(await screen.findByTestId('shadowlinks-tabs')).toBeInTheDocument();

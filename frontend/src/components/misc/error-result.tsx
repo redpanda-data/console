@@ -15,18 +15,11 @@ type ErrorResultProps = {
 
 // Type guard for ConnectError
 const isConnectError = (err: unknown): err is ConnectError =>
-  err !== null &&
-  typeof err === 'object' &&
-  'code' in err &&
-  typeof (err as { code: unknown }).code === 'number' &&
-  'details' in err;
+  err !== null && typeof err === 'object' && 'code' in err && typeof err.code === 'number' && 'details' in err;
 
 // Type guard for WrappedApiError
 const isWrappedApiError = (err: unknown): err is WrappedApiError =>
-  err !== null &&
-  typeof err === 'object' &&
-  'statusCode' in err &&
-  typeof (err as { statusCode: unknown }).statusCode === 'number';
+  err !== null && typeof err === 'object' && 'statusCode' in err && typeof err.statusCode === 'number';
 
 // HTTP status codes
 const HTTP_UNAUTHORIZED = 401;

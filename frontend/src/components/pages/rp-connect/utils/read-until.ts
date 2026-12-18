@@ -406,11 +406,9 @@ export function stopRowText(
 
 // ── YAML mutation ──────────────────────────────────────────────────────────
 
-const pairKey = (pair: unknown): unknown =>
-  pair instanceof Pair && isScalar(pair.key) ? (pair.key as Scalar).value : undefined;
+const pairKey = (pair: unknown): unknown => (pair instanceof Pair && isScalar(pair.key) ? pair.key.value : undefined);
 
-const findPair = (map: YAMLMap, key: string): Pair | undefined =>
-  map.items.find((p) => pairKey(p) === key) as Pair | undefined;
+const findPair = (map: YAMLMap, key: string): Pair | undefined => map.items.find((p) => pairKey(p) === key);
 
 // The wrapper's settings, in document order ahead of its child `input` so they read first.
 const SETTING_KEYS = ['check', 'idle_timeout', 'restart_input'] as const;
@@ -518,7 +516,7 @@ function unwrapBlocker(slot: YAMLMap, inner: YAMLMap): string | undefined {
     return UNWRAP_ANCHORS;
   }
   const outerKeys = new Set(slot.items.map(pairKey).filter((k) => k !== READ_UNTIL));
-  const clashes = (inner.items as Pair[]).some((pair) => {
+  const clashes = inner.items.some((pair) => {
     const key = pairKey(pair);
     return (
       outerKeys.has(key) &&
@@ -539,7 +537,7 @@ function wrappedInput(wrapper: unknown): YAMLMap | undefined {
 function childPairsToMove(slot: YAMLMap, inner: YAMLMap): Pair[] | undefined {
   const outerKeys = new Set(slot.items.map(pairKey).filter((k) => k !== READ_UNTIL));
   const moved: Pair[] = [];
-  for (const pair of inner.items as Pair[]) {
+  for (const pair of inner.items) {
     const placement = placeChildPair(slot, pair, outerKeys);
     if (placement === 'clash') {
       return;
@@ -613,7 +611,7 @@ function mergesIn(doc: Document, map: YAMLMap, key: string, depth = 0): boolean 
     map.items.some(
       (pair) =>
         isMergePair(pair) &&
-        mergeSources(doc, (pair as Pair).value).some(
+        mergeSources(doc, pair.value).some(
           (source) => findPair(source, key) !== undefined || mergesIn(doc, source, key, depth + 1)
         )
     )

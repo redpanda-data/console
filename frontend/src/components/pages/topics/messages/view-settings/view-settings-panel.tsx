@@ -50,7 +50,7 @@ const DeserializerSelect = ({
   onChange: (encoding: PayloadEncoding) => void;
   disabled?: boolean;
 }) => (
-  <Select disabled={disabled} onValueChange={(v) => onChange(Number(v) as PayloadEncoding)} value={String(value)}>
+  <Select disabled={disabled} onValueChange={(v) => onChange(Number(v))} value={String(value)}>
     <SelectTrigger
       className="w-full"
       id={id}

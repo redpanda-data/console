@@ -42,7 +42,7 @@ export const findBestRetentionTimeUnit = (ms: number): { value: number; unit: Re
     .filter(([unit]) => unit !== 'default' && unit !== 'infinite')
     .map(([unit, factor]) => ({
       unit: unit as RetentionTimeUnit,
-      factor: factor as number,
+      factor,
     }))
     .map(({ unit, factor }) => ({
       unit,
@@ -73,7 +73,7 @@ export const findBestRetentionSizeUnit = (bytes: number): { value: number; unit:
     .filter(([unit]) => unit !== 'default' && unit !== 'infinite')
     .map(([unit, factor]) => ({
       unit: unit as RetentionSizeUnit,
-      factor: factor as number,
+      factor,
     }))
     .map(({ unit, factor }) => ({
       unit,

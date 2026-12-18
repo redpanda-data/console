@@ -44,6 +44,7 @@ export default defineConfig({
     'typescript/no-implied-eval': 'error',
     'typescript/no-unsafe-unary-minus': 'error',
     'typescript/require-await': 'error',
+    'typescript/no-unnecessary-type-assertion': 'error',
 
     // Console policy (lint-rules/README.md).
     'console/no-hookless-use-function': 'error',

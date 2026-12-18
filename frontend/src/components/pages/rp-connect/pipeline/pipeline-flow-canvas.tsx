@@ -277,8 +277,8 @@ export function PipelineMiniMap({ nodes, translateExtent }: { nodes: Node[]; tra
           if (node.parentId || color === 'transparent') {
             return null;
           }
-          const w = ((node.initialWidth ?? node.width ?? 0) as number) * scaleX;
-          const h = ((node.initialHeight ?? node.height ?? 0) as number) * scaleY;
+          const w = (node.initialWidth ?? node.width ?? 0) * scaleX;
+          const h = (node.initialHeight ?? node.height ?? 0) * scaleY;
           return (
             <rect
               height={Math.max(h, 2)}
@@ -623,8 +623,8 @@ type ScopeGeometry = { body: ScopeBounds; entry: ScopeBounds | null };
 
 function nodeRect(n: Node, measuredById: MeasuredById): ScopeBounds {
   const m = measuredById.get(n.id)?.measured;
-  const w = (m?.width ?? n.initialWidth ?? n.width ?? 0) as number;
-  const h = (m?.height ?? n.initialHeight ?? n.height ?? 0) as number;
+  const w = m?.width ?? n.initialWidth ?? n.width ?? 0;
+  const h = m?.height ?? n.initialHeight ?? n.height ?? 0;
   return { minX: n.position.x, minY: n.position.y, maxX: n.position.x + w, maxY: n.position.y + h };
 }
 
@@ -1310,7 +1310,7 @@ function useCanvasGraph(configYaml: string, editable: boolean) {
       const scope = new Set([id]);
       const queue = [id];
       while (queue.length > 0) {
-        for (const child of childrenByParent.get(queue.pop() as string) ?? []) {
+        for (const child of childrenByParent.get(queue.pop()) ?? []) {
           scope.add(child.id);
           queue.push(child.id);
         }

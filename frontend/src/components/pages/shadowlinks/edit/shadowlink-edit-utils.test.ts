@@ -77,7 +77,7 @@ const createMockShadowLink = (): ShadowLink =>
         aclFilters: [],
       }),
     }),
-  }) as ShadowLink;
+  });
 
 describe('buildDataplaneUpdateRequest', () => {
   const mockShadowLink = createMockShadowLink();

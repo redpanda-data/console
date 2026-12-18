@@ -18,7 +18,7 @@ const enriched = enrichComponentsWithConfigSchema(groundTruthComponents, groundT
 
 function getField(componentType: string, componentName: string, path: string): RawFieldSpec {
   const component = enriched.find((c) => c.type === componentType && c.name === componentName);
-  let current: RawFieldSpec | undefined = component?.config as RawFieldSpec | undefined;
+  let current: RawFieldSpec | undefined = component?.config;
   for (const segment of path.split('.')) {
     current = current?.children?.find((c) => c.name === segment);
     if (!current) {

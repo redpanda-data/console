@@ -95,7 +95,6 @@ import {
   type SchemaRegistryDeleteSubjectVersionResponse,
   type SchemaRegistryModeResponse,
   type SchemaRegistrySchemaTypesResponse,
-  type SchemaRegistrySetCompatibilityModeRequest,
   type SchemaRegistrySubject,
   type SchemaRegistrySubjectDetails,
   type SchemaRegistryValidateSchemaResponse,
@@ -833,7 +832,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
       prepareSynonyms(topicDescription.configEntries);
       set((s) => ({ topicConfig: new Map(s.topicConfig).set(topicName, topicDescription) }));
     }, addError); // 403 -> null
-    return promise as Promise<void>;
+    return promise;
   },
 
   async getTopicOffsetsByTimestamp(topicNames: string[], timestampUnixMs: number): Promise<TopicOffset[]> {
@@ -1297,10 +1296,10 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
     // Always refresh all versions, otherwise we cannot know wether or not we have to refresh with 'all,
     // If we refresh with 'latest' or specific number, we'd need to keep track of what information we're missing
     const version = 'all';
-    const rq = cachedApiRequest(
+    const rq = cachedApiRequest<SchemaRegistrySubjectDetails>(
       `${appConfig.restBasePath}/schema-registry/subjects/${encodeURIComponent(subjectName)}/versions/${version}`,
       force
-    ) as Promise<SchemaRegistrySubjectDetails>;
+    );
 
     return rq
       .then((details) => {
@@ -1380,7 +1379,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
       headers: [['Content-Type', 'application/json']],
       body: JSON.stringify({
         compatibility: mode,
-      } as SchemaRegistrySetCompatibilityModeRequest),
+      }),
     });
     return parseOrUnwrap<SchemaRegistryConfigResponse>(response, null);
   },
@@ -1405,7 +1404,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         headers: [['Content-Type', 'application/json']],
         body: JSON.stringify({
           compatibility: mode,
-        } as SchemaRegistrySetCompatibilityModeRequest),
+        }),
       }
     );
     return parseOrUnwrap<SchemaRegistryConfigResponse>(response, null);

@@ -771,7 +771,7 @@ export function mockComponentToConnectSpec(
     ...component,
     type,
     config: component.config,
-  } as ConnectComponentSpec;
+  };
 }
 
 /**

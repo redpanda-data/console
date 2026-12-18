@@ -392,7 +392,7 @@ describe('the VisualEditorPanel', () => {
 
       await user.click(screen.getByText('select-input'));
 
-      const editor = (await screen.findByTestId('node-yaml')) as HTMLTextAreaElement;
+      const editor = await screen.findByTestId<HTMLTextAreaElement>('node-yaml');
       expect(editor.value).toContain('generate');
 
       await user.clear(editor);
@@ -529,7 +529,7 @@ describe('the VisualEditorPanel', () => {
 
       // Clicking a member navigates the inspector to that output's own config editor.
       await user.click(screen.getByText('gcp_pubsub'));
-      const editor = (await screen.findByTestId('node-yaml')) as HTMLTextAreaElement;
+      const editor = await screen.findByTestId<HTMLTextAreaElement>('node-yaml');
       expect(editor.value).toContain('project: my-project');
     });
 
@@ -577,7 +577,7 @@ describe('the VisualEditorPanel', () => {
 
       // Clicking the problem selects the node — its config opens in the inspector.
       await user.click(screen.getByText('invalid input config'));
-      expect(((await screen.findByTestId('node-yaml')) as HTMLTextAreaElement).value).toContain('generate');
+      expect((await screen.findByTestId<HTMLTextAreaElement>('node-yaml')).value).toContain('generate');
       expect(screen.queryByTestId('pipeline-problems-list')).not.toBeInTheDocument();
     });
 
@@ -606,7 +606,7 @@ output:
 
       // The whole entry node opens in the inspector — not the condition-only editor ("Condition (check)"
       // is unique to it). The condition stays editable via the embedded "Routing condition" section.
-      const editor = (await screen.findByTestId('node-yaml')) as HTMLTextAreaElement;
+      const editor = await screen.findByTestId<HTMLTextAreaElement>('node-yaml');
       expect(editor.value).toContain('message: hi');
       expect(screen.queryByText('Condition (check)')).not.toBeInTheDocument();
       expect(screen.getByText('Routing condition')).toBeInTheDocument();
@@ -700,7 +700,7 @@ output:
       );
 
       await user.click(screen.getByText('select-proc0'));
-      expect(((await screen.findByTestId('node-yaml')) as HTMLTextAreaElement).value).toContain('message: hi');
+      expect((await screen.findByTestId<HTMLTextAreaElement>('node-yaml')).value).toContain('message: hi');
 
       // An in-place edit keeps proc-0 a `log`, so the selection survives.
       rerender(

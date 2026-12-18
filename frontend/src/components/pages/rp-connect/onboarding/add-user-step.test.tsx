@@ -504,7 +504,7 @@ describe('the AddUserStep', () => {
       await user.click(saTab);
 
       await waitFor(() => {
-        const nameInput = screen.getByLabelText('Service account name') as HTMLInputElement;
+        const nameInput = screen.getByLabelText<HTMLInputElement>('Service account name');
         // The generateServiceAccountName with pipelineName='my-pipe' should contain 'my-pipe'
         expect(nameInput.value).toContain('my-pipe');
       });

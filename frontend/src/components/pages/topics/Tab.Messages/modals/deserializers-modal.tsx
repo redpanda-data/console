@@ -81,7 +81,7 @@ export const DeserializersModal: FC<{
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="key-deserializer">Key Deserializer</Label>
             <Select
-              onValueChange={(val) => setKeyDeserializer(Number(val) as PayloadEncoding)}
+              onValueChange={(val) => setKeyDeserializer(Number(val))}
               value={
                 payloadEncodingPairs.some((p) => p.value === keyDeserializer)
                   ? String(keyDeserializer)
@@ -105,7 +105,7 @@ export const DeserializersModal: FC<{
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="value-deserializer">Value Deserializer</Label>
             <Select
-              onValueChange={(val) => setValueDeserializer(Number(val) as PayloadEncoding)}
+              onValueChange={(val) => setValueDeserializer(Number(val))}
               value={
                 payloadEncodingPairs.some((p) => p.value === valueDeserializer)
                   ? String(valueDeserializer)

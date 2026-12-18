@@ -450,7 +450,7 @@ const TopicList: FC = () => {
     return (
       <Alert variant="destructive">
         <AlertTitle>Failed to load topics</AlertTitle>
-        <AlertDescription>{(error as Error).message}</AlertDescription>
+        <AlertDescription>{error.message}</AlertDescription>
       </Alert>
     );
   }

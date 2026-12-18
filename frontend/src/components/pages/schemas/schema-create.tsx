@@ -359,7 +359,7 @@ async function createSchemaAndOpen(
     const subjectName = editorState.qualifiedSubjectName;
     await api
       .createSchema(subjectName, {
-        schemaType: editorState.format as SchemaTypeType,
+        schemaType: editorState.format,
         schema: editorState.schemaText,
         references: buildQualifiedReferences(editorState.references, editorState.context),
         metadata: editorState.computedMetadata,
@@ -396,17 +396,16 @@ async function validateSchema(state: SchemaEditorStateHelper): Promise<{
 
   const r = await api
     .validateSchema(state.qualifiedSubjectName, 'latest', {
-      schemaType: state.format as SchemaTypeType,
+      schemaType: state.format,
       schema: state.schemaText,
       references: buildQualifiedReferences(state.references, state.context),
     })
     .catch(
-      (err) =>
-        ({
-          compatibility: { isCompatible: false },
-          isValid: false,
-          parsingError: String(err),
-        }) as SchemaRegistryValidateSchemaResponse
+      (err): SchemaRegistryValidateSchemaResponse => ({
+        compatibility: { isCompatible: false },
+        isValid: false,
+        parsingError: String(err),
+      })
     );
 
   return {

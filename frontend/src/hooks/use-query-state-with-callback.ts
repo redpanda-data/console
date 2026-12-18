@@ -47,7 +47,7 @@ export function useQueryStateWithCallback<T, U = null>(
   const setValueFinal = useCallback(
     (newValue: T & {}) => {
       paramsRef.current.onUpdate(newValue);
-      setValue(newValue as T & {});
+      setValue(newValue);
     },
     [setValue]
   );

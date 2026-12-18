@@ -145,7 +145,7 @@ const createMockShadowLink = (): ShadowLink =>
         aclFilters: [],
       }),
     }),
-  }) as ShadowLink;
+  });
 
 /**
  * Render the edit page with all necessary providers

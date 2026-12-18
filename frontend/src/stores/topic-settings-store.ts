@@ -21,7 +21,6 @@ import type {
   PartitionOffsetOriginType,
   PreviewTagV2,
   TimestampDisplayFormat,
-  TopicDetailsSettings,
 } from '../state/ui';
 import { uiSettings } from '../state/ui';
 
@@ -215,7 +214,7 @@ export const MAX_PER_TOPIC_SETTINGS = 200;
  */
 const syncPerTopicSettingsToMobX = (state: TopicSettingsStore) => {
   // Type assertion is safe here because TopicSettings matches TopicDetailsSettings structure
-  uiSettings.perTopicSettings = state.perTopicSettings as unknown as TopicDetailsSettings[];
+  uiSettings.perTopicSettings = state.perTopicSettings;
 };
 
 export const useTopicSettingsStore = create<TopicSettingsStore>()(
