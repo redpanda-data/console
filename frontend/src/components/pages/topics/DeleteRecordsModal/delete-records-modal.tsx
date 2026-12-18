@@ -179,7 +179,9 @@ function SelectPartitionStep({
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Choose Partition…">
-                {(raw) => (raw === undefined || raw === null || raw === '' ? 'Choose Partition…' : `Partition ${raw}`)}
+                {(raw) =>
+                  raw === undefined || raw === null || raw === '' ? 'Choose Partition…' : `Partition ${String(raw)}`
+                }
               </SelectValue>
             </SelectTrigger>
             <SelectContent>

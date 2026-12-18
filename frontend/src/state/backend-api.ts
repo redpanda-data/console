@@ -427,8 +427,12 @@ function authFailureRedirect(err: IdentityError): string | null {
   // Permission denied (403) - redirect with error info
   if (err.code === Code.PermissionDenied) {
     // TODO - solve typings, provide corresponding Reason type
+    const params = new URLSearchParams({ error_code: 'permission_denied' });
     const subject = getOidcSubject(err);
-    return `/login?error_code=permission_denied&oidc_subject=${subject}`;
+    if (subject) {
+      params.set('oidc_subject', subject);
+    }
+    return `/login?${params.toString()}`;
   }
 
   return null;

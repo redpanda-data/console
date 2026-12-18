@@ -108,7 +108,7 @@ export function formatTopicList(topics: string[]): string {
   if (topics.length < 2) {
     return topics[0] ?? '';
   }
-  return `${topics.slice(0, -1).join(', ')} and ${topics.at(-1)}`;
+  return `${topics.slice(0, -1).join(', ')} and ${topics.at(-1) ?? ''}`;
 }
 
 export function startDraftConfirmBody(topics: string[], computeUnits: number): string {

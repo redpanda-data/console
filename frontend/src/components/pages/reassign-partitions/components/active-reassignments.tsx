@@ -514,7 +514,7 @@ async function changeThrottleRate(toastId: string, brokerIds: number[], value: n
     });
   } catch (err) {
     // biome-ignore lint/suspicious/noConsole: intentional console usage
-    console.error(`error in applyBandwidthThrottle: ${err}`);
+    console.error(`error in applyBandwidthThrottle: ${String(err)}`);
     updateToast(toastId, {
       status: 'error',
       description: 'Setting throttle rate... error',

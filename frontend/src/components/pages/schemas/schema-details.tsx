@@ -394,7 +394,7 @@ function useMissingVersionRedirect({
   useEffect(() => {
     if (versionNumber && !requestedVersionExists) {
       toast.warning(`Version ${versionNumber} not found`, {
-        description: `Showing version ${fallbackVersion} instead`,
+        description: fallbackVersion === undefined ? undefined : `Showing version ${fallbackVersion} instead`,
       });
       navigate({ search: { version: String(fallbackVersion) }, replace: true }).catch(reportNavigationError);
     }

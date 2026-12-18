@@ -48,7 +48,7 @@ const mapApiOptions = (
   const mode =
     fromControlplaneShadowLink(shadowLink).configurations?.schemaRegistrySyncOptions?.schemaRegistryShadowingMode;
   if (mode?.case !== 'shadowSchemaRegistryApi') {
-    throw new Error(`expected shadowSchemaRegistryApi, got ${mode?.case}`);
+    throw new Error(`expected shadowSchemaRegistryApi, got ${String(mode?.case)}`);
   }
   return mode.value;
 };

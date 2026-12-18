@@ -114,6 +114,11 @@ export default defineConfig({
           'error',
           { allowAny: false, allowBoolean: false, allowNullish: false, allowRegExp: false },
         ],
+        // Shared with ADP UI. TypeScript files only: in .mjs scripts every value is `any`.
+        'typescript/restrict-template-expressions': [
+          'error',
+          { allowAny: false, allowNever: true, allowNullish: false, allowRegExp: false },
+        ],
       },
     },
     {

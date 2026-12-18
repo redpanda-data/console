@@ -22,7 +22,7 @@ export function addServiceAccountTags(
 export function generateServiceAccountName(displayName: string, resourceType: ServiceAccountResourceType): string {
   const clusterType = config.isServerless ? 'serverless' : 'cluster';
   const sanitizedName = displayName.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  return `${clusterType}-${config.clusterId}-${resourceType}-${sanitizedName}-sa`;
+  return `${clusterType}-${config.clusterId ?? 'default'}-${resourceType}-${sanitizedName}-sa`;
 }
 
 /**
@@ -30,5 +30,5 @@ export function generateServiceAccountName(displayName: string, resourceType: Se
  */
 export function getServiceAccountNamePrefix(resourceType: ServiceAccountResourceType): string {
   const clusterType = config.isServerless ? 'serverless' : 'cluster';
-  return `${clusterType}-${config.clusterId}-${resourceType}-`;
+  return `${clusterType}-${config.clusterId ?? 'default'}-${resourceType}-`;
 }
