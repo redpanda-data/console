@@ -6,7 +6,7 @@ import { hasSubstantiveReason, parseSuppression } from '../reasons.ts';
 const CLOSING = new Set(['-end', 'enable']);
 const FORBIDDEN_TS = new Set(['ignore', 'nocheck']);
 const MISSING_REASON =
-  'Say why this suppression is safe in a few words on the directive itself (`: reason` for Biome, `-- reason` for Oxlint and ESLint, text after `@ts-expect-error`). Placeholders and filler do not count.';
+  'Say why this suppression is safe in a few words on the directive itself (`: reason` for Biome, `-- reason` for Oxlint, text after `@ts-expect-error`). Placeholders and filler do not count.';
 const FORBIDDEN =
   '`@ts-ignore` and `@ts-nocheck` are forbidden: fix the type, or use `@ts-expect-error` with a reason so the suppression fails once the error is gone.';
 
@@ -27,7 +27,7 @@ export default defineRule({
     type: 'suggestion',
     docs: {
       description:
-        'Require a stated reason on Biome, Oxlint, ESLint and `@ts-expect-error` suppressions; forbid `@ts-ignore` and `@ts-nocheck`.',
+        'Require a stated reason on Biome, Oxlint and `@ts-expect-error` suppressions; forbid `@ts-ignore` and `@ts-nocheck`.',
     },
     schema: [],
   },
