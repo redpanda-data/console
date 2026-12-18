@@ -112,9 +112,9 @@ Console's messages start with "the Redpanda Operator's pipeline API":
   the change, which the reason then says. A reason of `the pipeline API cannot verify service account
   tokens: its service account may not create tokenreviews` means the ClusterRoleBinding that lets it
   create TokenReviews went away after the pod became ready.
-- **`Console does not trust the certificate of the Redpanda Operator's pipeline API at …`**:
-  `redpandaConnect.kubernetes.tls.caFilepath` does not hold the CA that signed the pipeline API's
-  certificate, or the certificate does not name the address's hostname.
+- **`… has a certificate Console does not trust`**: `redpandaConnect.kubernetes.tls.caFilepath` does
+  not hold the CA that signed the pipeline API's certificate, or the certificate does not name the
+  address's hostname.
 - **`remote error: tls: unknown certificate authority`** or **`bad certificate`**: Console's client
   certificate is not signed by the pipeline API's `tls.clientCaFile`.
 - **The pipeline API pod is not ready**: its log says why (`not ready`), usually the Role, a missing
