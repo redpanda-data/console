@@ -46,6 +46,7 @@ export default defineConfig({
     'typescript/require-await': 'error',
     'typescript/no-unnecessary-type-assertion': 'error',
     'typescript/use-unknown-in-catch-callback-variable': 'error',
+    'typescript/no-unsafe-enum-assignment': 'error',
 
     // Console policy (lint-rules/README.md).
     'console/no-hookless-use-function': 'error',
@@ -115,6 +116,18 @@ export default defineConfig({
       files: ['src/**/*.{ts,tsx}'],
       rules: {
         'typescript/await-thenable': 'error',
+      },
+    },
+    {
+      // These fixtures build controlplane shadow links, whose types use the cloud package's own copy
+      // of the core admin v2 and ACL enums. Console can't import that copy, and both copies come from
+      // the same proto, so Console's enums have the same values.
+      files: [
+        'src/components/pages/shadowlinks/edit/build-update-request.test.ts',
+        'src/components/pages/shadowlinks/mappers/controlplane.test.ts',
+      ],
+      rules: {
+        'typescript/no-unsafe-enum-assignment': 'off',
       },
     },
     {
