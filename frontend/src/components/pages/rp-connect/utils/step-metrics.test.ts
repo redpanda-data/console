@@ -1444,16 +1444,19 @@ describe('stepCardSummary', () => {
   it('gives a step its latency and share, and the slowest its tint', () => {
     const { nodes, model } = probe();
     const summary = stepCardSummary(model.byNode.get(nodeIdAt(nodes, BRANCH_CHILD)), 'latency', 'p99');
-    expect(summary).toMatchObject({ primary: '380 µs · ≈ 42%', secondary: '50/s', tint: 'slowest' });
+    expect(summary).toMatchObject({ primary: '380 µs · 42%', tint: 'slowest' });
+    // Edge widths carry the rate, so only the description says it.
+    expect(summary.secondary).toBeUndefined();
     expect(summary.description).toContain('p99 latency 380 µs per batch');
+    expect(summary.description).toContain('50/s in');
   });
 
-  it('notes how many steps a container holds, and never tints it', () => {
+  it('says how many steps a container holds only in its description, and never tints it', () => {
     const { model } = probe();
-    expect(stepCardSummary(model.byNode.get('proc-1'), 'latency', 'p99')).toMatchObject({
-      chip: '4 steps',
-      tint: 'none',
-    });
+    const summary = stepCardSummary(model.byNode.get('proc-1'), 'latency', 'p99');
+    expect(summary).toMatchObject({ tint: 'none' });
+    expect(summary.chip).toBeUndefined();
+    expect(summary.description).toContain('includes the 4 steps it holds');
   });
 
   it('says a step without traffic has none', () => {
@@ -1521,7 +1524,7 @@ rate_limit_resources:
 
   it('follows the percentile', () => {
     const { model } = probe('mean');
-    expect(stepCardSummary(model.byNode.get('proc-0'), 'latency', 'mean').primary).toBe('7.8 µs · ≈ 3%');
+    expect(stepCardSummary(model.byNode.get('proc-0'), 'latency', 'mean').primary).toBe('7.8 µs · 3%');
   });
 
   it('says when a step has no data, and when a reference runs a shared resource', () => {

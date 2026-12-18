@@ -191,24 +191,35 @@ const LAST_PREFIX = /^Last /;
 const rangeShortLabel = (range: TimeRange): string =>
   (STEP_TIME_RANGES.find((r) => r.value === range)?.label ?? range).replace(LAST_PREFIX, '');
 
-// How fresh the numbers are, beside the button that refreshes them.
+// Whether the status says more than when the numbers were read, which the refresh button's tooltip carries.
+const isNotice = (state: StepMetricsState): boolean =>
+  state.status !== 'ready' || state.window.clamped || replicasText(state.model?.replicas) !== undefined;
+
+// How fresh the numbers are, beside the button that refreshes them. Shown only when it is a notice.
 function FreshnessStatus({ state, inTabRow }: { state: StepMetricsState; inTabRow: boolean }) {
   const text = statusText(state, useAgo(state.updatedAt));
+  const shown = isNotice(state);
   return (
     <span className={cn('flex min-w-0 items-center gap-0.5', inTabRow ? 'order-first shrink' : 'ml-auto')}>
-      <ElementTooltip content={inTabRow ? text : undefined}>
+      <ElementTooltip content={inTabRow && shown ? text : undefined}>
         <span
           aria-live="polite"
           className={cn(
             'min-w-0 truncate text-body-sm text-muted-foreground',
-            state.status === 'error' && 'text-destructive'
+            state.status === 'error' && 'text-destructive',
+            !shown && 'sr-only'
           )}
           data-testid="step-metrics-status"
         >
           {text}
         </span>
       </ElementTooltip>
-      <RefreshButton loading={state.isFetching} onClick={state.refresh} size="icon-sm" />
+      {/* A span holds the tooltip: the button is disabled while it refreshes, and would drop it. */}
+      <ElementTooltip content={shown ? undefined : text}>
+        <span className="flex">
+          <RefreshButton loading={state.isFetching} onClick={state.refresh} size="icon-sm" />
+        </span>
+      </ElementTooltip>
     </span>
   );
 }
@@ -299,25 +310,23 @@ const LatencyScale = () => (
   </div>
 );
 
-/** The metrics half of the canvas legend. */
+/** The metrics half of the canvas legend: one row. */
 export function StepMetricsLegend({ mode }: { mode: StepMetricsMode }) {
   return (
-    <>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {mode === 'latency' ? <LatencyScale /> : null}
       {mode === 'errors' ? (
         <div className="flex items-center gap-1.5">
           <Swatch border="border-destructive/60" color="var(--color-destructive)" strength={10} />
-          Has errors in the window
+          Has errors
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {mode === 'latency' ? <span>% = share of end to end</span> : null}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-1.5 w-4 shrink-0 rounded-full bg-primary" />
-          Width = msg/s
-        </span>
-      </div>
-    </>
+      {mode === 'latency' ? <span>% of end to end</span> : null}
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-block h-1.5 w-4 shrink-0 rounded-full bg-primary" />
+        Width = msg/s
+      </span>
+    </div>
   );
 }
 
@@ -369,6 +378,7 @@ export function useCanvasStepMetrics(
     return {
       cards: stepCards(bindings, model, status, settings),
       edgeWidth: model ? (source, target) => edgeWidth(edgeRate(source, target, model), model.maxRate) : undefined,
+      edgeFlows: model ? (source, target) => (edgeRate(source, target, model) ?? 0) > 0 : undefined,
       bypass: model ? (switchId) => switchBypass(switchId, model) : undefined,
       legend: <StepMetricsLegend mode={settings.mode} />,
     };

@@ -38,8 +38,9 @@ import { render, screen, waitFor, within } from 'test-utils';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
 import type { CanvasStepMetrics } from './pipeline-flow-canvas';
-import { type StepMetricsSource, stepLink } from './step-metrics-panel';
+import { type StepMetricsSource, StepMetricsToolbar, stepLink } from './step-metrics-panel';
 import { PipelineEditorProvider } from './use-pipeline-editor-store';
+import { DEFAULT_STEP_METRICS_SETTINGS, type StepMetricsState } from './use-step-metrics';
 import { VisualEditorPanel } from './visual-editor-panel';
 import type { StepBinding } from '../utils/step-metrics';
 
@@ -230,8 +231,8 @@ describe('per-step metrics on the Visual tab', () => {
   test('shows each step its own numbers, the end-to-end latency on the input, and the slowest step', async () => {
     const { instant } = renderView();
     expect(await screen.findByText('900 µs end to end | 50/s')).toHaveAttribute('data-testid', 'card-input-0');
-    expect(screen.getByTestId('card-proc-0')).toHaveTextContent('20 µs · ≈ 2% | 50/s');
-    expect(screen.getByTestId('card-proc-1')).toHaveTextContent('380 µs · ≈ 42% | 50/s');
+    expect(screen.getByTestId('card-proc-0')).toHaveTextContent('20 µs · 2%');
+    expect(screen.getByTestId('card-proc-1')).toHaveTextContent('380 µs · 42%');
     expect(screen.getByTestId('card-proc-1')).toHaveAttribute('data-slowest', 'yes');
     expect(screen.getByTestId('card-proc-0')).toHaveAttribute('data-slowest', 'no');
     expect(screen.getByTestId('step-metrics-status')).toHaveTextContent('All 2 replicas');
@@ -414,5 +415,40 @@ describe('per-step metrics when the catalog fails', () => {
     await waitFor(() => expect(screen.getByTestId('flow-canvas')).toBeInTheDocument());
     await waitFor(() => expect(screen.queryByTestId('step-metrics-toolbar')).not.toBeInTheDocument());
     expect(screen.queryByTestId('card-proc-0')).not.toBeInTheDocument();
+  });
+});
+
+describe('the metrics toolbar’s status', () => {
+  beforeEach(() => {
+    rs.useFakeTimers();
+    rs.setSystemTime(NOW);
+    return () => {
+      rs.useRealTimers();
+    };
+  });
+
+  const stateOf = (overrides: Partial<StepMetricsState>): StepMetricsState => ({
+    status: 'ready',
+    bindings: new Map(),
+    window: { seconds: 900, clamped: false },
+    updatedAt: NOW,
+    isFetching: false,
+    refresh: rs.fn(),
+    ...overrides,
+  });
+  const renderToolbar = (state: StepMetricsState) =>
+    render(<StepMetricsToolbar onSettingsChange={rs.fn()} settings={DEFAULT_STEP_METRICS_SETTINGS} state={state} />);
+
+  test('leaves when the numbers were read to the refresh button’s tooltip', () => {
+    renderToolbar(stateOf({}));
+    // Still announced, only not shown.
+    expect(screen.getByTestId('step-metrics-status')).toHaveTextContent('Updated just now');
+    expect(screen.getByTestId('step-metrics-status')).toHaveClass('sr-only');
+  });
+
+  test('shows a notice', () => {
+    renderToolbar(stateOf({ status: 'error' }));
+    expect(screen.getByTestId('step-metrics-status')).toHaveTextContent('Could not load metrics');
+    expect(screen.getByTestId('step-metrics-status')).not.toHaveClass('sr-only');
   });
 });

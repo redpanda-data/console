@@ -22,10 +22,10 @@ import {
   buildChildrenMap,
   buildResourceRefResolver,
   CASE_CONTAINER_LABELS,
-  hasStopSlot,
   mainFlowSequence,
   type PipelineFlowNode,
   sectionChildren,
+  showsStopRow,
 } from './pipeline-flow-parser';
 import { hasStepMetrics } from './step-metrics';
 import type { EditTarget } from './yaml';
@@ -84,11 +84,20 @@ export const FLOW_STOP_ROW_H = 30;
 /** The per-step metrics footer (view mode, metrics on); the node components must match this. */
 export const FLOW_METRICS_ROW_H = 30;
 
+/** What a processor card saves with metrics on, where it leaves out its kind row: that row less the name row's added top padding. */
+export const FLOW_KIND_ROW_SAVING = 16;
+
+// The node's card shows metrics: the canvas binds every such node while metrics are on.
+const metricsOn = (node: PipelineFlowNode, metricsRows: boolean): boolean => metricsRows && hasStepMetrics(node);
+
 const metricsRowHeight = (node: PipelineFlowNode, metricsRows: boolean): number =>
-  metricsRows && hasStepMetrics(node) ? FLOW_METRICS_ROW_H : 0;
+  metricsOn(node, metricsRows) ? FLOW_METRICS_ROW_H : 0;
+
+const stopRowHeight = (node: PipelineFlowNode, metricsRows: boolean): number =>
+  showsStopRow(node, metricsOn(node, metricsRows)) ? FLOW_STOP_ROW_H : 0;
 
 // Label badge and meta block are separately-padded rows; sum individually to track the rendered card.
-function labelAndMetaRowsHeight(node: PipelineFlowNode, dims: FlowDims): number {
+function labelAndMetaRowsHeight(node: PipelineFlowNode, dims: FlowDims, metricsRows: boolean): number {
   const metaRows = Math.min(
     (node.meta?.length ?? 0) +
       (node.topics && node.topics.length > 0 ? 1 : 0) +
@@ -103,18 +112,16 @@ function labelAndMetaRowsHeight(node: PipelineFlowNode, dims: FlowDims): number 
   if (metaRows > 0) {
     h += FLOW_META_BLOCK_PAD + metaRows * dims.metaRowH;
   }
-  if (hasStopSlot(node)) {
-    h += FLOW_STOP_ROW_H;
-  }
-  return h;
+  return h + stopRowHeight(node, metricsRows);
 }
 
-function leafCardHeight(node: PipelineFlowNode, dims: FlowDims): number {
+function leafCardHeight(node: PipelineFlowNode, dims: FlowDims, metricsRows: boolean): number {
   if (node.label === 'none') {
     return FLOW_PLACEHOLDER_LEAF_H;
   }
   const conditionRowH = node.caseEditTarget ? FLOW_CONDITION_ROW_H : 0;
-  return dims.leafBaseH + conditionRowH + labelAndMetaRowsHeight(node, dims);
+  const kindRowSaving = metricsOn(node, metricsRows) && node.section === 'processor' ? FLOW_KIND_ROW_SAVING : 0;
+  return dims.leafBaseH - kindRowSaving + conditionRowH + labelAndMetaRowsHeight(node, dims, metricsRows);
 }
 
 // A parallel processor container's alternatives reconverge, unlike output fans which terminate at sinks.
@@ -263,7 +270,7 @@ function addGraphCard(ctx: GraphCtx, node: PipelineFlowNode): string {
     kind: 'card',
     node,
     w: ctx.dims.cardW,
-    h: leafCardHeight(node, ctx.dims) + metricsRowHeight(node, ctx.metricsRows),
+    h: leafCardHeight(node, ctx.dims, ctx.metricsRows) + metricsRowHeight(node, ctx.metricsRows),
   });
   return node.id;
 }
@@ -298,7 +305,7 @@ function addGraphSplit(
     h:
       GRAPH_SPLIT_H +
       (node.caseEditTarget ? FLOW_CONDITION_ROW_H : 0) +
-      (hasStopSlot(node) ? FLOW_STOP_ROW_H : 0) +
+      stopRowHeight(node, ctx.metricsRows) +
       (footerAdd ? GRAPH_SPLIT_FOOTER_H : 0) +
       metricsRowHeight(node, ctx.metricsRows),
     childCount: ctx.childrenOf(node.id).length,
@@ -509,7 +516,8 @@ function emitTryCatch(tryNode: PipelineFlowNode, catchNode: PipelineFlowNode, ct
     from: tryHead,
     to: catchHead,
     type: 'error',
-    label: 'on error',
+    // With metrics on, the catch card's own "on error" says it.
+    ...(ctx.metricsRows ? {} : { label: 'on error' }),
   });
   emitTryCatchArm({ node: catchNode, head: catchHead, body: catchBody, type: 'error' }, merge, ctx);
   return { entry: tryHead, exit: merge };
@@ -725,7 +733,7 @@ function placeResources(
     placements.push({
       resource,
       x,
-      h: leafCardHeight(resource, FULL_DIMS) + metricsRowHeight(resource, metricsRows),
+      h: leafCardHeight(resource, FULL_DIMS, metricsRows) + metricsRowHeight(resource, metricsRows),
     });
     cursor = x + FULL_DIMS.cardW + RESOURCE_GAP;
   }

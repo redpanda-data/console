@@ -134,11 +134,35 @@ describe('decorateEdges for a switch bypass', () => {
       bypass: () => ({ width: 5, label: 'check failed · 6/s' }),
       edgeWidth: () => 2,
     });
-    expect(shown[0]).toMatchObject({ hidden: false, data: { label: 'check failed · 6/s', rateWidth: 5 } });
+    expect(shown[0]).toMatchObject({
+      hidden: false,
+      data: { label: 'check failed · 6/s', rateWidth: 5, flowing: true },
+    });
     // Hidden, and never sized as the switch's flow.
     const [quiet] = decorateEdges([bypass], { bypass: () => undefined, edgeWidth: () => 2 });
     expect(quiet?.hidden).toBe(true);
     expect((quiet?.data as { rateWidth?: number } | undefined)?.rateWidth).toBeUndefined();
+  });
+});
+
+describe('decorateEdges for moving edges', () => {
+  const flow = (id: string, target: string): Edge => ({ id, source: 'a', target, type: 'flowGraphEdge', data: {} });
+
+  it('moves a flow edge only while messages pass along it', () => {
+    const [busy, idle] = decorateEdges([flow('e1', 'busy'), flow('e2', 'idle')], {
+      edgeWidth: () => 2,
+      edgeFlows: (_source, target) => target === 'busy',
+    });
+    expect(busy?.data).toMatchObject({ rateWidth: 2, flowing: true });
+    expect(idle?.data).toMatchObject({ rateWidth: 2, flowing: false });
+  });
+
+  it('never moves a reference edge or an edge without metrics', () => {
+    const reference: Edge = { id: 'ref-a-r', source: 'a', target: 'r', type: 'flowGraphEdge', data: {} };
+    const [ref] = decorateEdges([reference], { edgeWidth: () => 2, edgeFlows: () => true });
+    expect((ref?.data as { flowing?: boolean } | undefined)?.flowing).toBeUndefined();
+    const [plain] = decorateEdges([flow('e1', 'busy')], {});
+    expect((plain?.data as { flowing?: boolean } | undefined)?.flowing).toBeUndefined();
   });
 });
 

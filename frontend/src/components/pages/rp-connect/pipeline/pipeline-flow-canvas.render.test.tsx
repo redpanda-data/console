@@ -11,12 +11,13 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
-import { ReactFlowProvider, useStoreApi } from '@xyflow/react';
+import { type EdgeProps, Position, ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import { useEffect } from 'react';
 import { render, screen, waitFor } from 'test-utils';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { flowEdgeTypes } from './pipeline-flow-canvas-nodes';
 import type { CardStepMetrics } from './step-metrics-card';
 
 // The merge/join node's tooltip title; matched loosely so wording tweaks don't break the test.
@@ -475,7 +476,7 @@ describe('the PipelineFlowCanvas — per-step metrics', () => {
         stepMetrics={{
           cards: new Map([
             ['input-0', metricsCard('900 µs end to end', { secondary: '50/s' })],
-            ['proc-0', metricsCard('380 µs · ≈ 42%', { tint: 'slowest', slowest: true })],
+            ['proc-0', metricsCard('380 µs · 42%', { tint: 'slowest', slowest: true })],
             ['output-0', metricsCard('2.0 µs · < 1%')],
           ]),
           legend: <span>Line width = messages per second</span>,
@@ -484,13 +485,56 @@ describe('the PipelineFlowCanvas — per-step metrics', () => {
     );
     const rows = await screen.findAllByTestId('step-metrics-row');
     expect(rows.map((row) => row.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining('900 µs end to end'), expect.stringContaining('380 µs · ≈ 42%')])
+      expect.arrayContaining([expect.stringContaining('900 µs end to end'), expect.stringContaining('380 µs · 42%')])
     );
     // Inside the slowest card's header, where it covers nothing.
     expect(screen.getByText('Slowest')).toBeInTheDocument();
     // The footer's meaning is spoken, not only shown.
-    expect(screen.getByText('380 µs · ≈ 42% described')).toHaveClass('sr-only');
+    expect(screen.getByText('380 µs · 42% described')).toHaveClass('sr-only');
     expect(screen.getByText('Line width = messages per second')).toBeInTheDocument();
+  });
+
+  it('leaves the kind out of a processor card, which every step is, and keeps it on the input', async () => {
+    const cards = new Map([
+      ['input-0', metricsCard('900 µs end to end')],
+      ['proc-0', metricsCard('380 µs · 42%')],
+      ['output-0', metricsCard('50/s written')],
+    ]);
+    render(<PipelineFlowCanvas configYaml={METRICS_PIPELINE} stepMetrics={{ cards }} />);
+    await screen.findAllByTestId('step-metrics-row');
+    expect(screen.getByText('Input')).toBeInTheDocument();
+    expect(screen.queryByText('Processor')).not.toBeInTheDocument();
+  });
+
+  it('moves an edge while messages pass along it: dots on a line, marching dashes on a dashed one', () => {
+    const FlowEdge = flowEdgeTypes.flowGraphEdge;
+    const edgeProps = {
+      id: 'e',
+      source: 'a',
+      target: 'b',
+      sourceX: 0,
+      sourceY: 0,
+      targetX: 200,
+      targetY: 0,
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
+    } as EdgeProps;
+    const drawEdge = (data: Record<string, unknown>) =>
+      render(
+        <ReactFlowProvider>
+          <svg aria-label="edge" role="img">
+            <FlowEdge {...edgeProps} data={{ tone: 'primary', rateWidth: 3, ...data }} />
+          </svg>
+        </ReactFlowProvider>
+      ).container;
+
+    expect(drawEdge({ flowing: true }).querySelector('animate[attributeName="stroke-dashoffset"]')).not.toBeNull();
+    expect(drawEdge({ flowing: false }).querySelector('animate')).toBeNull();
+    // A dimmed edge is out of the selection's story, so it keeps still.
+    expect(drawEdge({ flowing: true, dimmed: true }).querySelector('animate')).toBeNull();
+    const dashed = drawEdge({ flowing: true, dashed: true, tone: 'error' });
+    expect(dashed.querySelector('animate')).toBeNull();
+    expect(dashed.querySelector<SVGPathElement>('.react-flow__edge-path')?.style.animation).toContain('dashdraw');
   });
 
   it('collapses the legend, and keeps it collapsed next time', async () => {

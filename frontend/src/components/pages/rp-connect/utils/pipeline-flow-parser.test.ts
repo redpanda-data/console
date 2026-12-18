@@ -1,4 +1,4 @@
-import { computeGraphLayout } from './pipeline-flow-layout';
+import { computeGraphLayout, FLOW_KIND_ROW_SAVING, FLOW_METRICS_ROW_H, FLOW_STOP_ROW_H } from './pipeline-flow-layout';
 import { summarizeComponent } from './pipeline-flow-meta';
 import {
   isConfigTextEmpty,
@@ -1018,6 +1018,59 @@ function expectIndirectionRefsResolved(nodes: PipelineFlowNode[]): void {
   expect(nodes.find((n) => n.id === 'proc-0')?.resourceRef).toBe('my_proc');
   expect(nodes.find((n) => n.id === 'output-0')?.resourceRef).toBe('my_output');
 }
+
+describe('cards with metrics on', () => {
+  const GUARDED = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - try:
+        - mapping: root.a = this.n
+    - catch:
+        - log: { message: failed }
+output:
+  drop: {}
+`;
+  const STOPPED = `
+input:
+  read_until:
+    check: this.done
+    input:
+      generate: { mapping: root = 1 }
+output:
+  drop: {}
+`;
+  const layoutOf = (yaml: string, metricsRows: boolean) =>
+    computeGraphLayout(parsePipelineFlowTree(yaml).nodes, false, metricsRows);
+  const heightOf = (yaml: string, metricsRows: boolean, id: string) =>
+    layoutOf(yaml, metricsRows).rfNodes.find((n) => n.id === id)?.initialHeight ?? 0;
+  const leafId = (yaml: string, section: string) =>
+    parsePipelineFlowTree(yaml).nodes.find((n) => n.kind === 'leaf' && n.section === section)?.id ?? '';
+
+  it('leaves the kind row out of a processor card, and only a processor card', () => {
+    const processor = leafId(GUARDED, 'processor');
+    const output = leafId(GUARDED, 'output');
+    expect(heightOf(GUARDED, true, processor)).toBe(
+      heightOf(GUARDED, false, processor) + FLOW_METRICS_ROW_H - FLOW_KIND_ROW_SAVING
+    );
+    expect(heightOf(GUARDED, true, output)).toBe(heightOf(GUARDED, false, output) + FLOW_METRICS_ROW_H);
+  });
+
+  it('keeps an input card’s stop row only when it has a stop condition', () => {
+    const plain = leafId(GUARDED, 'input');
+    expect(heightOf(GUARDED, true, plain)).toBe(heightOf(GUARDED, false, plain) + FLOW_METRICS_ROW_H - FLOW_STOP_ROW_H);
+    const stopped = leafId(STOPPED, 'input');
+    expect(heightOf(STOPPED, true, stopped)).toBe(heightOf(STOPPED, false, stopped) + FLOW_METRICS_ROW_H);
+  });
+
+  it('leaves the "on error" label to the catch card', () => {
+    const errorEdge = (metricsRows: boolean) =>
+      layoutOf(GUARDED, metricsRows).rfEdges.find((e) => e.id.startsWith('error-'));
+    expect((errorEdge(false)?.data as { label?: string } | undefined)?.label).toBe('on error');
+    expect((errorEdge(true)?.data as { label?: string } | undefined)?.label).toBeUndefined();
+  });
+});
 
 describe('switch bypass edges', () => {
   const PROCESSOR_SWITCH = `

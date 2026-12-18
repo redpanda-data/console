@@ -119,6 +119,14 @@ export function hasStopSlot<T extends { section?: string; stopSlot?: StopSlot; e
   return node.section === 'input' && node.stopSlot !== undefined && node.endBehavior !== undefined;
 }
 
+/** Whether a card shows its input's stop row: with metrics on, only when it has a stop condition. */
+export function showsStopRow<T extends { section?: string; stopSlot?: StopSlot; endBehavior?: InputEndBehavior }>(
+  node: T,
+  metricsOn: boolean
+): node is T & { stopSlot: StopSlot; endBehavior: InputEndBehavior } {
+  return hasStopSlot(node) && !(metricsOn && node.stopSlot.condition === undefined);
+}
+
 export type InputEndRow = {
   id: string;
   name: string;

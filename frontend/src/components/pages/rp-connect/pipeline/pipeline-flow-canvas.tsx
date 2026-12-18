@@ -1260,6 +1260,64 @@ const LegendItem = ({ swatch, children }: { swatch: ReactNode; children: ReactNo
   </span>
 );
 
+// Shows the legend as a "Legend" button, or hides it from a chevron at the end of its first row.
+const LegendToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
+  <button
+    aria-expanded={open}
+    aria-label="Legend"
+    className={cn(
+      'flex shrink-0 items-center gap-1 rounded-md text-2xs font-semibold tracking-wide text-muted-foreground/80 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50',
+      open ? 'p-0.5' : 'px-2.5 py-1.5'
+    )}
+    onClick={onToggle}
+    type="button"
+  >
+    {open ? null : 'Legend'}
+    <span className={cn('flex transition-transform', open ? '' : '-rotate-90')}>
+      <ChevronDown className="size-3" />
+    </span>
+  </button>
+);
+
+// The legend's rows with a chevron that hides them, or the button that shows them.
+function LegendBody({
+  flags,
+  extra,
+  open,
+  setOpen,
+}: {
+  flags: LegendFlags;
+  extra?: ReactNode;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  return open ? (
+    <div className="flex flex-col gap-1.5 py-2 pr-1.5 pl-2.5">
+      {/* The toggle closes the first row rather than heading the legend: one row less. */}
+      <div className="flex items-start gap-2">
+        <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <LegendItem swatch={<LegendSwatch color="var(--color-primary)" />}>Flow</LegendItem>
+          {flags.condition ? (
+            <LegendItem swatch={<LegendChipSwatch color="var(--color-warning)" />}>Routing</LegendItem>
+          ) : null}
+          {flags.error ? (
+            <LegendItem swatch={<LegendSwatch color="var(--color-destructive)" dashed />}>Error path</LegendItem>
+          ) : null}
+          {flags.reference ? (
+            <LegendItem swatch={<LegendSwatch color="var(--color-muted-foreground)" dashed />}>
+              Uses resource
+            </LegendItem>
+          ) : null}
+        </div>
+        <LegendToggle onToggle={() => setOpen(false)} open />
+      </div>
+      {extra}
+    </div>
+  ) : (
+    <LegendToggle onToggle={() => setOpen(true)} open={false} />
+  );
+}
+
 // Explains the diagram vocabulary; only the kinds present in the current diagram are listed.
 function FlowLegend({
   flags,
@@ -1277,46 +1335,13 @@ function FlowLegend({
     // Mounted even when empty, so the first fit can see it appear.
     <div
       className={cn(
-        'nodrag nopan absolute bottom-3 left-3 z-10 flex max-w-[min(20rem,calc(100%-1.5rem))] flex-col rounded-md border border-border bg-background/90 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm',
+        'nodrag nopan absolute bottom-3 left-3 z-10 flex max-w-[min(26rem,calc(100%-1.5rem))] flex-col rounded-md border border-border bg-background/90 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm',
         empty && 'hidden'
       )}
       data-testid={empty ? undefined : 'flow-legend'}
       ref={ref}
     >
-      {empty ? null : (
-        <>
-          <button
-            aria-expanded={open}
-            className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-2xs font-semibold tracking-wide text-muted-foreground/80 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-            onClick={() => setOpen(!open)}
-            type="button"
-          >
-            Legend
-            <span className={cn('flex transition-transform', open ? '' : '-rotate-90')}>
-              <ChevronDown className="size-3" />
-            </span>
-          </button>
-          {open ? (
-            <div className="flex flex-col gap-1.5 px-2.5 pb-2">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <LegendItem swatch={<LegendSwatch color="var(--color-primary)" />}>Flow</LegendItem>
-                {flags.condition ? (
-                  <LegendItem swatch={<LegendChipSwatch color="var(--color-warning)" />}>Routing</LegendItem>
-                ) : null}
-                {flags.error ? (
-                  <LegendItem swatch={<LegendSwatch color="var(--color-destructive)" dashed />}>Error path</LegendItem>
-                ) : null}
-                {flags.reference ? (
-                  <LegendItem swatch={<LegendSwatch color="var(--color-muted-foreground)" dashed />}>
-                    Uses resource
-                  </LegendItem>
-                ) : null}
-              </div>
-              {extra}
-            </div>
-          ) : null}
-        </>
-      )}
+      {empty ? null : <LegendBody extra={extra} flags={flags} open={open} setOpen={setOpen} />}
     </div>
   );
 }
@@ -1333,6 +1358,8 @@ type DecorateEdgeOptions = {
   onSelectNode?: (nodeId: string, target: EditTarget, caseTarget?: EditTarget) => void;
   /** Stroke width of a flow edge from the messages per second it carries (metrics on). */
   edgeWidth?: (source: string, target: string) => number | undefined;
+  /** Whether messages pass along a flow edge (metrics on). */
+  edgeFlows?: (source: string, target: string) => boolean;
   /** A switch's bypass while messages take it (metrics on). */
   bypass?: CanvasStepMetrics['bypass'];
 };
@@ -1376,18 +1403,24 @@ function withLabelClick(edge: Edge, onSelectNode: DecorateEdgeOptions['onSelectN
 
 const bypassOf = (edge: Edge): string | undefined => (edge.data as { bypassOf?: string } | undefined)?.bypassOf;
 
-// A flow edge's stroke width from its rate; reference edges and bypasses keep theirs.
-function withRateWidth(edge: Edge, { edgeWidth }: DecorateEdgeOptions): Edge {
+// A flow edge's stroke width from its rate, moving while messages pass; reference edges and bypasses keep theirs.
+function withRateWidth(edge: Edge, { edgeWidth, edgeFlows }: DecorateEdgeOptions): Edge {
   const flow = !(edge.id.startsWith('ref-') || bypassOf(edge));
   const rateWidth = edgeWidth && flow ? edgeWidth(edge.source, edge.target) : undefined;
-  return rateWidth === undefined ? edge : { ...edge, data: { ...edge.data, rateWidth } };
+  if (rateWidth === undefined) {
+    return edge;
+  }
+  const flowing = edgeFlows?.(edge.source, edge.target) ?? false;
+  return { ...edge, data: { ...edge.data, rateWidth, flowing } };
 }
 
 // A switch's bypass shows only while messages take it, labelled with their rate.
 function withBypass(edge: Edge, { bypass }: DecorateEdgeOptions): Edge {
   const owner = bypassOf(edge);
   const shown = owner ? bypass?.(owner) : undefined;
-  return shown ? { ...edge, hidden: false, data: { ...edge.data, label: shown.label, rateWidth: shown.width } } : edge;
+  return shown
+    ? { ...edge, hidden: false, data: { ...edge.data, label: shown.label, rateWidth: shown.width, flowing: true } }
+    : edge;
 }
 
 // Per-render edge styling: reference edges stay faint until an endpoint is active; a selection
@@ -1475,6 +1508,7 @@ function withShownErrors<F extends { error: boolean }>(flags: F, edges: Edge[]):
 export type CanvasStepMetrics = {
   cards: ReadonlyMap<string, CardStepMetrics>;
   edgeWidth?: (source: string, target: string) => number | undefined;
+  edgeFlows?: (source: string, target: string) => boolean;
   /** The edge past a switch's cases, while messages take it. */
   bypass?: (switchId: string) => { width: number; label: string } | undefined;
   legend?: ReactNode;
@@ -1778,6 +1812,7 @@ export function PipelineFlowCanvas({
         onSlotInsert,
         onSelectNode,
         edgeWidth: stepMetrics?.edgeWidth,
+        edgeFlows: stepMetrics?.edgeFlows,
         bypass: stepMetrics?.bypass,
       }),
     [
@@ -1789,6 +1824,7 @@ export function PipelineFlowCanvas({
       onSlotInsert,
       onSelectNode,
       stepMetrics?.edgeWidth,
+      stepMetrics?.edgeFlows,
       stepMetrics?.bypass,
     ]
   );

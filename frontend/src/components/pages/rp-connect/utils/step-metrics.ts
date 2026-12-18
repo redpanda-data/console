@@ -1666,9 +1666,11 @@ export const percentText = (value: number): string => {
   return percent < 10 ? `${Number(percent.toPrecision(2))}%` : `${Math.round(percent)}%`;
 };
 
-function stepsChip(m: StepMetrics): string | undefined {
-  return m.container && m.nested > 0 ? `${m.nested} ${m.nested === 1 ? 'step' : 'steps'}` : undefined;
-}
+// A card's share: the footer drops the `≈` the panels use, since every share is one.
+const cardShare = (share: number): string => (share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`);
+
+const heldSteps = (m: StepMetrics): string | undefined =>
+  m.container && m.nested > 0 ? `the ${m.nested} ${m.nested === 1 ? 'step' : 'steps'} it holds` : undefined;
 
 const IDLE_SUMMARY: StepCardSummary = {
   primary: 'No traffic',
@@ -1700,33 +1702,41 @@ function unrankedSummary(m: StepMetrics, percentile: StepPercentile): StepCardSu
   };
 }
 
+// What a latency footer says aloud and in its tooltip, the rate included.
+function latencyDescription(
+  m: StepMetrics,
+  percentile: StepPercentile,
+  shown: { latency: string; share?: string; chip?: string }
+): string {
+  const held = heldSteps(m);
+  return [
+    `${percentileLabel(percentile)} latency ${shown.latency} per batch`,
+    isEstimated(m, percentile) ? 'estimated from the steps it holds' : undefined,
+    shown.share ? `${shown.share} of end to end` : undefined,
+    held ? `includes ${held}` : undefined,
+    shown.chip ? `handles ${shown.chip}` : undefined,
+    `${formatRate(m.rateIn ?? m.rateOut)} in`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 function latencySummary(m: StepMetrics, percentile: StepPercentile): StepCardSummary {
   const unranked = unrankedSummary(m, percentile);
   if (unranked) {
     return unranked;
   }
-  const estimated = isEstimated(m, percentile);
-  const latency = `${estimated ? '≈ ' : ''}${formatLatency(m.latency[percentile])}`;
-  const rate = formatRate(m.rateIn ?? m.rateOut);
-  const pct = percentileLabel(percentile);
-  const share = m.share === undefined ? undefined : formatShare(m.share);
-  // A step that handles few messages says so: it counts for less of the end to end.
-  const chip = stepsChip(m) ?? (stepWeight(m, percentile) < 1 ? `${percentText(m.reach ?? 1)} of msgs` : undefined);
+  const latency = `${isEstimated(m, percentile) ? '≈ ' : ''}${formatLatency(m.latency[percentile])}`;
+  const share = m.share === undefined ? undefined : cardShare(m.share);
+  // A step that handles few messages says so: it counts for less of the end to end. Edge widths
+  // carry the rate, so the footer leaves it to the description.
+  const chip = !heldSteps(m) && stepWeight(m, percentile) < 1 ? `${percentText(m.reach ?? 1)} of msgs` : undefined;
   return {
     primary: share ? `${latency} · ${share}` : latency,
-    secondary: rate,
     ...(chip ? { chip } : {}),
     tone: 'default',
     tint: m.tier,
-    description: [
-      `${pct} latency ${latency} per batch`,
-      estimated ? 'estimated from the steps it holds' : undefined,
-      share ? `${share} of end to end` : undefined,
-      chip ? `includes ${chip}` : undefined,
-      `${rate} in`,
-    ]
-      .filter(Boolean)
-      .join(', '),
+    description: latencyDescription(m, percentile, { latency, share, chip }),
   };
 }
 
@@ -1757,8 +1767,13 @@ function endpointSummary(m: StepMetrics, kind: 'input' | 'output'): StepCardSumm
     return pairSummary(`${formatRate(m.rateIn)} in`, `${formatRate(m.rateOut)} written`, change);
   }
   const text = `${formatRate(m.rateOut)} ${kind === 'input' ? 'read' : 'written'}`;
-  const chip = stepsChip(m);
-  return { primary: text, ...(chip ? { chip } : {}), tone: 'default', tint: 'none', description: text };
+  const held = heldSteps(m);
+  return {
+    primary: text,
+    tone: 'default',
+    tint: 'none',
+    description: held ? `${text}, including ${held}` : text,
+  };
 }
 
 function throughputSummary(m: StepMetrics): StepCardSummary {

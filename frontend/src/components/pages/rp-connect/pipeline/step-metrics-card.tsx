@@ -12,7 +12,6 @@
 import { ElementTooltip } from 'components/misc/element-tooltip';
 import { Badge } from 'components/redpanda-ui/components/badge';
 import { cn } from 'components/redpanda-ui/lib/utils';
-import { Gauge } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
 import { FLOW_METRICS_ROW_H } from '../utils/pipeline-flow-layout';
@@ -62,9 +61,6 @@ export const StepMetricsRow = ({ metrics }: { metrics?: CardStepMetrics }) => {
         style={{ height: FLOW_METRICS_ROW_H, ...TINT_STYLE[metrics.tint] }}
       >
         <span aria-hidden className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="flex shrink-0 opacity-60">
-            <Gauge className="size-3.5" />
-          </span>
           <span className={cn('min-w-0 truncate', strong ? 'font-semibold' : 'font-medium')}>{metrics.primary}</span>
           {metrics.chip ? (
             <span className="shrink-0 rounded border border-border/70 bg-background/70 px-1 text-2xs leading-4 text-muted-foreground">

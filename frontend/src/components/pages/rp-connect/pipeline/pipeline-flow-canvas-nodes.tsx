@@ -35,8 +35,8 @@ import {
   TriangleAlert,
   Workflow,
 } from 'lucide-react';
-import { motion } from 'motion/react';
-import { useEffect, useRef } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { type CSSProperties, useEffect, useRef } from 'react';
 import { pluralize, pluralizeWithNumber } from 'utils/string';
 
 import { type CardStepMetrics, SlowestStepBadge, StepMetricsRow, stepMetricsBorder } from './step-metrics-card';
@@ -45,7 +45,7 @@ import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { InputEndBehavior } from '../utils/input-end-behavior';
 import { FLOW_CARD_WIDTH, FLOW_SPINE_HANDLE_LEFT, type FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import type { NodeMetaEntry } from '../utils/pipeline-flow-meta';
-import { hasStopSlot, type StopSlot, sectionLabel } from '../utils/pipeline-flow-parser';
+import { type StopSlot, sectionLabel, showsStopRow } from '../utils/pipeline-flow-parser';
 import type { StopConditionDraft } from '../utils/read-until';
 import type { EditTarget } from '../utils/yaml';
 
@@ -251,9 +251,10 @@ export type FlowCardData = {
   stepMetrics?: CardStepMetrics;
 };
 
-// An input's stop row, on cards and broker/sequence markers that can take a stop condition.
+// An input's stop row, on cards and broker/sequence markers that can take a stop condition. With
+// metrics on, the canvas's run picker says how it ends, so only a stop condition earns the row.
 const InputStopRow = ({ data, isGroup }: { data: FlowCardData; isGroup?: boolean }) =>
-  hasStopSlot(data) ? (
+  showsStopRow(data, data.stepMetrics !== undefined) ? (
     <StopRow
       effective={data.endBehavior}
       isGroup={isGroup}
@@ -473,10 +474,26 @@ const LabelBadge = ({ label, className }: { label?: string; className?: string }
     </Badge>
   ) : null;
 
+// The marks beside a card's kind, or beside its name when the kind row is left out.
+const CardMarks = ({ data }: { data: FlowCardData }) => (
+  <>
+    {/* Non-case condition info stays an inline chip; a switch case's condition uses the row above. */}
+    {data.caseEditTarget ? null : <BranchConditionChip data={data} />}
+    <LintBadge errors={data.lintErrors} />
+    <DeprecatedBadge messages={data.deprecations} />
+    <UnsavedDot show={data.unsaved} />
+    <SlowestStepBadge show={data.stepMetrics?.slowest} />
+  </>
+);
+
 // A leaf component card. The whole card is the click target; editing happens in the inspector rail.
+// With metrics on, the header is plain so latency heat is the card's only colour, and a processor
+// leaves out its kind (every step is one); FLOW_KIND_ROW_SAVING in the layout must match.
 const ComponentCard = ({ data }: { data: FlowCardData }) => {
   const kindLabel = sectionLabel(data.section);
   const accent = SECTION_ACCENT[data.section ?? ''];
+  const metricsOn = data.stepMetrics !== undefined;
+  const showKind = !(metricsOn && data.section === 'processor');
   return (
     <div
       className={cn(
@@ -487,26 +504,24 @@ const ComponentCard = ({ data }: { data: FlowCardData }) => {
     >
       {/* Routing condition at the TOP — the editable condition is the first, most obvious click target. */}
       {data.caseEditTarget ? <ConditionRow data={data} selected={data.conditionSelected} /> : null}
-      <div className="border-b border-border/60" style={headerTintStyle(accent)}>
-        <div className="flex items-center gap-1.5 px-3 pt-2 pb-1">
-          <span
-            className="shrink-0 text-body-sm font-medium tracking-wide uppercase"
-            style={accent ? { color: accent } : undefined}
-          >
-            {kindLabel}
-          </span>
-          {/* Non-case condition info stays an inline chip; a switch case's condition uses the row above. */}
-          {data.caseEditTarget ? null : <BranchConditionChip data={data} />}
-          <LintBadge errors={data.lintErrors} />
-          <DeprecatedBadge messages={data.deprecations} />
-          <UnsavedDot show={data.unsaved} />
-          <SlowestStepBadge show={data.stepMetrics?.slowest} />
-        </div>
-        <div className="flex w-full items-center gap-2 px-3 pb-2.5 text-left">
+      <div className="border-b border-border/60" style={metricsOn ? undefined : headerTintStyle(accent)}>
+        {showKind ? (
+          <div className="flex items-center gap-1.5 px-3 pt-2 pb-1">
+            <span
+              className="shrink-0 text-body-sm font-medium tracking-wide uppercase"
+              style={accent ? { color: accent } : undefined}
+            >
+              {kindLabel}
+            </span>
+            <CardMarks data={data} />
+          </div>
+        ) : null}
+        <div className={cn('flex w-full items-center gap-2 px-3 pb-2.5 text-left', !showKind && 'pt-2.5')}>
           <LogoTile name={data.label} />
           <ElementTooltip content={data.label}>
             <span className="min-w-0 flex-1 truncate text-body font-semibold">{data.label}</span>
           </ElementTooltip>
+          {showKind ? null : <CardMarks data={data} />}
         </div>
       </div>
       {data.labelText ? (
@@ -722,7 +737,11 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
       >
         {/* Routing condition at the TOP, as on leaf cards. */}
         {data.caseEditTarget ? <ConditionRow data={data} selected={data.conditionSelected} /> : null}
-        <div className="flex cursor-pointer items-center gap-2.5 px-3 py-2" style={headerTintStyle(accent)}>
+        {/* With metrics on, only an error path keeps its tint, as leaf cards leave theirs out. */}
+        <div
+          className="flex cursor-pointer items-center gap-2.5 px-3 py-2"
+          style={data.stepMetrics && !isError ? undefined : headerTintStyle(accent)}
+        >
           <ControlFlowIconTile accent={accent} Icon={Icon} />
           <span className="flex min-w-0 flex-1 flex-col">
             <ElementTooltip content={descriptor}>
@@ -847,6 +866,8 @@ type FlowGraphEdgeData = {
   ghost?: boolean;
   /** Stroke width from the messages per second it carries (metrics on). */
   rateWidth?: number;
+  /** Messages pass along it (metrics on), so it moves. */
+  flowing?: boolean;
 };
 
 type FlowPoint = { x: number; y: number };
@@ -934,6 +955,48 @@ function graphEdgeGeometry(endpoints: EdgeEndpoints, d: FlowGraphEdgeData | unde
   return { path, label: { x, y }, insert: { x, y } };
 }
 
+// Edge motion: light dots drift along a solid edge, a dashed one's dashes march. Slow on purpose.
+const FLOW_DOT_GAP = 32;
+const FLOW_DOT_SPEED = 28;
+// One dash period, the distance React Flow's `dashdraw` keyframes move a dash.
+const FLOW_DASH = '6 4';
+const FLOW_DASH_SPEED = '0.6s';
+
+// The dots: the edge's path again, dotted by round caps on zero-length dashes, its offset animated.
+const FlowParticles = ({ path, width }: { path: string; width: number }) => (
+  <path
+    aria-hidden
+    d={path}
+    fill="none"
+    pointerEvents="none"
+    stroke="var(--color-background)"
+    strokeDasharray={`0 ${FLOW_DOT_GAP}`}
+    strokeLinecap="round"
+    strokeOpacity={0.75}
+    strokeWidth={Math.max(1.5, width * 0.55)}
+  >
+    <animate
+      attributeName="stroke-dashoffset"
+      dur={`${FLOW_DOT_GAP / FLOW_DOT_SPEED}s`}
+      from={FLOW_DOT_GAP}
+      repeatCount="indefinite"
+      to={0}
+    />
+  </path>
+);
+
+function edgeDash(
+  d: FlowGraphEdgeData | undefined,
+  moving: boolean
+): Pick<CSSProperties, 'strokeDasharray' | 'animation'> {
+  if (!d?.dashed) {
+    return {};
+  }
+  return moving
+    ? { strokeDasharray: FLOW_DASH, animation: `dashdraw ${FLOW_DASH_SPEED} linear infinite` }
+    : { strokeDasharray: '6 5' };
+}
+
 // Every edge in the Dagre DAG, routed through Dagre's waypoints so lines avoid nodes. No
 // arrowheads — the left-to-right layout already reads as direction.
 function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data }: EdgeProps) {
@@ -942,8 +1005,10 @@ function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, tar
     { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition },
     d
   );
+  const reducedMotion = useReducedMotion();
   const tone: LinkTone = d?.tone ?? 'muted';
   const width = (d?.rateWidth ?? 3) + (d?.emphasized ? 1 : 0);
+  const moving = Boolean(d?.flowing && !d.dimmed && !reducedMotion);
   return (
     <>
       <BaseEdge
@@ -951,10 +1016,11 @@ function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, tar
         style={{
           stroke: edgeStroke(d, tone),
           strokeWidth: width,
-          strokeDasharray: d?.dashed ? '6 5' : undefined,
           opacity: edgeOpacity(d),
+          ...edgeDash(d, moving),
         }}
       />
+      {moving && !d?.dashed ? <FlowParticles path={path} width={width} /> : null}
       {d?.label ? (
         <LinkLabel
           d={{ label: d.label, dimmed: d.dimmed }}
