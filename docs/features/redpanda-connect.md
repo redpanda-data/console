@@ -135,7 +135,7 @@ Console's messages start with "the Redpanda Operator's pipeline API":
     --set enterprise.licenseSecretRef.name=redpanda-license \
     --set enterprise.licenseSecretRef.key=license \
     --set connectController.image.repository=docker.redpanda.com/redpandadata/connect \
-    --set connectController.image.tag=4.123.0
+    --set connectController.image.tag=4.124.0
   ```
 
   The `connectController.image` settings make pipelines run the Connect version the pipeline API's
