@@ -44,10 +44,11 @@ function HealthSummary({ health, signal }: { health: PipelineHealth; signal: Pip
   );
 }
 
+// Muted text vanishes on the tooltip's fill, so terms dim instead; a long path wraps.
 const DetailRow = ({ term, children }: { term: string; children: string }) => (
   <>
-    <dt className="text-muted-foreground">{term}</dt>
-    <dd className="tabular-nums">{children}</dd>
+    <dt className="whitespace-nowrap opacity-75">{term}</dt>
+    <dd className="wrap-anywhere tabular-nums">{children}</dd>
   </>
 );
 
@@ -67,7 +68,7 @@ function HealthDetail({ health }: { health: PipelineHealth }) {
           <DetailRow term="Slowest step">{`${stepName(slowest)} · ≈ ${formatLatency(slowest.nsPerMessage)} per message`}</DetailRow>
         ) : null}
       </dl>
-      <span className="text-muted-foreground">Last 5 minutes</span>
+      <span className="opacity-75">Last 5 minutes</span>
     </div>
   );
 }
