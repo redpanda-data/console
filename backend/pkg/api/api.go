@@ -38,6 +38,7 @@ import (
 	"github.com/redpanda-data/console/backend/pkg/git"
 	"github.com/redpanda-data/console/backend/pkg/license"
 	loggerpkg "github.com/redpanda-data/console/backend/pkg/logger"
+	tlspkg "github.com/redpanda-data/console/backend/pkg/tls"
 	"github.com/redpanda-data/console/backend/pkg/version"
 )
 
@@ -204,6 +205,7 @@ func (api *API) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("new HTTP server: %w", err)
 	}
+	tlspkg.ApplyTLSPolicyToServer(srv.Server)
 	api.server = srv
 
 	// need this to make gRPC protocol work
