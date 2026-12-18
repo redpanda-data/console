@@ -472,7 +472,7 @@ function hasNonEmptySasl(obj: unknown): boolean {
     return sasl.length > 0;
   }
   if (typeof sasl === 'object') {
-    return Object.keys(sasl as object).length > 0;
+    return Object.keys(sasl).length > 0;
   }
   return false;
 }
@@ -659,7 +659,7 @@ function isErroredCheck(check: unknown): boolean {
 function caseRouting(check: unknown): Pick<PipelineFlowNode, 'condition' | 'isDefault' | 'isErrorPath'> {
   const hasCheck = typeof check === 'string' && check !== '';
   return {
-    condition: hasCheck ? (check as string) : undefined,
+    condition: hasCheck ? check : undefined,
     isDefault: hasCheck ? undefined : true,
     isErrorPath: isErroredCheck(check) ? true : undefined,
   };
@@ -1158,9 +1158,7 @@ function buildInputSection(nodes: PipelineFlowNode[], config: ParsedYamlConfig):
   const sectionId = 'section-input';
   nodes.push({ id: sectionId, kind: 'section', label: 'input', section: 'input' });
   const parsed =
-    config.input && typeof config.input === 'object'
-      ? parseInputNodes(config.input as Record<string, unknown>, sectionId, config)
-      : [];
+    config.input && typeof config.input === 'object' ? parseInputNodes(config.input, sectionId, config) : [];
   if (parsed.length > 0) {
     nodes.push(...parsed);
   } else {
@@ -1175,7 +1173,7 @@ function buildProcessorSection(nodes: PipelineFlowNode[], config: ParsedYamlConf
   }
   const sectionId = 'section-processors';
   nodes.push({ id: sectionId, kind: 'section', label: 'processors', section: 'processor' });
-  nodes.push(...parseProcessorNodes(config.pipeline.processors as Record<string, unknown>[], sectionId));
+  nodes.push(...parseProcessorNodes(config.pipeline.processors, sectionId));
 }
 
 function buildResourceSection(nodes: PipelineFlowNode[], config: ParsedYamlConfig): void {
@@ -1192,9 +1190,7 @@ function buildOutputSection(nodes: PipelineFlowNode[], config: ParsedYamlConfig)
   const sectionId = 'section-output';
   nodes.push({ id: sectionId, kind: 'section', label: 'output', section: 'output' });
   const parsed =
-    config.output && typeof config.output === 'object'
-      ? parseOutputNodes(config.output as Record<string, unknown>, sectionId, config)
-      : [];
+    config.output && typeof config.output === 'object' ? parseOutputNodes(config.output, sectionId, config) : [];
   if (parsed.length > 0) {
     nodes.push(...parsed);
   } else {

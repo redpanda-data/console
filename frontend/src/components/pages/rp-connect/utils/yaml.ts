@@ -258,7 +258,7 @@ const mergeScanner = (doc: Document.Parsed, newConfigObject: Partial<ConnectConf
 
   // Keep the scanner's name wrapper (`scanner: { csv: {…} }`). A default-less spec yields an
   // undefined inner config, which the serializer would drop along with the key — normalize to {}.
-  const scannerName = Object.keys(newConfigObject as Record<string, unknown>)[0];
+  const scannerName = Object.keys(newConfigObject)[0];
   if (!scannerName) {
     return;
   }

@@ -44,7 +44,7 @@ export function mergePrincipals(
     ) {
       principals.push({
         name: g.principalName,
-        principalType: g.principalType as 'User' | 'Group',
+        principalType: g.principalType,
         isScramUser: scramUserNames.has(g.principalName),
       });
     }

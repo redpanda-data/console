@@ -190,7 +190,7 @@ const useTemplateForm = (template: PipelineTemplate) => {
     }
     lastAppliedTemplateId.current = template.id;
     if (!form.formState.isDirty) {
-      form.reset(defaultValues as FormValues);
+      form.reset(defaultValues);
     }
   }, [isComponentsLoading, components, defaultValues, form, template.id]);
 
@@ -208,7 +208,7 @@ export const TemplateFormPanel = forwardRef<TemplateFormPanelHandle, TemplateFor
       const { [PIPELINE_NAME_FIELD]: pipelineName, ...slotValues } = values;
       return stitchTemplateYaml({
         template,
-        values: slotValues as Record<string, string>,
+        values: slotValues,
         pipelineName: pipelineName?.trim() || template.defaultPipelineName,
       });
     };

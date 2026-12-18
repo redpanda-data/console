@@ -1066,7 +1066,7 @@ cache_resources:
       expect((data('fanout-output-switch-1') as { label?: string }).label).toBeUndefined();
 
       const nodes = computeGraphLayout(parsePipelineFlowTree(ENRICHMENT).nodes).rfNodes;
-      const nodeData = (id: string) => nodes.find((n) => n.id === id)?.data as Record<string, unknown> | undefined;
+      const nodeData = (id: string) => nodes.find((n) => n.id === id)?.data;
       expect(nodeData('output-switch-0')).toMatchObject({ condition: 'errored()', isErrorPath: true });
       expect(nodeData('output-switch-1')).toMatchObject({ isDefault: true });
       // The condition is editable from the node — its chip carries the switchCase edit target.

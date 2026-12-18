@@ -27,7 +27,7 @@ export function getOverrides(): FeatureFlagOverrides {
     }
     const parsed = JSON.parse(raw) as unknown;
     if (parsed && typeof parsed === 'object') {
-      return parsed as FeatureFlagOverrides;
+      return parsed;
     }
     return {};
   } catch {
@@ -85,7 +85,7 @@ function installFeatureFlagAccessor(): void {
   if (accessorInstalled) {
     return;
   }
-  baseFlags = { ...(config.featureFlags ?? FEATURE_FLAGS) } as Record<FeatureFlagKey, boolean>;
+  baseFlags = { ...(config.featureFlags ?? FEATURE_FLAGS) };
 
   Object.defineProperty(config, 'featureFlags', {
     configurable: true,
@@ -105,7 +105,7 @@ function installFeatureFlagAccessor(): void {
       return merged;
     },
     set(next: Record<FeatureFlagKey, boolean> | undefined): void {
-      baseFlags = { ...(next ?? FEATURE_FLAGS) } as Record<FeatureFlagKey, boolean>;
+      baseFlags = { ...(next ?? FEATURE_FLAGS) };
     },
   });
   accessorInstalled = true;
