@@ -28,14 +28,15 @@ function applyResponsiveColumnVisibility<TData extends RowData>(
     let changed = false;
     const next = { ...current };
     for (const { columnId, hideBelowPx } of rules) {
-      if (!table.getColumn(columnId)) {
+      if (table.getColumn(columnId) === undefined) {
         continue;
       }
       const visible = width >= hideBelowPx;
-      if ((current[columnId] ?? true) !== visible) {
-        next[columnId] = visible;
-        changed = true;
+      if ((current[columnId] ?? true) === visible) {
+        continue;
       }
+      next[columnId] = visible;
+      changed = true;
     }
     return changed ? next : current;
   });
@@ -49,7 +50,7 @@ export function useDataTableResponsiveColumns<TData extends RowData>(
   table: DataTableInstance<TData, unknown>,
   containerRef: RefObject<HTMLElement | null>,
   rules: readonly DataTableResponsiveColumnRule[]
-): void {
+) {
   const tableRef = useRef(table);
   const rulesRef = useRef(rules);
   const rulesKey = JSON.stringify(rules);
@@ -65,7 +66,7 @@ export function useDataTableResponsiveColumns<TData extends RowData>(
   useLayoutEffect(
     function observeDataTableWidth() {
       const container = containerRef.current;
-      if (!container || rulesRef.current.length === 0) {
+      if (container === null || rulesRef.current.length === 0) {
         return;
       }
 
@@ -82,7 +83,9 @@ export function useDataTableResponsiveColumns<TData extends RowData>(
         applyResponsiveColumnVisibility(tableRef.current, rulesRef.current, width);
       });
       observer.observe(container);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+      };
     },
     [containerRef, rulesKey]
   );
