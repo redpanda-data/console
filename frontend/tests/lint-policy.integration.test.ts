@@ -1,18 +1,18 @@
-import { spawnSync } from 'bun';
+import { afterAll, beforeAll, expect, test } from '@rstest/core';
 
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { compareCodeUnits } from '../src/utils/string';
 
-// Each fixture is linted through `bun run lint:policy` in an OS-temp project whose
-// config extends the checked-in one, so the real script, config and plugin run.
+// Each fixture is linted through `bun run lint:oxlint` in an OS-temp project whose
+// config re-exports the checked-in one, so the real script, config and plugin run.
 type Fixture = { file: string; source: string; reports: string[] };
 type Diagnostic = { code?: string; message: string; severity: string; filename: string };
-type PolicyRun = { exitCode: number; stderr: string; files: number; diagnostics: Diagnostic[] };
+type PolicyRun = { exitCode: number | null; stderr: string; files: number; diagnostics: Diagnostic[] };
 
-const frontendRoot = fileURLToPath(new URL('../', import.meta.url));
+const frontendRoot = process.cwd();
 const H = 'no-hookless-use-function';
 const W = 'no-real-time-wait-in-tests';
 const P = 'no-polling-loop-in-tests';
@@ -27,10 +27,12 @@ const times = (rule: string, count: number) => Array.from({ length: count }, () 
 const suppressions: Fixture[] = [
   {
     file: 'suppression-missing.tsx',
-    reports: times(S, 7),
+    reports: times(S, 8),
     source: `
 // biome-ignore lint/suspicious/noExplicitAny:
 export type Loose = any;
+// biome-ignore lint/style/noRestrictedImports(${'🌐'.repeat(6)}/x/y): todo
+export const other = 1;
 // biome-ignore lint/style/useConst: <explanation>
 export let mutable = 1;
 /* biome-ignore-all lint/complexity/noVoid: todo */
@@ -54,7 +56,7 @@ export const other: number = /* @ts-ignore */ 'text';
   },
   {
     file: 'suppression-directives.tsx',
-    reports: times(S, 3),
+    reports: [...times(S, 2), 'eslint(no-warning-comments)', N],
     source: `
 // oxlint-disable-next-line console/no-native-title-tooltip
 export const First = () => <span title="Copied" />;
@@ -76,9 +78,9 @@ export type Loose = any;
 export const typed: number = 'text';
 // oxlint-disable-next-line console/no-native-title-tooltip -- the third-party widget reads this attribute
 export const Widget = () => <span title="Copied" />;
-/* eslint-disable console/no-native-title-tooltip -- legacy embed markup mirrors the vendor snippet */
+/* oxlint-disable console/no-native-title-tooltip -- legacy embed markup mirrors the vendor snippet */
 export const Legacy = () => <span title="Vendor" />;
-/* eslint-enable console/no-native-title-tooltip */
+/* oxlint-enable console/no-native-title-tooltip */
 export const prose = '// @ts-ignore and /* biome-ignore lint/x: */ are fixture text';
 export const template = \`
   // oxlint-disable-next-line console/no-native-title-tooltip
@@ -523,7 +525,7 @@ test.skip('renames a connector', async () => {});
 test.describe.skip('connectors', () => {});
 test.todo('covers the empty state');
 test.fixme('edits a connector', async () => {});
-test('skips at runtime', async () => { test.skip(); });
+test('skips at runtime', () => { test.skip(); });
 test.skipIf(true)('static condition', async () => {});
 `,
   },
@@ -636,7 +638,7 @@ const promises: Fixture[] = [
   {
     file: 'src/promise-source.ts',
     reports: [],
-    source: 'export async function shouldInclude(topic: string) { return topic.length > 0; }',
+    source: 'export function shouldInclude(topic: string) { return Promise.resolve(topic.length > 0); }',
   },
   {
     file: 'tests/promise-misuse.spec.ts',
@@ -666,7 +668,7 @@ export async function filterTopics(topics: string[]) {
 
 const arrays: Fixture[] = [
   {
-    file: 'array-misuse.ts',
+    file: 'src/array-misuse.test.ts',
     reports: ['no-array-delete', 'no-for-in-array'],
     source: `
 export function removeTopic(topics: string[], index: number) {
@@ -679,16 +681,205 @@ export function removeTopic(topics: string[], index: number) {
   },
 ];
 
-const clusters = { suppressions, tooltips, hooks, waits, clocks, skips, helpers, promises, arrays };
+const stockRules: Fixture[] = [
+  {
+    file: 'headers.ts',
+    reports: ['oxc(const-comparisons)'],
+    source: 'export const keep = (h: { key: string; value: string }) => h.value || h.value;',
+  },
+  {
+    file: 'headers-valid.ts',
+    reports: [],
+    source: 'export const keep = (h: { key: string; value: string }) => h.key || h.value;',
+  },
+  {
+    file: 'tooling.ts',
+    reports: ['no-implied-eval', 'no-misused-spread', 'no-unsafe-unary-minus'],
+    source: `
+export function defer() { setTimeout('save()', 0); }
+export const chars = (text: string) => [...text];
+export const negate = (text: string) => -text;
+`,
+  },
+  {
+    file: 'tooling-valid.ts',
+    reports: [],
+    source: `
+export function defer(save: () => void) { setTimeout(save, 0); }
+export const chars = (text: string) => Array.from(text);
+export const negate = (value: number) => -value;
+`,
+  },
+  {
+    file: 'src/sorting.test.ts',
+    reports: ['require-array-sort-compare'],
+    source: 'export const sorted = [1, 21, 3].sort();',
+  },
+  {
+    file: 'src/sorting-valid.test.ts',
+    reports: [],
+    source: 'export const sorted = [1, 21, 3].sort((a, b) => a - b);',
+  },
+  {
+    file: 'src/model.ts',
+    reports: [
+      'no-unsafe-class-instance-assignment',
+      'no-generated-empty-object-type',
+      'related-getter-setter-pairs',
+      'restrict-plus-operands',
+    ],
+    source: `
+class Broker { id = 0; }
+export const broker: Broker = { id: 2 };
+export type Empty = Pick<Broker, never>;
+export class Counter { get value(): number { return 5; } set value(x: string) {} }
+export const add = (n: number, enabled: boolean) => n + enabled;
+`,
+  },
+  {
+    file: 'src/model-valid.ts',
+    reports: [],
+    source: `
+class Broker { id = 0; }
+export const broker: Broker = new Broker();
+export type Identifier = Pick<Broker, 'id'>;
+export class Counter { get value(): number { return 5; } set value(x: number) {} }
+export const add = (n: number, enabled: boolean) => n + Number(enabled);
+`,
+  },
+  {
+    file: 'load.ts',
+    reports: ['unicorn(no-await-in-promise-methods)'],
+    source: 'export async function load(a: Promise<number>, b: Promise<number>) { return Promise.all([await a, b]); }',
+  },
+  {
+    file: 'load-valid.ts',
+    reports: [],
+    source: 'export async function load(a: Promise<number>, b: Promise<number>) { return Promise.all([a, b]); }',
+  },
+  {
+    file: 'loops.ts',
+    reports: ['eslint(no-unreachable-loop)', 'eslint(no-unmodified-loop-condition)'],
+    source: `
+export function first(xs: string[]) { for (const x of xs) { return x; } }
+export function retry(count: number) { while (count > 0) { start(); } }
+declare function start(): void;
+`,
+  },
+  {
+    file: 'loops-valid.ts',
+    reports: [],
+    source: `
+export function first(xs: string[]) { return xs[0]; }
+export function retry(count: number) { while (count > 0) { start(); count -= 1; } }
+declare function start(): void;
+`,
+  },
+  {
+    file: 'replace-all.ts',
+    reports: ['oxc(bad-replace-all-arg)'],
+    source: `export const normalize = (text: string) => text.replaceAll(/x/, 'y');`,
+  },
+  {
+    file: 'replace-all-valid.ts',
+    reports: [],
+    source: `export const normalize = (text: string) => text.replaceAll(/x/g, 'y');`,
+  },
+  {
+    file: 'src/type-aware.ts',
+    reports: ['await-thenable'],
+    source: 'export async function invalidAwait() { await 42; }',
+  },
+  {
+    file: 'src/type-aware-excluded.test.ts',
+    reports: [],
+    source: 'export async function runnerSpecificTypes() { await 42; }',
+  },
+  {
+    file: 'src/type-aware-valid.ts',
+    reports: [],
+    source: `
+export async function complete() { await Promise.resolve(); }
+`,
+  },
+];
+// Rules shared with ADP UI's Oxlint config.
+const adpRules: Fixture[] = [
+  {
+    file: 'src/adp-shared.ts',
+    reports: [
+      'no-duplicate-type-constituents',
+      'no-redundant-type-constituents',
+      'require-array-sort-compare',
+      'require-await',
+      'return-await',
+      'unicorn(no-invalid-fetch-options)',
+      'unicorn(no-new-array)',
+      'unicorn(no-useless-fallback-in-spread)',
+      'unicorn(prefer-string-starts-ends-with)',
+    ],
+    source: `
+export const isApi = (path: string) => /^\\/api/.test(path);
+export const ping = () => fetch('/ping', { method: 'GET', body: 'x' });
+export const slots = (count: number) => new Array(count);
+export const merge = (base: object, extra?: object) => ({ ...base, ...(extra ?? {}) });
+export type Id = string | string;
+export type Anything = unknown | null;
+export const names = (list: string[]) => list.toSorted();
+export async function size(text: string) { return text.length; }
+export async function read(load: () => Promise<number>) { try { return load(); } catch { return 0; } }
+`,
+  },
+  {
+    file: 'src/adp-shared-valid.ts',
+    reports: [],
+    source: `
+export const isApi = (path: string) => path.startsWith('/api');
+export const ping = () => fetch('/ping', { method: 'POST', body: 'x' });
+export const slots = (count: number) => Array.from({ length: count }, () => 0);
+export const merge = (base: object, extra?: object) => ({ ...base, ...extra });
+export type Id = string;
+export type Anything = unknown;
+export const names = (list: string[]) => list.toSorted((left, right) => left.localeCompare(right));
+export function size(text: string) { return text.length; }
+export async function read(load: () => Promise<number>) { try { return await load(); } catch { return 0; } }
+`,
+  },
+  {
+    file: 'adp-blanket-directive.ts',
+    reports: ['unicorn(no-abusive-eslint-disable)'],
+    source: `
+// oxlint-disable-next-line -- the vendored snippet trips several checks
+export const sorted = [3, 1].sort();
+`,
+  },
+];
+const clusters = {
+  suppressions,
+  tooltips,
+  hooks,
+  waits,
+  clocks,
+  skips,
+  helpers,
+  promises,
+  arrays,
+  stockRules,
+  adpRules,
+};
 const fixtures = [...Object.values(clusters).flat(), scopeControl];
 let project = '';
 let mixed: PolicyRun;
-let clean: PolicyRun;
 
-function copyTsconfigs(directory: string) {
+function copyConfigs(directory: string) {
   for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
     copyFileSync(join(frontendRoot, name), join(directory, name));
   }
+  symlinkSync(join(frontendRoot, 'lint-rules'), join(directory, 'lint-rules'), 'dir');
+  writeFileSync(
+    join(directory, 'oxlint.config.ts'),
+    `export { default } from ${JSON.stringify(join(frontendRoot, 'oxlint.config.ts'))};\n`
+  );
 }
 
 function createProject() {
@@ -696,8 +887,7 @@ function createProject() {
   const { scripts } = JSON.parse(readFileSync(join(frontendRoot, 'package.json'), 'utf8'));
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
   writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, scripts }));
-  writeFileSync(join(directory, '.oxlintrc.json'), JSON.stringify({ extends: [join(frontendRoot, '.oxlintrc.json')] }));
-  copyTsconfigs(directory);
+  copyConfigs(directory);
   for (const fixture of fixtures) {
     mkdirSync(dirname(join(directory, fixture.file)), { recursive: true });
     writeFileSync(join(directory, fixture.file), fixture.source);
@@ -706,28 +896,32 @@ function createProject() {
 }
 
 function runPolicy(files: string[]): PolicyRun {
-  const result = spawnSync([process.execPath, 'run', 'lint:policy', '--', '--format', 'json', ...files], {
+  const result = spawnSync('bun', ['run', 'lint:oxlint', '--', '--format', 'json', ...files], {
     cwd: project,
-    stdout: 'pipe',
-    stderr: 'pipe',
+    encoding: 'utf8',
   });
-  const stderr = result.stderr.toString();
-  const output = result.stdout.toString();
-  const report = JSON.parse(output.slice(output.indexOf('{')));
-  return { exitCode: result.exitCode, stderr, files: report.number_of_files, diagnostics: report.diagnostics };
+  if (result.error) {
+    throw result.error;
+  }
+  const report = JSON.parse(result.stdout);
+  return {
+    exitCode: result.status,
+    stderr: result.stderr,
+    files: report.number_of_files,
+    diagnostics: report.diagnostics,
+  };
 }
 
 function reportsFor(run: PolicyRun, file: string) {
   return run.diagnostics
     .filter((diagnostic) => diagnostic.filename === file)
     .map((diagnostic) => diagnostic.code?.replace(RULE_CODE, '$1') ?? `uncoded: ${diagnostic.message}`)
-    .sort();
+    .toSorted(compareCodeUnits);
 }
 
 beforeAll(() => {
   project = createProject();
   mixed = runPolicy(fixtures.map((fixture) => fixture.file));
-  clean = runPolicy(fixtures.filter((fixture) => fixture.reports.length === 0).map((fixture) => fixture.file));
 });
 
 afterAll(() => {
@@ -736,7 +930,10 @@ afterAll(() => {
 
 test.each(Object.entries(clusters))('%s fixtures report exactly the expected policy rules', (_name, cases) => {
   const actual = cases.map((fixture) => ({ file: fixture.file, reports: reportsFor(mixed, fixture.file) }));
-  const expected = cases.map((fixture) => ({ file: fixture.file, reports: fixture.reports.toSorted() }));
+  const expected = cases.map((fixture) => ({
+    file: fixture.file,
+    reports: fixture.reports.toSorted(compareCodeUnits),
+  }));
   expect(actual).toEqual(expected);
 });
 
@@ -748,6 +945,7 @@ test('fails the script with error-severity diagnostics after linting every fixtu
 });
 
 test('keeps test-only rules out of product code and passes the negative controls cleanly', () => {
+  const clean = runPolicy(fixtures.filter((fixture) => fixture.reports.length === 0).map((fixture) => fixture.file));
   expect(reportsFor(mixed, scopeControl.file)).toEqual([]);
   expect(clean.diagnostics).toEqual([]);
   expect(clean.files).toBe(fixtures.filter((fixture) => fixture.reports.length === 0).length);

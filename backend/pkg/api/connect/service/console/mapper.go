@@ -84,6 +84,20 @@ func rpcPublishMessagePayloadOptionsToSerializeInput(po *v1alpha.PublishMessageP
 	return input
 }
 
+// rpcHeadersToKgo keeps empty header values empty. Proto3 leaves empty bytes off the wire, so
+// they arrive as nil, and franz-go writes a nil header value as null.
+func rpcHeadersToKgo(headers []*v1alpha.KafkaRecordHeader) []kgo.RecordHeader {
+	recordHeaders := make([]kgo.RecordHeader, 0, len(headers))
+	for _, h := range headers {
+		value := h.GetValue()
+		if value == nil {
+			value = []byte{}
+		}
+		recordHeaders = append(recordHeaders, kgo.RecordHeader{Key: h.GetKey(), Value: value})
+	}
+	return recordHeaders
+}
+
 func rpcCompressionTypeToKgoCodec(compressionType v1alpha.CompressionType) []kgo.CompressionCodec {
 	switch compressionType {
 	case v1alpha.CompressionType_COMPRESSION_TYPE_UNCOMPRESSED, v1alpha.CompressionType_COMPRESSION_TYPE_UNSPECIFIED:

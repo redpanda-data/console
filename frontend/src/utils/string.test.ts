@@ -10,6 +10,7 @@
  */
 
 import {
+  compareCodeUnits,
   formatFieldLabel,
   getTextPreview,
   getUserInitials,
@@ -153,5 +154,20 @@ describe('getUserInitials', () => {
   test('should uppercase initials', () => {
     expect(getUserInitials('john doe')).toBe('JD');
     expect(getUserInitials('ALICE SMITH')).toBe('AS');
+  });
+});
+
+describe('compareCodeUnits', () => {
+  test('orders strings by UTF-16 code unit, like the default sort', () => {
+    expect(['b', 'B', 'a', 'Z', 'é', '10', '9', 'a'].toSorted(compareCodeUnits)).toEqual([
+      '10',
+      '9',
+      'B',
+      'Z',
+      'a',
+      'a',
+      'b',
+      'é',
+    ]);
   });
 });

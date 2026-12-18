@@ -21,7 +21,6 @@ import (
 	commonv1alpha1 "buf.build/gen/go/redpandadata/common/protocolbuffers/go/redpanda/api/common/v1alpha1"
 	"connectrpc.com/connect"
 	"github.com/dop251/goja"
-	"github.com/twmb/franz-go/pkg/kgo"
 
 	apierrors "github.com/redpanda-data/console/backend/pkg/api/connect/errors"
 	"github.com/redpanda-data/console/backend/pkg/api/httptypes"
@@ -135,15 +134,7 @@ func (api *Service) PublishMessage(
 ) (*connect.Response[v1alpha.PublishMessageResponse], error) {
 	msg := req.Msg
 
-	recordHeaders := make([]kgo.RecordHeader, 0, len(req.Msg.GetHeaders()))
-	for _, h := range req.Msg.GetHeaders() {
-		recordHeaders = append(
-			recordHeaders, kgo.RecordHeader{
-				Key:   h.GetKey(),
-				Value: h.GetValue(),
-			},
-		)
-	}
+	recordHeaders := rpcHeadersToKgo(msg.GetHeaders())
 
 	keyInput := rpcPublishMessagePayloadOptionsToSerializeInput(msg.GetKey())
 	valueInput := rpcPublishMessagePayloadOptionsToSerializeInput(msg.GetValue())

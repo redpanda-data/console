@@ -33,6 +33,7 @@ import {
   searchableText,
 } from './connect-command-palette-utils';
 import { ConnectorLogo } from './connector-logo';
+import { compareCodeUnits } from '../../../../utils/string';
 import type { ConnectComponentSpec, ConnectComponentType, ExtendedConnectComponentSpec } from '../types/schema';
 import { asciidocToMarkdown, markdownToPlainText } from '../utils/asciidoc';
 import { getCategoryDisplayName } from '../utils/categories';
@@ -396,7 +397,7 @@ function usePaletteSearch(catalog: PaletteCatalog, query: string, allowedTypes?:
         types.add(component.type);
       }
     }
-    return [...types].sort();
+    return [...types].sort(compareCodeUnits);
   }, [q, results, allowedTypes, pickable, typeAllowed, searchIndex]);
 
   return { q, results, outOfScopeTypes, deprecatedMatch };

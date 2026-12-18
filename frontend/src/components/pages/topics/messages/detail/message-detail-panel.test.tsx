@@ -71,7 +71,7 @@ function DetailPresentationHarness() {
     msg: message,
     onClose: () => setOpen(false),
     onExpandedChange: setExpanded,
-    loadLargeMessage: async () => undefined,
+    loadLargeMessage: () => Promise.resolve(),
     expandButtonRef,
     fallbackFocusRef,
   };

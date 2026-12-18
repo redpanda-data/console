@@ -254,3 +254,19 @@ func TestToProtoRecordPayload(t *testing.T) {
 		})
 	}
 }
+
+func TestRPCHeadersToKgo(t *testing.T) {
+	headers := rpcHeadersToKgo([]*v1alpha.KafkaRecordHeader{
+		{Key: "trace", Value: []byte("abc")},
+		{Key: "empty"},
+		{Key: "trace", Value: []byte{}},
+	})
+
+	assert.Len(t, headers, 3)
+	assert.Equal(t, []string{"trace", "empty", "trace"}, []string{headers[0].Key, headers[1].Key, headers[2].Key})
+	assert.Equal(t, []byte("abc"), headers[0].Value)
+	for _, h := range headers[1:] {
+		assert.NotNil(t, h.Value, "a nil value is produced as a null header")
+		assert.Empty(t, h.Value)
+	}
+}

@@ -57,3 +57,11 @@ export const getUserInitials = (displayName: string | undefined | null): string 
 
   return (firstInitial + lastInitial).toUpperCase();
 };
+
+/** Default `Array#sort` order for strings (UTF-16 code units), as an explicit comparator. */
+export function compareCodeUnits(left: string, right: string): number {
+  if (left < right) {
+    return -1;
+  }
+  return left > right ? 1 : 0;
+}

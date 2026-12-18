@@ -43,6 +43,8 @@ import {
 import { getClusterFenceStatus } from 'protogen/redpanda/api/dataplane/v1/cluster_fence-ClusterFenceService_connectquery';
 import { connectQueryWrapper } from 'test-utils';
 
+import { compareCodeUnits } from '../../utils/string';
+
 const flags = rs.hoisted(() => ({ enableClusterFencing: true }));
 const host = rs.hoisted(() => ({ embedded: true }));
 const transports = rs.hoisted(() => ({
@@ -404,23 +406,24 @@ describe('useShadowLinkTopology', () => {
       await settled(result);
       await waitFor(() => expect(result.current?.clusterName).toBe('prod-us-east-1'));
       expect(result.current).toMatchObject({ readers: [], sources: {}, readersIncomplete: false });
-      expect([...calls].sort()).toEqual(['GetCluster prod', 'ListShadowLinks']);
+      expect([...calls].toSorted(compareCodeUnits)).toEqual(['GetCluster prod', 'ListShadowLinks']);
     });
   });
 });
 
-describe('readPeerClusterFence', () => {
-  const failingWith = (code: Code) => {
-    transports.peers.set(
-      PROD_CONSOLE,
-      createRouterTransport(({ rpc }) => {
-        rpc(getClusterFenceStatus, () => {
-          throw new ConnectError('refused', code);
-        });
-      })
-    );
-  };
+/** The peer Console refuses every fence read with `code`. */
+const failingWith = (code: Code) => {
+  transports.peers.set(
+    PROD_CONSOLE,
+    createRouterTransport(({ rpc }) => {
+      rpc(getClusterFenceStatus, () => {
+        throw new ConnectError('refused', code);
+      });
+    })
+  );
+};
 
+describe('readPeerClusterFence', () => {
   beforeEach(() => {
     transports.peers.clear();
     transports.peerCalls.length = 0;
@@ -502,6 +505,15 @@ describe('readPeerClusterFence', () => {
     );
     const failure = await readPeerClusterFence(PROD_CONSOLE, undefined, 5).catch((error: unknown) => error);
     expect((failure as PeerFenceReadError).reason).toBe('timeout');
+  });
+
+  test('passes a cancelled read’s error through rather than reading it as a fence', async () => {
+    failingWith(Code.Unimplemented);
+    const controller = new AbortController();
+    controller.abort();
+    const failure = await readPeerClusterFence(PROD_CONSOLE, controller.signal).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ConnectError);
+    expect(failure).not.toBeInstanceOf(PeerFenceReadError);
   });
 
   test('has nothing to read without a Console URL', async () => {

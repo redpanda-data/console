@@ -231,7 +231,7 @@ const userStep: { submission: unknown; props: Record<string, unknown> } = { subm
 function MockAddUserStep({ ref, ...props }: Record<string, unknown> & { ref?: React.Ref<unknown> }) {
   userStep.props = props;
   React.useImperativeHandle(ref, () => ({
-    triggerSubmit: async () => ({ success: true, data: userStep.submission }),
+    triggerSubmit: () => Promise.resolve({ success: true, data: userStep.submission }),
     isPending: false,
   }));
   return React.createElement('div', { 'data-testid': 'add-user-step' });
@@ -324,7 +324,12 @@ rs.mock('sonner', () => {
   const actual = rs.requireActual<typeof import('sonner')>('sonner');
   return {
     ...actual,
-    toast: { ...actual.toast, success: rs.fn(), error: rs.fn(), warning: rs.fn(), info: rs.fn() },
+    toast: Object.assign(actual.toast.bind(null), actual.toast, {
+      success: rs.fn(),
+      error: rs.fn(),
+      warning: rs.fn(),
+      info: rs.fn(),
+    }),
   };
 });
 
