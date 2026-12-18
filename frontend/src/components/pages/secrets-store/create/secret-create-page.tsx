@@ -32,7 +32,7 @@ import { CreateSecretRequestSchema } from 'protogen/redpanda/api/dataplane/v1/se
 import { useEffect } from 'react';
 import { Controller, type Resolver, useFieldArray, useForm } from 'react-hook-form';
 import { useCreateSecretMutation, useListSecretsQuery } from 'react-query/api/secret';
-import { uiState } from 'state/ui-state';
+import { setPageHeader } from 'state/ui-state';
 import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 import { base64ToUInt8Array, encodeBase64 } from 'utils/utils';
 
@@ -60,10 +60,10 @@ export const SecretCreatePage = () => {
   });
 
   useEffect(() => {
-    uiState.pageTitle = 'Create Secret';
-    uiState.pageBreadcrumbs.pop();
-    uiState.pageBreadcrumbs.push({ title: 'Secrets Store', linkTo: '/secrets' });
-    uiState.pageBreadcrumbs.push({ title: 'Create', linkTo: '/secrets/create' });
+    setPageHeader('Create Secret', [
+      { title: 'Secrets Store', linkTo: '/secrets' },
+      { title: 'Create', linkTo: '/secrets/create' },
+    ]);
   }, []);
 
   const onSubmit = async (values: SecretCreateFormValues) => {

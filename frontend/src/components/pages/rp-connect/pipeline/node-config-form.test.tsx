@@ -9,8 +9,9 @@
  * by the Apache License, Version 2.0
  */
 
-import { describe, expect, rs, test } from '@rstest/core';
+import { afterEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
+import { useSupportedFeaturesStore } from 'state/supported-features';
 import { render, screen, waitFor, within } from 'test-utils';
 
 import { NodeConfigForm } from './node-config-form';
@@ -212,7 +213,12 @@ describe('the NodeConfigForm — full schema', () => {
   });
 
   describe('secret fields', () => {
+    afterEach(() => {
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
+    });
+
     test('masks credential-named fields and offers a secret-reference tip', async () => {
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi: true });
       const user = userEvent.setup();
       renderForm({ kafka: { topic: 't', addresses: ['a:9092'], sasl: { password: 'hunter2' } } });
       await user.click(screen.getByText('Advanced'));
@@ -223,6 +229,17 @@ describe('the NodeConfigForm — full schema', () => {
       // The reveal toggle is the registry Input's built-in one (label "Show password").
       expect(screen.getAllByRole('button', { name: 'Show password' }).length).toBeGreaterThan(0);
       expect(screen.getAllByText(REFERENCE_SECRET_RE).length).toBeGreaterThan(0);
+    });
+
+    test('offers no secret-reference tip without a secret store', async () => {
+      useSupportedFeaturesStore.setState({ rpcnSecretsApi: false });
+      const user = userEvent.setup();
+      renderForm({ kafka: { topic: 't', addresses: ['a:9092'], sasl: { password: 'hunter2' } } });
+      await user.click(screen.getByText('Advanced'));
+      await user.click(screen.getByText('sasl'));
+
+      expect(screen.getByDisplayValue('hunter2')).toHaveAttribute('type', 'password');
+      expect(screen.queryByText(REFERENCE_SECRET_RE)).not.toBeInTheDocument();
     });
 
     test('masks fields flagged secret by the schema even when the name heuristic misses them', () => {

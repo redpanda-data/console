@@ -41,6 +41,7 @@ import { ScrollShadow } from './scroll-shadow';
 import { getSecretSyntax, REDPANDA_TOPIC_AND_USER_COMPONENTS } from '../types/constants';
 import type { ConnectComponentSpec, RawFieldSpec } from '../types/schema';
 import { getFieldDocsUrl } from '../utils/connector-docs';
+import { usePipelineSecretsAvailable } from '../utils/pipeline-experience';
 import {
   checkRequired,
   fieldHasOptions,
@@ -835,13 +836,14 @@ const ScalarField = ({ leaf, control }: { leaf: Leaf; control: Control<FormValue
   const resourceFields = useContext(ResourceFieldContext);
   const docsUrl = resourceFields.fieldDocsUrl?.(leaf.path);
   const topicPicker = usesTopicPicker(leaf.spec, resourceFields);
+  const secretsAvailable = usePipelineSecretsAvailable();
   return (
     <Controller
       control={control}
       name={`fields.${leaf.key}` as FieldPath<FormValues>}
       render={({ field, fieldState }) => {
         const hint = numericHint(leaf.spec, field.value as string | boolean);
-        const showSecretTip = isSecretField(leaf.spec) && !String(field.value ?? '').includes('${');
+        const showSecretTip = secretsAvailable && isSecretField(leaf.spec) && !String(field.value ?? '').includes('${');
         const hasLintError = (lintErrors.get(leaf.key)?.length ?? 0) > 0 && !fieldState.isDirty;
         return (
           <div className="flex flex-col gap-1.5">
