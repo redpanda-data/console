@@ -25,6 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from 'c
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { Link } from 'components/redpanda-ui/components/typography';
 import { FadePresence } from 'components/ui/fade-presence';
+import { isFeatureFlagEnabled } from 'config';
 import { AlertCircle, Search, X } from 'lucide-react';
 import type { Pipeline as APIPipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import {
@@ -71,6 +72,7 @@ import {
   pipelineListEmptyText,
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
+import { usePipelineHealth } from './use-pipeline-health';
 import { TabKafkaConnect } from '../../connect/overview';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
@@ -158,6 +160,7 @@ const usePipelineListColumns = () => {
   const { mutate: deleteMutation, isPending: isDeletingPipeline } = useDeletePipelineMutation();
   const { mutateAsync: startMutation } = useStartPipelineMutation();
   const { mutateAsync: stopMutation } = useStopPipelineMutation();
+  const health = usePipelineHealth(isFeatureFlagEnabled('enableRpcnStepMetrics'));
 
   return useMemo(
     () =>
@@ -167,8 +170,9 @@ const usePipelineListColumns = () => {
         startMutation,
         stopMutation,
         isDeletingPipeline,
+        health,
       }),
-    [navigate, deleteMutation, startMutation, stopMutation, isDeletingPipeline]
+    [navigate, deleteMutation, startMutation, stopMutation, isDeletingPipeline, health]
   );
 };
 
