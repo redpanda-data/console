@@ -802,7 +802,7 @@ type PipelineForm = UseFormReturn<PipelineFormValues>;
 /** Route and feature-flag inputs the page branches on. */
 function usePipelinePageConfig() {
   const { mode, pipelineId } = usePipelineMode();
-  const search = useSearch({ strict: false }) as { serverless?: string };
+  const search = useSearch({ strict: false });
   return {
     mode,
     pipelineId,

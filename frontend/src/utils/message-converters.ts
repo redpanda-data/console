@@ -59,6 +59,8 @@ function mapPayloadEncoding(encoding: PayloadEncoding | undefined): Payload['enc
       return 'consumerOffsets';
     case PayloadEncoding.CBOR:
       return 'cbor';
+    case undefined:
+    case PayloadEncoding.UNSPECIFIED:
     default:
       return;
   }
@@ -107,6 +109,7 @@ function mapCompression(compression: ProtoCompressionType): TopicMessage['compre
       return CompressionType.LZ4;
     case ProtoCompressionType.ZSTD:
       return CompressionType.ZStd;
+    case ProtoCompressionType.UNSPECIFIED:
     default:
       return CompressionType.Unknown;
   }

@@ -66,6 +66,9 @@ function connectCodeToHttpStatus(code: ConnectErrorCode): number {
       return 503;
     case 'unimplemented':
       return 501;
+    case 'data_loss':
+    case 'internal':
+    case 'unknown':
     default:
       return 500;
   }

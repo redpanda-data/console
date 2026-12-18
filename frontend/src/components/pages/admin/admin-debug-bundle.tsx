@@ -304,8 +304,8 @@ const AdminDebugBundleContent: FC = () => {
                 await api.refreshDebugBundleStatuses();
                 appGlobal.historyPush(`/debug-bundle/progress/${result.jobId}`);
               })
-              .catch((err: ErrorResponse) => {
-                setCreateBundleError(err);
+              .catch((err: unknown) => {
+                setCreateBundleError(err as ErrorResponse);
               })
               .finally(() => {
                 setSubmitInProgress(false);
@@ -347,18 +347,18 @@ const NewDebugBundleForm: FC<{
     skipTlsVerification: false,
     brokerIds: [] as number[],
     tlsEnabled: false,
-    controllerLogsSizeLimitBytes: 132 as number, // Default 132MB
+    controllerLogsSizeLimitBytes: 132, // Default 132MB
     controllerLogsSizeLimitUnit: 1024 * 1024, // Default to MB
-    cpuProfilerWaitSeconds: 30 as number | undefined, // Default 30s
+    cpuProfilerWaitSeconds: 30, // Default 30s
     cpuProfilerWaitUnit: 1, // Default to seconds
-    logsSince: new Date().setDate(new Date().getDate() - 1) as number | undefined, // Default yesterday
-    logsSizeLimitBytes: 100 as number, // Default 100MB
+    logsSince: new Date().setDate(new Date().getDate() - 1), // Default yesterday
+    logsSizeLimitBytes: 100, // Default 100MB
     logsSizeLimitUnit: 1024 * 1024, // Default to MB
     logsUntil: undefined as number | undefined,
-    metricsIntervalSeconds: 10 as number, // Default 10s
+    metricsIntervalSeconds: 10, // Default 10s
     metricsIntervalUnit: 1, // Default to seconds
-    metricsSamples: '2' as string, // Default 2 samples
-    namespace: 'redpanda' as string, // Default "redpanda"
+    metricsSamples: '2', // Default 2 samples
+    namespace: 'redpanda', // Default "redpanda"
     partitions: [] as string[],
     labelSelectors: [] as Array<{ id: number; key: string; value: string }>,
   });

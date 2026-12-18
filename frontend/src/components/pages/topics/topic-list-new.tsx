@@ -116,8 +116,8 @@ function useDeleteTopic(onDeleted: () => void) {
         setTopicToDelete(null);
         onDeleted();
       })
-      .catch((err: Error) => {
-        toast.error('Failed to delete topic', { description: err.message });
+      .catch((err: unknown) => {
+        toast.error('Failed to delete topic', { description: err instanceof Error ? err.message : String(err) });
       })
       .finally(() => setDeletionPending(false));
   };
@@ -452,7 +452,7 @@ const TopicList: FC = () => {
     return (
       <Alert variant="destructive">
         <AlertTitle>Failed to load topics</AlertTitle>
-        <AlertDescription>{(error as Error).message}</AlertDescription>
+        <AlertDescription>{error.message}</AlertDescription>
       </Alert>
     );
   }

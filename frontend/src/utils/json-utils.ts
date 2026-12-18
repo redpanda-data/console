@@ -124,7 +124,7 @@ export function updateValueAtPath(obj: JsonValue, path: string[], value: JsonVal
     return updateArray(mutableObj, path, value);
   }
   if (typeof mutableObj === 'object' && mutableObj !== null) {
-    return updateObject(mutableObj as JsonObject, path, value);
+    return updateObject(mutableObj, path, value);
   }
   // biome-ignore lint/suspicious/noConsole: intentional console usage
   console.error(`Cannot update path ${path.join('.')} in non-object/array value:`, mutableObj);

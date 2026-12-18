@@ -95,7 +95,7 @@ const DetailRow = ({ label, value, children, copyable = false, wrap = false }: D
         <div className="min-w-0 flex-1">{renderValue(value, children, wrap)}</div>
         {showCopy ? (
           <span className="inline-flex shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100">
-            <CopyButton content={value as string} size="sm" variant="ghost" />
+            <CopyButton content={value} size="sm" variant="ghost" />
           </span>
         ) : null}
       </div>

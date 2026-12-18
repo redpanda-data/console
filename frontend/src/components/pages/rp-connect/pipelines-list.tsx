@@ -140,6 +140,7 @@ export const PipelineStatus = (p: { status: Pipeline_State }) => {
           Error
         </div>
       );
+    case Pipeline_State.DRAFT:
     default:
       return (
         <div className="flex items-center gap-2">
@@ -242,7 +243,7 @@ const columns: DataTableColumnDef<Pipeline>[] = [
                 });
                 await pipelinesApi.refreshPipelines(true);
               })
-              .catch((err) => {
+              .catch((err: unknown) => {
                 showToast({
                   status: 'error',
                   title: 'Failed to delete pipeline',
@@ -274,7 +275,7 @@ class RpConnectPipelinesList extends PageComponent<{}> {
       return;
     }
 
-    pipelinesApi.refreshPipelines(force).catch((err) => {
+    pipelinesApi.refreshPipelines(force).catch((err: unknown) => {
       if (String(err).includes('404')) {
         // Hacky special handling for OSS version, it is possible for the /endpoints request to not complete in time for this to render
         // so in this case there would be an error shown because we were too fast (with rendering, or the req was too slow)

@@ -272,7 +272,7 @@ class ReassignPartitions extends PageComponent {
     const step = steps[currentStep];
     const nextButtonCheck = step.nextButton.isEnabled(this);
     const nextButtonEnabled = nextButtonCheck === true;
-    const nextButtonHelp = typeof nextButtonCheck === 'string' ? (nextButtonCheck as string) : null;
+    const nextButtonHelp = typeof nextButtonCheck === 'string' ? nextButtonCheck : null;
 
     return (
       <div

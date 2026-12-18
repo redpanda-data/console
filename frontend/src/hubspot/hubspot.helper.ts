@@ -84,7 +84,7 @@ export const hubspotSubmit = ({
         onSuccess(response);
       }
     })
-    .catch((error) => {
+    .catch((error: unknown) => {
       if (onError) {
         onError(error);
       }

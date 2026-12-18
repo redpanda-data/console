@@ -12,8 +12,7 @@
 /*eslint block-scoped-var: "error"*/
 
 import { create, type Registry } from '@bufbuild/protobuf';
-import type { ConnectError } from '@connectrpc/connect';
-import { Code } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { createLinkedAbortController } from '@connectrpc/connect/protocol';
 import {
   consoleHasEnterpriseFeature,
@@ -95,7 +94,6 @@ import {
   type SchemaRegistryDeleteSubjectVersionResponse,
   type SchemaRegistryModeResponse,
   type SchemaRegistrySchemaTypesResponse,
-  type SchemaRegistrySetCompatibilityModeRequest,
   type SchemaRegistrySubject,
   type SchemaRegistrySubjectDetails,
   type SchemaRegistryValidateSchemaResponse,
@@ -301,7 +299,7 @@ class CacheEntry {
         this.timeSinceLastResult.reset();
         this.lastResult = result;
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         this.lastResult = undefined;
         this.error = err;
       })
@@ -638,7 +636,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
   partitionReassignments: undefined as PartitionReassignments[] | null | undefined,
 
   connectConnectors: undefined as KafkaConnectors | undefined,
-  connectConnectorsError: null as WrappedApiError | null,
+  connectConnectorsError: null as Error | null,
   connectAdditionalClusterInfo: new Map<string, ClusterAdditionalInfo>(), // clusterName => additional info (plugins)
 
   licenses: [] as License[],
@@ -727,7 +725,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
           trackHeapUser(userData);
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         // Clear previous error
         set({ userDataError: null });
 
@@ -737,7 +735,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
           return;
         }
 
-        const redirect = authFailureRedirect(err);
+        const redirect = authFailureRedirect(ConnectError.from(err));
         if (redirect) {
           set({ userData: null });
           appGlobal.historyPush(redirect);
@@ -747,7 +745,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         // Transient errors (5xx: Unavailable, DeadlineExceeded, Internal, Unknown)
         // Do NOT redirect to login - this causes infinite loops
         // Keep userData as undefined and store error for UI to display
-        set({ userDataError: err });
+        set({ userDataError: ConnectError.from(err) });
       })
       .finally(() => {
         set({ isUserDataFetchInProgress: false });
@@ -833,7 +831,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
       prepareSynonyms(topicDescription.configEntries);
       set((s) => ({ topicConfig: new Map(s.topicConfig).set(topicName, topicDescription) }));
     }, addError); // 403 -> null
-    return promise as Promise<void>;
+    return promise;
   },
 
   async getTopicOffsetsByTimestamp(topicNames: string[], timestampUnixMs: number): Promise<TopicOffset[]> {
@@ -1043,35 +1041,35 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
 
     // A tuple keeps each response's type; a failed request is logged and stored as null.
     const [kafkaAuthorizerInfo, consoleInfo, kafka, redpanda, kafkaConnect, schemaRegistry] = await Promise.all([
-      client.getKafkaAuthorizerInfo({}).catch((e) => {
-        set((s) => ({ clusterOverview: { ...s.clusterOverview, kafkaAuthorizerError: e } }));
+      client.getKafkaAuthorizerInfo({}).catch((e: unknown) => {
+        set((s) => ({ clusterOverview: { ...s.clusterOverview, kafkaAuthorizerError: ConnectError.from(e) } }));
         // biome-ignore lint/suspicious/noConsole: intentional console usage
         console.error(e);
         return null;
       }),
-      client.getConsoleInfo({}).catch((e) => {
+      client.getConsoleInfo({}).catch((e: unknown) => {
         // biome-ignore lint/suspicious/noConsole: intentional console usage
         console.error(e);
         return null;
       }),
-      client.getKafkaInfo({}).catch((e) => {
+      client.getKafkaInfo({}).catch((e: unknown) => {
         // biome-ignore lint/suspicious/noConsole: intentional console usage
         console.error(e);
         return null;
       }),
-      client.getRedpandaInfo({}).catch((e) => {
+      client.getRedpandaInfo({}).catch((e: unknown) => {
         // biome-ignore lint/suspicious/noConsole: intentional console usage
         console.error(e);
         return null;
       }),
-      client.getKafkaConnectInfo({}).catch((e) => {
+      client.getKafkaConnectInfo({}).catch((e: unknown) => {
         // biome-ignore lint/suspicious/noConsole: intentional console usage
         console.error(e);
         return null;
       }),
       // Schema registry info is only requested for users who can view schemas
       api.userData?.canViewSchemas
-        ? client.getSchemaRegistryInfo({}).catch((e) => {
+        ? client.getSchemaRegistryInfo({}).catch((e: unknown) => {
             // biome-ignore lint/suspicious/noConsole: intentional console usage
             console.error(e);
             return null;
@@ -1128,7 +1126,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         prepareSynonyms(v.brokerConfigs);
         set((s) => ({ brokerConfigs: new Map(s.brokerConfigs).set(brokerId, v.brokerConfigs) }));
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         set((s) => ({ brokerConfigs: new Map(s.brokerConfigs).set(brokerId, String(err)) }));
       });
   },
@@ -1238,7 +1236,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
           set({ schemaOverviewIsConfigured: true, schemaMode: r.mode });
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         set({ schemaMode: 'Unknown' });
         // biome-ignore lint/suspicious/noConsole: intentional console usage
         console.warn('failed to request schema mode', err);
@@ -1286,7 +1284,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
           set({ schemaTypes: types.schemaTypes });
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         set({ schemaTypes: undefined });
         // biome-ignore lint/suspicious/noConsole: intentional console usage
         console.warn('failed to request schema type', err);
@@ -1297,10 +1295,10 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
     // Always refresh all versions, otherwise we cannot know wether or not we have to refresh with 'all,
     // If we refresh with 'latest' or specific number, we'd need to keep track of what information we're missing
     const version = 'all';
-    const rq = cachedApiRequest(
+    const rq = cachedApiRequest<SchemaRegistrySubjectDetails>(
       `${appConfig.restBasePath}/schema-registry/subjects/${encodeURIComponent(subjectName)}/versions/${version}`,
       force
-    ) as Promise<SchemaRegistrySubjectDetails>;
+    );
 
     return rq
       .then((details) => {
@@ -1361,7 +1359,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
           set((s) => ({ schemaUsagesById: new Map(s.schemaUsagesById).set(schemaId, r) }));
         }
       },
-      (err) => {
+      (err: unknown) => {
         // Currently we don't get helpful status codes (502) so we have to inspect the message
         if (err instanceof Error && err.message.includes('404') && err.message.includes('not found')) {
           // Do nothing, most likely cause is that the user has entered a value into the search box that doesn't exist
@@ -1380,7 +1378,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
       headers: [['Content-Type', 'application/json']],
       body: JSON.stringify({
         compatibility: mode,
-      } as SchemaRegistrySetCompatibilityModeRequest),
+      }),
     });
     return parseOrUnwrap<SchemaRegistryConfigResponse>(response, null);
   },
@@ -1405,7 +1403,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         headers: [['Content-Type', 'application/json']],
         body: JSON.stringify({
           compatibility: mode,
-        } as SchemaRegistrySetCompatibilityModeRequest),
+        }),
       }
     );
     return parseOrUnwrap<SchemaRegistryConfigResponse>(response, null);
@@ -1653,8 +1651,8 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
 
         set({ connectConnectors: v });
       },
-      (error: WrappedApiError) => {
-        set({ connectConnectorsError: error });
+      (error: unknown) => {
+        set({ connectConnectorsError: error instanceof Error ? error : new Error(String(error)) });
       }
     );
   },
@@ -1917,7 +1915,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
             licenseViolation: enterpriseFeaturesResponse.violation,
           });
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
           const errorText = err instanceof Error ? err.message : String(err);
 
           // biome-ignore lint/suspicious/noConsole: intentional console usage
@@ -1928,7 +1926,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         .then((licensesResponse) => {
           set({ licenses: licensesResponse.licenses, licensesLoaded: 'loaded' });
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
           set({ licensesLoaded: 'failed' });
           const errorText = err instanceof Error ? err.message : String(err);
 
@@ -1980,7 +1978,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         set({ debugBundleStatuses: response.brokerStatuses, hasDebugProcess: response.hasDebugProcess });
         return response;
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         set({ debugBundleStatuses: [] });
         return e;
       });
@@ -2057,8 +2055,8 @@ type SecurityClient = NonNullable<typeof appConfig.securityClient>;
 
 // One page of roles; a failed request is reported and ends the listing like an empty page.
 async function fetchRolesPage(client: SecurityClient, pageToken: string, onError: (error: ConnectError) => void) {
-  const res = await client.listRoles({ request: { pageSize: 500, pageToken } }).catch((error) => {
-    onError(error);
+  const res = await client.listRoles({ request: { pageSize: 500, pageToken } }).catch((error: unknown) => {
+    onError(ConnectError.from(error));
     return null;
   });
   return res?.response;
@@ -2218,8 +2216,8 @@ const _pipelinesCreator = (set: SetPipelinesState) => ({
 
     set({ pipelinesError: null });
     const pipelines = await collectPages(async (pageToken) => {
-      const res = await client.listPipelines({ request: { pageSize: 500, pageToken } }).catch((error: ConnectError) => {
-        set({ pipelinesError: error });
+      const res = await client.listPipelines({ request: { pageSize: 500, pageToken } }).catch((error: unknown) => {
+        set({ pipelinesError: ConnectError.from(error) });
       });
       const response = res?.response;
       return response ? { items: response.pipelines, nextPageToken: response.nextPageToken } : undefined;
@@ -2637,6 +2635,7 @@ function applySearchControl(
     case 'data':
       appendSearchMessage(search, convertListMessageData(control.value), isLiveTail);
       break;
+    case undefined:
     default:
       break;
   }

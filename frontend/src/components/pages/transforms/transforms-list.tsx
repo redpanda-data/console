@@ -65,6 +65,7 @@ export const PartitionStatus = (p: { status: PartitionTransformStatus_PartitionS
           <TonedIcon className="size-3.5" icon={CloseIcon} tone="destructive" /> Errored
         </div>
       );
+    case PartitionTransformStatus_PartitionStatus.UNKNOWN:
     default:
       return 'Unknown';
   }
@@ -165,7 +166,7 @@ const columns: DataTableColumnDef<TransformMetadata>[] = [
                 });
                 transformsApi.refreshTransforms(true);
               })
-              .catch((err) => {
+              .catch((err: unknown) => {
                 showToast({
                   status: 'error',
                   title: 'Failed to delete transform',

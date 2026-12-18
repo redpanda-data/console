@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import oxlintConfig from '../oxlint.config';
 import { compareCodeUnits } from '../src/utils/string';
 
 // Each fixture is linted through `bun run lint:oxlint` in an OS-temp project whose
@@ -786,6 +787,62 @@ declare function start(): void;
     source: `export const normalize = (text: string) => text.replaceAll(/x/g, 'y');`,
   },
   {
+    file: 'oxc-rules.ts',
+    reports: [
+      'oxc(bad-array-method-on-arguments)',
+      'oxc(bad-char-at-comparison)',
+      'oxc(bad-comparison-sequence)',
+      'oxc(bad-match-all-arg)',
+      'oxc(bad-min-max-func)',
+      'oxc(bad-object-literal-comparison)',
+      'oxc(double-comparisons)',
+      'oxc(erasing-op)',
+      'oxc(misrefactored-assign-op)',
+      'oxc(missing-throw)',
+      'oxc(no-this-in-exported-function)',
+      'oxc(number-arg-out-of-range)',
+      'oxc(only-used-in-recursion)',
+      'oxc(uninvoked-array-callback)',
+      'unicorn(no-new-array)',
+    ],
+    source: `
+export function firstArgument() { return arguments.at(0); }
+export const startsWithAb = (text: string) => text.charAt(0) === 'ab';
+export const allSame = (a: number, b: number, c: number) => a == b == c;
+export const matches = (text: string) => [...text.matchAll(/x/)];
+export const clamp = (value: number) => Math.min(Math.max(value, 10), 0);
+export const isEmpty = (value: object) => value === {};
+export const atMost = (a: number, b: number) => a === b || a < b;
+export const scaled = (value: number) => value * 0;
+export function grow(size: number) { size += size + 1; return size; }
+export function check(valid: boolean) { if (!valid) { new Error('invalid'); } }
+export function label() { return this.name; }
+export const binary = (value: number) => value.toString(1);
+export function depth(label: string, count: number): number { return count === 0 ? 0 : depth(label, count - 1); }
+export const zeros = () => new Array(5).map(() => 0);
+`,
+  },
+  {
+    file: 'oxc-rules-valid.ts',
+    reports: [],
+    source: `
+export function firstArgument(...args: unknown[]) { return args.at(0); }
+export const startsWithAb = (text: string) => text.startsWith('ab');
+export const allSame = (a: number, b: number, c: number) => a === b && b === c;
+export const matches = (text: string) => [...text.matchAll(/x/g)];
+export const clamp = (value: number) => Math.min(Math.max(value, 0), 10);
+export const isEmpty = (value: object) => Object.keys(value).length === 0;
+export const atMost = (a: number, b: number) => a <= b;
+export const scaled = (value: number) => value * 2;
+export function grow(size: number) { size += 1; return size; }
+export function check(valid: boolean) { if (!valid) { throw new Error('invalid'); } }
+export function label(item: { name: string }) { return item.name; }
+export const binary = (value: number) => value.toString(2);
+export function depth(count: number): number { return count === 0 ? 0 : depth(count - 1); }
+export const zeros = () => Array.from({ length: 5 }, () => 0);
+`,
+  },
+  {
     file: 'src/type-aware.ts',
     reports: ['await-thenable'],
     source: 'export async function invalidAwait() { await 42; }',
@@ -843,6 +900,37 @@ export type Anything = unknown;
 export const names = (list: string[]) => list.toSorted((left, right) => left.localeCompare(right));
 export function size(text: string) { return text.length; }
 export async function read(load: () => Promise<number>) { try { return await load(); } catch { return 0; } }
+`,
+  },
+  {
+    file: 'src/assertions.ts',
+    reports: [
+      'no-unnecessary-type-assertion',
+      'no-unnecessary-type-assertion',
+      'no-unsafe-enum-assignment',
+      'switch-exhaustiveness-check',
+      'use-unknown-in-catch-callback-variable',
+    ],
+    source: `
+export const name = (topic: { name: string }) => topic.name as string;
+export const first = (names: string[]) => names.find((name) => name.length > 0) as string | undefined;
+export const settle = (task: Promise<number>) => task.catch((error) => String(error));
+enum Level { Low = 1, High = 2 }
+export const level: Level = Number('1');
+export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; default: return 'Other'; } }
+`,
+  },
+  {
+    file: 'src/assertions-valid.ts',
+    reports: [],
+    source: `
+export const name = (topic: { name: string }) => topic.name;
+export const first = (names: string[]) => names.find((name) => name.length > 0);
+export const input = (root: ParentNode) => root.querySelector<HTMLInputElement>('input');
+export const settle = (task: Promise<number>) => task.catch((error: unknown) => String(error));
+enum Level { Low = 1, High = 2 }
+export const level: Level = Level.Low;
+export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; case 'write': default: return 'Other'; } }
 `,
   },
   {
@@ -935,6 +1023,25 @@ test.each(Object.entries(clusters))('%s fixtures report exactly the expected pol
     reports: fixture.reports.toSorted(compareCodeUnits),
   }));
   expect(actual).toEqual(expected);
+});
+
+// `typescript/x` and `console/x` report as `x`; other plugins keep their prefix, e.g. `oxc(x)`.
+function reportCode(rule: string) {
+  const [plugin, name] = rule.split('/');
+  return plugin === 'typescript' || plugin === 'console' ? name : `${plugin}(${name})`;
+}
+
+function enabledRules() {
+  const rules = [oxlintConfig.rules, ...(oxlintConfig.overrides ?? []).map((override) => override.rules)];
+  return rules
+    .flatMap((ruleSet) => Object.entries(ruleSet ?? {}))
+    .filter(([, setting]) => (Array.isArray(setting) ? setting[0] : setting) !== 'off')
+    .map(([rule]) => reportCode(rule));
+}
+
+test('every rule the config enables has a failing fixture', () => {
+  const covered = new Set(fixtures.flatMap((fixture) => fixture.reports));
+  expect(enabledRules().filter((rule) => !covered.has(rule))).toEqual([]);
 });
 
 test('fails the script with error-severity diagnostics after linting every fixture', () => {

@@ -109,7 +109,7 @@ const useCreatePipeline = () => {
         await pipelinesApi.refreshPipelines(true);
         appGlobal.historyPush('/connect-clusters');
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         toast.error('Failed to create pipeline', {
           description: formatPipelineError(ConnectError.from(err)),
         });

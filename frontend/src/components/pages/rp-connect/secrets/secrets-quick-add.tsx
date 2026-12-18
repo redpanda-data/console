@@ -57,7 +57,7 @@ const createSecret = (secretId: string, secretValue: string) =>
       await rpcnSecretManagerApi.refreshSecrets(true);
       return true;
     })
-    .catch((err) => {
+    .catch((err: unknown) => {
       showToast({
         status: 'error',
         title: 'Failed to create secret',

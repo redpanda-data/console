@@ -43,7 +43,7 @@ function formatHexBytes(payload: Payload): PayloadRenderData {
     (typeof bytesSource === 'string' || Array.isArray(bytesSource) || bytesSource instanceof Uint8Array)
   ) {
     let result = '';
-    for (const rawByte of bytesSource as Uint8Array) {
+    for (const rawByte of bytesSource) {
       result += `${rawByte.toString(16).padStart(2, '0')} `;
     }
     return { type: 'code', content: result };
@@ -118,7 +118,7 @@ function LargePayloadNotice({ loadLargeMessage }: { loadLargeMessage: () => Prom
         onClick={() => {
           setLoadingLargeMessage(true);
           loadLargeMessage()
-            .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+            .catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)))
             .finally(() => setLoadingLargeMessage(false));
         }}
         size="sm"

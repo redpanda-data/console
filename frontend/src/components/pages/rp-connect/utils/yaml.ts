@@ -259,7 +259,7 @@ const mergeScanner = (doc: Document.Parsed, newConfigObject: Partial<ConnectConf
 
   // Keep the scanner's name wrapper (`scanner: { csv: {…} }`). A default-less spec yields an
   // undefined inner config, which the serializer would drop along with the key — normalize to {}.
-  const scannerName = Object.keys(newConfigObject as Record<string, unknown>)[0];
+  const scannerName = Object.keys(newConfigObject)[0];
   if (!scannerName) {
     return;
   }
@@ -328,6 +328,7 @@ const mergeByComponentType = (
     case 'scanner':
       mergeScanner(doc, newConfigObject);
       break;
+    case 'unknown':
     default:
       mergeRootComponent(doc, newConfigObject);
       break;
@@ -508,6 +509,7 @@ function componentConfigPath(
       const input = rootInputComponent(doc);
       return input ? ['input', ...input.innerPath, input.inputType, 'scanner', specName] : undefined;
     }
+    case 'custom':
     default:
       return;
   }
@@ -1217,6 +1219,7 @@ export function editTargetPath(target: EditTarget): (string | number)[] {
     case 'path':
     case 'switchCase':
       return target.path;
+    case 'resource':
     default:
       return [target.resourceKey, target.index];
   }
@@ -1275,6 +1278,7 @@ export function targetComponentType(target: EditTarget): ConnectComponentType {
     case 'switchCase':
       // Never used for rendering (the inspector special-cases switchCase first).
       return 'processor';
+    case 'resource':
     default:
       return target.resourceKey === 'cache_resources' ? 'cache' : 'rate_limit';
   }

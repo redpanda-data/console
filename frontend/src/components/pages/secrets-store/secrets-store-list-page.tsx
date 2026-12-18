@@ -103,7 +103,7 @@ export const createColumns = (options: CreateColumnsOptions): DataTableColumnDef
       accessorKey: 'labels',
       header: 'Labels',
       cell: ({ row }) => {
-        const labels = row.getValue('labels') as Record<string, string>;
+        const labels = row.getValue<Record<string, string>>('labels');
         const filteredLabels = Object.entries(labels).filter(
           ([key, value]) => !(key === 'owner' && value === 'console')
         );

@@ -107,7 +107,7 @@ function applyLintRequiredFields(components: ConnectComponentSpec[]): ConnectCom
         children: component.config.children.map((field) =>
           fieldNames.includes(field.name) ? { ...field, requiredBySchema: true } : field
         ),
-      } as ConnectComponentSpec['config'],
+      },
     };
   });
 }

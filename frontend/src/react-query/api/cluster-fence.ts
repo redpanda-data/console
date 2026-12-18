@@ -373,6 +373,19 @@ export const describeClusterFenceReadError = (error: unknown): string => {
       return 'This cluster has no controller leader right now, so its fence can’t be read. Console keeps trying.';
     case Code.DeadlineExceeded:
       return 'The cluster didn’t answer in time.';
+    case Code.Canceled:
+    case Code.Unknown:
+    case Code.InvalidArgument:
+    case Code.NotFound:
+    case Code.AlreadyExists:
+    case Code.ResourceExhausted:
+    case Code.FailedPrecondition:
+    case Code.Aborted:
+    case Code.OutOfRange:
+    case Code.Unimplemented:
+    case Code.Internal:
+    case Code.DataLoss:
+    case Code.Unauthenticated:
     default:
       return describeClusterFenceError(error);
   }

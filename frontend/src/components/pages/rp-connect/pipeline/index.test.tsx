@@ -98,16 +98,15 @@ const mockSearch = rs.fn(() => ({}));
 // the router, not to this page. The options are passed through so a test can ask the page's own
 // `shouldBlockFn` whether it would block, which is the only honest way to test the guard here.
 type BlockerOptions = { shouldBlockFn: () => boolean };
+type BlockerState = { status: 'idle' | 'blocked'; proceed?: () => void; reset?: () => void };
 const mockBlocker = rs.fn(
-  (_options?: BlockerOptions) =>
-    ({
-      status: 'idle',
-      proceed: undefined,
-      reset: undefined,
-    }) as unknown
+  (_options?: BlockerOptions): BlockerState => ({
+    status: 'idle',
+    proceed: undefined,
+    reset: undefined,
+  })
 );
-const lastShouldBlockFn = () =>
-  (mockBlocker.mock.calls.at(-1)?.[0] as BlockerOptions | undefined)?.shouldBlockFn ?? (() => false);
+const lastShouldBlockFn = () => mockBlocker.mock.calls.at(-1)?.[0]?.shouldBlockFn ?? (() => false);
 rs.mock('@tanstack/react-router', () => {
   const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
   return {
@@ -660,7 +659,7 @@ const nameAndConfigure = async (user: UserSession, name: string, configYaml: str
 
 /** Waits for the editor to hold `loaded`, then replaces it with `next`. */
 const replaceLoadedConfig = async (next: string, loaded = DEPLOYED_YAML) => {
-  await waitFor(() => expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(loaded));
+  await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(loaded));
   typeConfig(next);
 };
 
@@ -1149,7 +1148,7 @@ describe('the PipelinePage', () => {
 
       // Switching to the YAML lane shows the pipeline config read-only.
       await user.click(screen.getByRole('tab', { name: 'YAML' }));
-      const yaml = (await screen.findByTestId('yaml-editor')) as HTMLTextAreaElement;
+      const yaml = await screen.findByTestId<HTMLTextAreaElement>('yaml-editor');
       expect(yaml.value).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}');
     });
 
@@ -1415,7 +1414,7 @@ describe('the PipelinePage', () => {
         expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Test Pipeline');
       });
 
-      const yamlEditor = screen.getByTestId('yaml-editor') as HTMLTextAreaElement;
+      const yamlEditor = screen.getByTestId<HTMLTextAreaElement>('yaml-editor');
       await waitFor(() => {
         expect(yamlEditor.value).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}');
       });
@@ -2210,7 +2209,7 @@ describe('pipelinePage saving and recovering work', () => {
           updatePipelineMock,
         });
 
-        const yamlEditor = (await screen.findByTestId('yaml-editor')) as HTMLTextAreaElement;
+        const yamlEditor = await screen.findByTestId<HTMLTextAreaElement>('yaml-editor');
         await waitFor(() => expect(yamlEditor.value).toBe(partialConfig));
         // Nothing to save yet: reopening a draft is not an edit of it. Scoped to the status pill — the
         // lane tab is called "Unsaved changes" whether or not there are any.
@@ -2335,9 +2334,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        await waitFor(() =>
-          expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(DEPLOYED_YAML)
-        );
+        await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(DEPLOYED_YAML));
         expect(screen.getByRole('tab', { name: /unsaved changes/i })).toHaveAttribute('aria-disabled', 'true');
 
         fireEvent.change(screen.getByTestId('yaml-editor'), { target: { value: `${DEPLOYED_YAML}\n# note` } });
@@ -2404,9 +2401,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        await waitFor(() =>
-          expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(DEPLOYED_YAML)
-        );
+        await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(DEPLOYED_YAML));
         fireEvent.change(screen.getByLabelText('Pipeline name'), { target: { value: 'Renamed pipeline' } });
 
         await waitFor(() => expect(screen.getByRole('tab', { name: /unsaved changes/i })).toHaveTextContent('1'));
@@ -2424,9 +2419,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        await waitFor(() =>
-          expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(DEPLOYED_YAML)
-        );
+        await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(DEPLOYED_YAML));
         fireEvent.change(screen.getByTestId('yaml-editor'), { target: { value: `${DEPLOYED_YAML}\n# note` } });
         await openChanges(user);
 
@@ -2441,9 +2434,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        await waitFor(() =>
-          expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(DEPLOYED_YAML)
-        );
+        await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(DEPLOYED_YAML));
         fireEvent.change(screen.getByTestId('yaml-editor'), { target: { value: `${DEPLOYED_YAML}\n# just a note` } });
         await openChanges(user);
 
@@ -2457,9 +2448,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        await waitFor(() =>
-          expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(DEPLOYED_YAML)
-        );
+        await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(DEPLOYED_YAML));
         fireEvent.change(screen.getByTestId('yaml-editor'), {
           target: { value: 'input:\n  generate: {}\noutput:\n  stdout: {}' },
         });
@@ -2476,9 +2465,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        await waitFor(() =>
-          expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(DEPLOYED_YAML)
-        );
+        await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(DEPLOYED_YAML));
         fireEvent.change(screen.getByTestId('yaml-editor'), { target: { value: `${DEPLOYED_YAML}\n# note` } });
         await openChanges(user);
 
@@ -2492,9 +2479,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        await waitFor(() =>
-          expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(DEPLOYED_YAML)
-        );
+        await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(DEPLOYED_YAML));
         fireEvent.change(screen.getByTestId('yaml-editor'), {
           target: { value: 'input:\n  generate: {}\noutput:\n  stdout: {}' },
         });
@@ -2799,7 +2784,7 @@ describe('pipelinePage saving and recovering work', () => {
           .mockReturnValue(pipelineAt(SAVED_AT + 60_000));
 
         renderPipelinePage('edit', { getPipelineMock });
-        const yamlEditor = (await screen.findByTestId('yaml-editor')) as HTMLTextAreaElement;
+        const yamlEditor = await screen.findByTestId<HTMLTextAreaElement>('yaml-editor');
         await waitFor(() => expect(yamlEditor.value).toContain('stdin'));
 
         // Someone saves; the focus refetch now reports the newer version.
@@ -2854,7 +2839,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        const yamlEditor = (await screen.findByTestId('yaml-editor')) as HTMLTextAreaElement;
+        const yamlEditor = await screen.findByTestId<HTMLTextAreaElement>('yaml-editor');
         await waitFor(() => expect(yamlEditor.value).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}'));
         expect(await screen.findByTestId('autosave-restore-notice')).toBeInTheDocument();
 
@@ -2916,7 +2901,7 @@ describe('pipelinePage saving and recovering work', () => {
 
           render(<PipelinePage />, { transport: createTransport() });
 
-          const yamlEditor = (await screen.findByTestId('yaml-editor')) as HTMLTextAreaElement;
+          const yamlEditor = await screen.findByTestId<HTMLTextAreaElement>('yaml-editor');
           await waitFor(() => expect(yamlEditor.value).toBe('input:\n  stdin: {}\noutput:\n  stdout: {}'));
 
           // Type, let autosave land, then type again — the buffer is now one keystroke behind the editor.
@@ -2991,7 +2976,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         render(<PipelinePage />, { transport: createTransport() });
 
-        const yamlEditor = (await screen.findByTestId('yaml-editor')) as HTMLTextAreaElement;
+        const yamlEditor = await screen.findByTestId<HTMLTextAreaElement>('yaml-editor');
         expect(await screen.findByTestId('autosave-restore-notice')).toBeInTheDocument();
 
         // Typing here overwrites the stored buffer with something else entirely.
@@ -3040,7 +3025,7 @@ describe('pipelinePage saving and recovering work', () => {
         await user.click(await screen.findByTestId('discard-autosave'));
 
         await waitFor(() => expect(useRpcnEditorAutosaveStore.getState().entries).toHaveLength(0));
-        expect((screen.getByTestId('yaml-editor') as HTMLTextAreaElement).value).toBe(
+        expect(screen.getByTestId<HTMLTextAreaElement>('yaml-editor').value).toBe(
           'input:\n  stdin: {}\noutput:\n  stdout: {}'
         );
         expect(screen.queryByTestId('autosave-restore-notice')).not.toBeInTheDocument();

@@ -29,7 +29,6 @@ import { showToast, updateToast } from 'utils/toast.utils';
 
 import { BandwidthSlider } from './bandwidth-slider';
 import { api } from '../../../../state/backend-api';
-import type { ConfigEntry } from '../../../../state/rest-interfaces';
 import { quickTable } from '../../../../utils/tsx-utils';
 import { prettyBytesOrNA, prettyMilliseconds } from '../../../../utils/utils';
 import { BrokerList } from '../../../misc/broker-list';
@@ -58,12 +57,12 @@ export class ActiveReassignments extends Component<{
   render() {
     const leaderThrottle = [...api.brokerConfigs.values()]
       .filter((c) => typeof c !== 'string')
-      .flatMap((c) => c as ConfigEntry[])
+      .flat()
       .filter((c) => c !== undefined)
       .first((e) => e.name === 'leader.replication.throttled.rate');
     const followerThrottle = [...api.brokerConfigs.values()]
       .filter((c) => typeof c !== 'string')
-      .flatMap((c) => c as ConfigEntry[])
+      .flat()
       .filter((c) => c !== undefined)
       .first((e) => e.name === 'follower.replication.throttled.rate');
 

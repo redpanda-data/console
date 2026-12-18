@@ -184,6 +184,9 @@ export function getGRPCPermissionType(operation: OperationType): ACL_PermissionT
       return ACL_PermissionType.ALLOW;
     case OperationTypeDeny:
       return ACL_PermissionType.DENY;
+    case 'allow':
+    case 'deny':
+    case 'not-set':
     default:
       return ACL_PermissionType.UNSPECIFIED;
   }
@@ -203,6 +206,12 @@ export function getGRPCResourceType(operation: ResourceType): ACL_ResourceType {
       return ACL_ResourceType.SUBJECT;
     case ResourceTypeSchemaRegistry:
       return ACL_ResourceType.REGISTRY;
+    case 'cluster':
+    case 'consumerGroup':
+    case 'schemaRegistry':
+    case 'subject':
+    case 'topic':
+    case 'transactionalId':
     default:
       return ACL_ResourceType.UNSPECIFIED;
   }
@@ -216,6 +225,9 @@ export function getGRPCResourcePatternType(pattern: ResourcePatternType): ACL_Re
       return ACL_ResourcePatternType.LITERAL;
     case ResourcePatternTypePrefix:
       return ACL_ResourcePatternType.PREFIXED;
+    case 'any':
+    case 'literal':
+    case 'prefix':
     default:
       return ACL_ResourcePatternType.UNSPECIFIED;
   }
@@ -276,6 +288,10 @@ function getResourceTypeFromGRPC(grpcType: ACL_ResourceType): ResourceType {
       return ResourceTypeSubject;
     case ACL_ResourceType.REGISTRY:
       return ResourceTypeSchemaRegistry;
+    case ACL_ResourceType.UNSPECIFIED:
+    case ACL_ResourceType.ANY:
+    case ACL_ResourceType.DELEGATION_TOKEN:
+    case ACL_ResourceType.USER:
     default:
       return ResourceTypeTopic; // Default fallback
   }
@@ -289,6 +305,8 @@ function getResourcePatternTypeFromGRPC(grpcPattern: ACL_ResourcePatternType): R
       return ResourcePatternTypeLiteral;
     case ACL_ResourcePatternType.PREFIXED:
       return ResourcePatternTypePrefix;
+    case ACL_ResourcePatternType.UNSPECIFIED:
+    case ACL_ResourcePatternType.MATCH:
     default:
       return ResourcePatternTypeLiteral; // Default fallback
   }
@@ -300,6 +318,8 @@ function getOperationTypeFromGRPC(grpcPermission: ACL_PermissionType): Operation
       return OperationTypeAllow;
     case ACL_PermissionType.DENY:
       return OperationTypeDeny;
+    case ACL_PermissionType.UNSPECIFIED:
+    case ACL_PermissionType.ANY:
     default:
       return OperationTypeNotSet;
   }
@@ -329,6 +349,10 @@ function getOperationNameFromGRPC(grpcOp: ACL_Operation): string {
       return 'ALTER_CONFIGS';
     case ACL_Operation.IDEMPOTENT_WRITE:
       return 'IDEMPOTENT_WRITE';
+    case ACL_Operation.UNSPECIFIED:
+    case ACL_Operation.ANY:
+    case ACL_Operation.CREATE_TOKENS:
+    case ACL_Operation.DESCRIBE_TOKENS:
     default:
       return 'UNKNOWN';
   }

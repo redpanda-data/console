@@ -10,7 +10,7 @@
  */
 
 import { create } from '@bufbuild/protobuf';
-import { ConnectError, createRouterTransport } from '@connectrpc/connect';
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import { beforeEach, describe, expect, it, rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { CreateTopicResponseSchema } from 'protogen/redpanda/api/dataplane/v1/topic_pb';
@@ -287,7 +287,7 @@ describe('the AddTopicStep', () => {
 
     it('createTopic error returns failure result', async () => {
       const user = userEvent.setup();
-      const createTopicMock = rs.fn().mockRejectedValue(new ConnectError('topic creation failed', 13));
+      const createTopicMock = rs.fn().mockRejectedValue(new ConnectError('topic creation failed', Code.Internal));
       const transport = createTransport({ createTopicMock });
 
       let result: unknown;

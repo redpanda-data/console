@@ -110,8 +110,7 @@ describe('the FenceClusterDialog', () => {
       ],
     };
     rs.mocked(useClusterFenceStatusQuery).mockImplementation(
-      () =>
-        useSyncExternalStore(subscribe, () => live.value) as unknown as ReturnType<typeof useClusterFenceStatusQuery>
+      () => useSyncExternalStore<unknown>(subscribe, () => live.value) as ReturnType<typeof useClusterFenceStatusQuery>
     );
     mockOwnLinks([]);
     setReaders([

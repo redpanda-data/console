@@ -17,7 +17,6 @@ import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
 import { convertRetentionValue } from './convert-retention-value';
-import type { CleanupPolicyType } from './types';
 import { isServerless } from '../../../config';
 import { useCreateTopicMutation } from '../../../react-query/api/topic';
 import { api } from '../../../state/backend-api';
@@ -322,7 +321,7 @@ function CreateTopicDialogContent({ form, tryGetBrokerConfig }: FormContentProps
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldLabel htmlFor="create-topic-cleanup-policy">Cleanup policy</FieldLabel>
-              <Select onValueChange={(v) => field.onChange(v as CleanupPolicyType)} value={field.value}>
+              <Select onValueChange={(v) => field.onChange(v)} value={field.value}>
                 <SelectTrigger data-testid="cleanup-policy-select" id="create-topic-cleanup-policy">
                   <SelectValue />
                 </SelectTrigger>

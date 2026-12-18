@@ -11,17 +11,7 @@
 
 import { type LintHint, LintHintSchema } from '@buf/redpandadata_common.bufbuild_es/redpanda/api/common/v1/linthint_pb';
 import { create } from '@bufbuild/protobuf';
-import {
-  type Document,
-  isMap,
-  isPair,
-  isScalar,
-  LineCounter,
-  type Pair,
-  parseDocument,
-  visit,
-  type YAMLMap,
-} from 'yaml';
+import { type Document, isMap, isPair, isScalar, LineCounter, parseDocument, visit, type YAMLMap } from 'yaml';
 
 import { type PipelineFlowNode, parseEditableNodes } from './pipeline-flow-parser';
 import { classifyIdleTimeout, type IdleTimeoutKind } from './read-until';
@@ -226,7 +216,7 @@ function readUntilHints(doc: Document, lineCounter: LineCounter): LintHint[] {
       if (!(isScalar(pair.key) && pair.key.value === READ_UNTIL && (isMap(pair.value) || empty))) {
         return;
       }
-      const root = path.find((n) => isPair(n)) as Pair | undefined;
+      const root = path.find((n) => isPair(n));
       if (root && isScalar(root.key) && READ_UNTIL_ROOTS.has(root.key.value)) {
         hints.push(...readUntilProblems(lineCounter, doc, pair.key, isMap(pair.value) ? pair.value : null));
       }
