@@ -13,6 +13,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { Form } from 'components/redpanda-ui/components/form';
+import { ScramMechanism } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
 import { useForm } from 'react-hook-form';
 import { render, screen, waitFor } from 'test-utils';
 
@@ -127,7 +128,7 @@ describe('the AuthenticationSection', () => {
         scramCredentials: {
           username: '',
           password: '',
-          mechanism: initialValues.scramCredentials?.mechanism || 0,
+          mechanism: initialValues.scramCredentials?.mechanism ?? ScramMechanism.UNSPECIFIED,
         },
       };
 

@@ -18,6 +18,7 @@ import type { ShadowLink as ControlplaneShadowLink } from '@buf/redpandadata_clo
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { FilterType, PatternType, ScramMechanism } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
 import { ACLOperation, ACLPattern, ACLPermissionType, ACLResource } from 'protogen/redpanda/core/common/v1/acl_pb';
+import { toEnumMember } from 'utils/enum';
 
 import { mapSchemaRegistrySyncOptions, mapSchemaRegistrySyncOptionsToFormValues } from './schema-registry';
 import { AUTH_METHOD, type FormValues, TLS_MODE } from '../create/model';
@@ -336,6 +337,13 @@ const extractControlplaneAuthSettings = (
   };
 };
 
+/** The controlplane types bundle their own copy of the core admin v2 enums, so convert each filter. */
+const toNameFilter = (filter: { name: string; patternType: number; filterType: number }) => ({
+  name: filter.name,
+  patternType: toEnumMember(PatternType, filter.patternType) ?? PatternType.UNSPECIFIED,
+  filterType: toEnumMember(FilterType, filter.filterType) ?? FilterType.UNSPECIFIED,
+});
+
 /**
  * Check if name filters represent "all" mode (single filter with name='*')
  */
@@ -408,19 +416,13 @@ const buildControlplaneTopicsValues = (
   shadowLink: ControlplaneShadowLink
 ): Pick<FormValues, 'topicsMode' | 'topics' | 'topicProperties' | 'excludeDefault'> => {
   const topicMetadataSyncOptions = shadowLink.topicMetadataSyncOptions;
-  const filters = topicMetadataSyncOptions?.autoCreateShadowTopicFilters ?? [];
+  const filters = (topicMetadataSyncOptions?.autoCreateShadowTopicFilters ?? []).map(toNameFilter);
 
   const isAllMode = isAllNameFilter(filters);
 
   return {
     topicsMode: isAllMode ? 'all' : 'specify',
-    topics: isAllMode
-      ? []
-      : filters.map((filter) => ({
-          name: filter.name,
-          patternType: filter.patternType,
-          filterType: filter.filterType,
-        })),
+    topics: isAllMode ? [] : filters,
     topicProperties: topicMetadataSyncOptions?.syncedShadowTopicProperties ?? [],
     excludeDefault: topicMetadataSyncOptions?.excludeDefault ?? false,
   };
@@ -433,20 +435,14 @@ const buildControlplaneConsumerGroupsValues = (
   shadowLink: ControlplaneShadowLink
 ): Pick<FormValues, 'enableConsumerOffsetSync' | 'consumersMode' | 'consumers'> => {
   const consumerOffsetSyncOptions = shadowLink.consumerOffsetSyncOptions;
-  const groupFilters = consumerOffsetSyncOptions?.groupFilters ?? [];
+  const groupFilters = (consumerOffsetSyncOptions?.groupFilters ?? []).map(toNameFilter);
 
   const isAllMode = isAllNameFilter(groupFilters);
 
   return {
     enableConsumerOffsetSync: false,
     consumersMode: isAllMode ? 'all' : 'specify',
-    consumers: isAllMode
-      ? []
-      : groupFilters.map((filter) => ({
-          name: filter.name,
-          patternType: filter.patternType,
-          filterType: filter.filterType,
-        })),
+    consumers: isAllMode ? [] : groupFilters,
   };
 };
 
@@ -457,19 +453,13 @@ const buildControlplaneConsumerGroupsValues = (
  * untouched edit form never emits a role_sync_options mask.
  */
 const buildControlplaneRolesValues = (shadowLink: ControlplaneShadowLink): Pick<FormValues, 'rolesMode' | 'roles'> => {
-  const roleNameFilters = shadowLink.roleSyncOptions?.roleNameFilters ?? [];
+  const roleNameFilters = (shadowLink.roleSyncOptions?.roleNameFilters ?? []).map(toNameFilter);
 
   const isAllMode = isAllNameFilter(roleNameFilters);
 
   return {
     rolesMode: isAllMode ? 'all' : 'specify',
-    roles: isAllMode
-      ? []
-      : roleNameFilters.map((filter) => ({
-          name: filter.name,
-          patternType: filter.patternType,
-          filterType: filter.filterType,
-        })),
+    roles: isAllMode ? [] : roleNameFilters,
   };
 };
 

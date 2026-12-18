@@ -14,6 +14,9 @@
 import { Badge } from 'components/redpanda-ui/components/badge';
 import { Card, CardContent, CardHeader } from 'components/redpanda-ui/components/card';
 import { Item, ItemGroup } from 'components/redpanda-ui/components/item';
+import { FilterType, PatternType } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
+import { ACLOperation, ACLPattern, ACLPermissionType, ACLResource } from 'protogen/redpanda/core/common/v1/acl_pb';
+import { toEnumMember } from 'utils/enum';
 
 import { ConfigurationSchemaRegistry } from './configuration-schema-registry';
 import type { UnifiedACLFilter, UnifiedNameFilter, UnifiedShadowLink } from '../../model';
@@ -41,7 +44,11 @@ const NameFilterDisplay = ({
   resourceType: string;
   testId: string;
 }) => {
-  const filterLabel = getFilterTypeLabel(filter.patternType, filter.filterType, resourceType);
+  const filterLabel = getFilterTypeLabel(
+    toEnumMember(PatternType, filter.patternType) ?? PatternType.UNSPECIFIED,
+    toEnumMember(FilterType, filter.filterType) ?? FilterType.UNSPECIFIED,
+    resourceType
+  );
 
   return (
     <Item>
@@ -109,13 +116,13 @@ const ACLFilterDisplay = ({ filter, index }: { filter: UnifiedACLFilter; index: 
         <div>
           <span className="text-muted-foreground">Resource type:</span>{' '}
           <Badge size="sm" tone="informative" variant="subtle">
-            {getResourceTypeLabel(resourceFilter?.resourceType)}
+            {getResourceTypeLabel(toEnumMember(ACLResource, resourceFilter?.resourceType))}
           </Badge>
         </div>
         <div>
           <span className="text-muted-foreground">Pattern:</span>{' '}
           <Badge size="sm" tone="informative" variant="subtle">
-            {getPatternTypeLabel(resourceFilter?.patternType)}
+            {getPatternTypeLabel(toEnumMember(ACLPattern, resourceFilter?.patternType))}
           </Badge>
         </div>
         <div>
@@ -133,13 +140,13 @@ const ACLFilterDisplay = ({ filter, index }: { filter: UnifiedACLFilter; index: 
         <div>
           <span className="text-muted-foreground">Operation:</span>{' '}
           <Badge size="sm" tone="informative" variant="subtle">
-            {getOperationLabel(accessFilter?.operation)}
+            {getOperationLabel(toEnumMember(ACLOperation, accessFilter?.operation))}
           </Badge>
         </div>
         <div>
           <span className="text-muted-foreground">Permission:</span>{' '}
           <Badge size="sm" tone="informative" variant="subtle">
-            {getPermissionTypeLabel(accessFilter?.permissionType)}
+            {getPermissionTypeLabel(toEnumMember(ACLPermissionType, accessFilter?.permissionType))}
           </Badge>
         </div>
         <div className="md:col-span-3">

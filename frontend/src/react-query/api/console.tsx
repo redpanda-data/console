@@ -1,5 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { useMutation } from '@connectrpc/connect-query';
+import { CompressionType } from 'protogen/redpanda/api/console/v1alpha1/common_pb';
 import { publishMessage } from 'protogen/redpanda/api/console/v1alpha1/console_service-ConsoleService_connectquery';
 import {
   type PublishMessagePayloadOptions,
@@ -31,7 +32,7 @@ export const createPublishMessageRequest = (
   value?: MessageInit<PublishMessagePayloadOptions>,
   headers: { key: string; value: Uint8Array }[] = [],
   useTransactions = false,
-  compression = 0
+  compression: CompressionType = CompressionType.UNSPECIFIED
 ): MessageInit<PublishMessageRequest> => {
   const request = create(PublishMessageRequestSchema, {
     topic,

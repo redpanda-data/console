@@ -23,9 +23,10 @@ import { XIcon } from 'lucide-react';
 
 import { ColumnList } from './column-list';
 import { PreviewFieldsEditor } from './preview-fields-editor';
-import type { PayloadEncoding } from '../../../../../protogen/redpanda/api/console/v1alpha1/common_pb';
+import { PayloadEncoding } from '../../../../../protogen/redpanda/api/console/v1alpha1/common_pb';
 import type { TimestampDisplayFormat } from '../../../../../state/ui';
 import { useTopicSettingsStore } from '../../../../../stores/topic-settings-store';
+import { toEnumMember } from '../../../../../utils/enum';
 import { TopicSchemaContextSelect, useSchemaContextsSupported } from '../../schema-context-select';
 import { PAYLOAD_ENCODING_LABELS, PAYLOAD_ENCODING_PAIRS } from '../constants';
 import type { MessageColumnConfig } from '../types';
@@ -50,7 +51,11 @@ const DeserializerSelect = ({
   onChange: (encoding: PayloadEncoding) => void;
   disabled?: boolean;
 }) => (
-  <Select disabled={disabled} onValueChange={(v) => onChange(Number(v))} value={String(value)}>
+  <Select
+    disabled={disabled}
+    onValueChange={(v) => onChange(toEnumMember(PayloadEncoding, v) ?? PayloadEncoding.UNSPECIFIED)}
+    value={String(value)}
+  >
     <SelectTrigger
       className="w-full"
       id={id}

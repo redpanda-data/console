@@ -25,8 +25,7 @@ React Doctor rules apply to new code without failing on existing issues.
 
 - **Waiting on existing violations**: `strict-boolean-expressions`, `no-unsafe-assignment`,
   `no-unsafe-member-access`, `no-unsafe-argument`, `no-unsafe-call`, `no-unsafe-return`,
-  `no-unsafe-type-assertion`, `restrict-template-expressions`,
-  `switch-exhaustiveness-check` and `no-unsafe-enum-assignment`.
+  `no-unsafe-type-assertion`, `restrict-template-expressions` and `switch-exhaustiveness-check`.
 - **Owned by another check**: Biome's `noFloatingPromises` and `noMisusedPromises` own promise
   misuse, so `no-floating-promises` is off and `no-misused-promises` skips void-return callbacks.
   Biome's `noVoid` and `useLiteralKeys` cover `no-meaningless-void-operator` and `dot-notation`.
@@ -37,6 +36,8 @@ React Doctor rules apply to new code without failing on existing issues.
   `await-thenable`, `restrict-plus-operands`, `no-misused-spread`,
   `no-unsafe-class-instance-assignment`, `no-generated-empty-object-type`,
   `related-getter-setter-pairs` and `no-await-in-promise-methods`.
+- `no-unsafe-enum-assignment` is off in two shadow-link test files whose controlplane fixtures need
+  the cloud package's own copy of the core enums, which Console can't import.
 - ADP's shadcn, landmines and quality plugins and its ADP-specific import and comment
   restrictions are not adopted.
 
