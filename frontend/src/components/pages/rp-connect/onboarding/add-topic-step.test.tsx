@@ -10,7 +10,7 @@
  */
 
 import { create } from '@bufbuild/protobuf';
-import { ConnectError, createRouterTransport } from '@connectrpc/connect';
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import { beforeEach, describe, expect, it, rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { CreateTopicResponseSchema } from 'protogen/redpanda/api/dataplane/v1/topic_pb';
@@ -307,7 +307,7 @@ describe('the AddTopicStep', () => {
     it('a createTopic error is reported once, by the mutation', async () => {
       const toasts = spyOnToasts();
       const result = await submitNewTopicAgainst(
-        rs.fn().mockRejectedValue(new ConnectError('topic creation failed', 13))
+        rs.fn().mockRejectedValue(new ConnectError('topic creation failed', Code.Internal))
       );
 
       // No error in the result, so the dialogs that host this step don't toast it again.

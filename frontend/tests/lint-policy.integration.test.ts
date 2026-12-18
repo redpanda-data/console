@@ -907,12 +907,15 @@ export async function read(load: () => Promise<number>) { try { return await loa
     reports: [
       'no-unnecessary-type-assertion',
       'no-unnecessary-type-assertion',
+      'no-unsafe-enum-assignment',
       'use-unknown-in-catch-callback-variable',
     ],
     source: `
 export const name = (topic: { name: string }) => topic.name as string;
 export const first = (names: string[]) => names.find((name) => name.length > 0) as string | undefined;
 export const settle = (task: Promise<number>) => task.catch((error) => String(error));
+enum Level { Low = 1, High = 2 }
+export const level: Level = Number('1');
 `,
   },
   {
@@ -923,6 +926,8 @@ export const name = (topic: { name: string }) => topic.name;
 export const first = (names: string[]) => names.find((name) => name.length > 0);
 export const input = (root: ParentNode) => root.querySelector<HTMLInputElement>('input');
 export const settle = (task: Promise<number>) => task.catch((error: unknown) => String(error));
+enum Level { Low = 1, High = 2 }
+export const level: Level = Level.Low;
 `,
   },
   {
