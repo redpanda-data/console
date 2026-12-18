@@ -78,6 +78,7 @@ export function generateDefaultFromJsonSchema(
       return generateObjectDefault(schema);
     case 'null':
       return null;
+    case undefined:
     default:
       return;
   }

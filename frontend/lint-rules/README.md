@@ -25,12 +25,14 @@ React Doctor rules apply to new code without failing on existing issues.
 
 - **Waiting on existing violations**: `strict-boolean-expressions`, `no-unsafe-assignment`,
   `no-unsafe-member-access`, `no-unsafe-argument`, `no-unsafe-call`, `no-unsafe-return`,
-  `no-unsafe-type-assertion`, `restrict-template-expressions` and `switch-exhaustiveness-check`.
+  `no-unsafe-type-assertion` and `restrict-template-expressions`.
 - **Owned by another check**: Biome's `noFloatingPromises` and `noMisusedPromises` own promise
   misuse, so `no-floating-promises` is off and `no-misused-promises` skips void-return callbacks.
   Biome's `noVoid` and `useLiteralKeys` cover `no-meaningless-void-operator` and `dot-notation`.
   `console/require-suppression-reason` covers `ban-ts-comment` and keeps reasoned
-  `@ts-expect-error` (`../AGENTS.md`).
+  `@ts-expect-error` (`../AGENTS.md`). In the other direction, `switch-exhaustiveness-check`
+  owns switch cases: like ADP UI, Biome's `noUselessSwitchCase` is off, because a `default`
+  doesn't excuse unnamed union members.
 - **Console only**: `no-unmodified-loop-condition` (a loop whose condition never changes inside
   it), `no-unreachable-loop` (a loop whose body always exits on the first pass),
   `await-thenable`, `restrict-plus-operands`, `no-misused-spread`,

@@ -210,6 +210,7 @@ export const describeFencePhase = (
         : `Each broker rejects writes as soon as the fence reaches it. ${describeFencedReads(summary)}`;
     case 'fenced':
       return `Every broker rejects writes. ${describeFencedReads(summary)}`;
+    case 'unfencing':
     default:
       return 'Brokers accept writes and reads again as the change reaches each of them.';
   }

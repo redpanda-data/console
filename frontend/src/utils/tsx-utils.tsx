@@ -82,6 +82,7 @@ export function TimestampDisplay({
       return ts.toString();
     case 'relative':
       return `${prettyMilliseconds(Date.now() - ts, { compact: true })} ago`;
+    case 'default':
     default:
       // format 'default' -> locale datetime
       return new Date(ts).toLocaleString();

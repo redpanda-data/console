@@ -355,6 +355,8 @@ function groupEndText(name: string, effective: InputEndBehavior): { eyebrow: str
         eyebrow: 'Fix',
         text: m && m.invalid > 0 ? `${whichMembers(m.invalid, m.total)} incomplete` : plain(effective.reason),
       };
+    case 'condition':
+    case 'unknown':
     default:
       // The members all stop when the group's own batching is what may not.
       return {
@@ -385,6 +387,8 @@ function inputEndText(
         eyebrow: 'Fix',
         text: wrapped && slot.ownEnd.kind !== 'invalid' ? 'condition incomplete' : plain(effective.reason),
       };
+    case 'condition':
+    case 'unknown':
     default:
       return { eyebrow: 'Stops?', text: 'may not stop on its own' };
   }

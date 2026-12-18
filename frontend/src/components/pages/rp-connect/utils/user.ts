@@ -67,6 +67,10 @@ export const getACLOperationName = (operation: ACL_Operation): string => {
       return 'CLUSTER_ACTION';
     case ACL_Operation.IDEMPOTENT_WRITE:
       return 'IDEMPOTENT_WRITE';
+    case ACL_Operation.UNSPECIFIED:
+    case ACL_Operation.ANY:
+    case ACL_Operation.CREATE_TOKENS:
+    case ACL_Operation.DESCRIBE_TOKENS:
     default:
       return 'UNKNOWN';
   }
@@ -87,6 +91,8 @@ const doesPatternMatchTopic = (
       return topicName.startsWith(resourceName);
     case ACL_ResourcePatternType.ANY:
       return true;
+    case ACL_ResourcePatternType.UNSPECIFIED:
+    case ACL_ResourcePatternType.MATCH:
     default:
       return false;
   }

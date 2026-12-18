@@ -169,6 +169,7 @@ function handleHistoryMessage(res: ListMessagesResponse, opts: HistoryStreamOpts
       break;
     case 'error':
       throw historyStreamError(res.controlMessage.value.message, opts.pipelineId);
+    case undefined:
     default:
       break;
   }
@@ -367,6 +368,7 @@ function handleLiveMessage(res: ListMessagesResponse, opts: LiveStreamOpts) {
     case 'error':
       reportLiveError(res.controlMessage.value.message, opts.pipelineId, opts.dispatch);
       break;
+    case undefined:
     default:
       break;
   }

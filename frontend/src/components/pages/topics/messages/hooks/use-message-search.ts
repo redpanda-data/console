@@ -343,6 +343,7 @@ const applyControlMessage = (controlMessage: ControlMessage, run: StreamRun) => 
       return onErrorFrame(controlMessage.value, run);
     case 'data':
       return onDataFrame(controlMessage.value, run);
+    case undefined:
     default:
       break;
   }
