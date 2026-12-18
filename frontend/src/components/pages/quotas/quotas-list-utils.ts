@@ -33,6 +33,7 @@ export const mapEntityTypeToDisplay = (entityType: Quota_EntityType): QuotaEntit
       return 'user';
     case Quota_EntityType.IP:
       return 'ip';
+    case Quota_EntityType.UNSPECIFIED:
     default:
       return 'unknown';
   }

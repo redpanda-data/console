@@ -50,6 +50,7 @@ const getResourceTypeInfo = (type: ListResourcesResponse_Type): ResourceTypeInfo
         label: 'AI Agents',
         icon: <Bot className="h-4 w-4" />,
       };
+    case ListResourcesResponse_Type.UNSPECIFIED:
     default:
       return {
         label: 'Other Resources',

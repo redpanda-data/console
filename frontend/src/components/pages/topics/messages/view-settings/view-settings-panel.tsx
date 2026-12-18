@@ -133,6 +133,10 @@ export const ViewSettingsPanel = ({
         return PAYLOAD_ENCODING_LABELS[keyDeserializer];
       case 'value':
         return PAYLOAD_ENCODING_LABELS[valueDeserializer];
+      case 'keySize':
+      case 'offset':
+      case 'partitionID':
+      case 'valueSize':
       default:
         return '';
     }
@@ -207,6 +211,10 @@ export const ViewSettingsPanel = ({
             <PreviewFieldsEditor topicName={topicName} valuePathHints={valuePathHints} />
           </div>
         );
+      case 'keySize':
+      case 'offset':
+      case 'partitionID':
+      case 'valueSize':
       default:
         return null;
     }
