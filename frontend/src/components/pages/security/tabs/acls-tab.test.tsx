@@ -14,6 +14,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
+import { compareCodeUnits } from '../../../../utils/string';
+
 // The Playwright spec cannot reach the row menu — a fresh cluster has no ACLs — so it is covered
 // here, along with the delete-option enablement.
 
@@ -147,8 +149,8 @@ describe('the AclsTab', () => {
     await user.click(screen.getByRole('button', { name: 'Principal' }));
     await user.click(await screen.findByRole('menuitem', { name: SORT_ASC }));
 
-    const names = screen.getAllByTestId(ACL_ROW_TESTID).map((el) => el.textContent);
-    expect(names).toEqual([...names].sort());
+    const names = screen.getAllByTestId(ACL_ROW_TESTID).map((el) => el.textContent ?? '');
+    expect(names).toEqual(names.toSorted(compareCodeUnits));
   });
 
   test('keeps the name filter when a failed refetch recovers', async () => {

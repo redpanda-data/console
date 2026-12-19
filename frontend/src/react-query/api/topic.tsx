@@ -20,9 +20,8 @@ import {
   type QueryOptions,
   TOPIC_CONFIG_CACHE_STALE_TIME,
 } from 'react-query/react-query.utils';
-import { toast } from 'sonner';
 import type { GetTopicsResponse, TopicDescription } from 'state/rest-interfaces';
-import { formatToastErrorMessageGRPC } from 'utils/toast.utils';
+import { type ErrorToastOptions, formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
 import { api } from '../../state/backend-api';
 
@@ -122,7 +121,7 @@ export const useListTopicsQuery = (
   };
 };
 
-export const useCreateTopicMutation = () => {
+export const useCreateTopicMutation = ({ toastErrors = true }: ErrorToastOptions = {}) => {
   const queryClient = useQueryClient();
 
   return useMutation(createTopic, {
@@ -139,13 +138,17 @@ export const useCreateTopicMutation = () => {
       ]);
     },
     onError: (error) => {
-      toast.error(
-        formatToastErrorMessageGRPC({
+      if (!toastErrors) {
+        return;
+      }
+      showToast({
+        status: 'error',
+        title: formatToastErrorMessageGRPC({
           error,
           action: 'create',
           entity: 'topic',
-        })
-      );
+        }),
+      });
     },
   });
 };

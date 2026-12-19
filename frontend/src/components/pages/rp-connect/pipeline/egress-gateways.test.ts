@@ -10,22 +10,41 @@
  */
 
 import {
+  Cluster_Type,
+  ClusterSchema,
+} from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/cluster_pb';
+import { CloudProvider } from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/common_pb';
+import {
+  EgressConnection_State,
+  EgressConnectionSchema,
+  EgressConnectionStatus_Phase,
+} from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/egress_connection_pb';
+import {
   ServerlessEgressGateway_State,
   ServerlessEgressGatewaySchema,
   ServerlessEgressGatewayStatus_Phase,
 } from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/serverless_egress_gateway_pb';
 import { create } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
 
-import { egressGatewayOptions, egressWrite } from './egress-gateways';
+import {
+  egressGatewayOptions,
+  egressTargetFromConnection,
+  egressTargetFromGateway,
+  egressWrite,
+  hasEgressConnections,
+} from './egress-gateways';
 import { describe, expect, it } from 'bun:test';
 
 const gateway = (id: string, displayName: string, phase: ServerlessEgressGatewayStatus_Phase) =>
-  create(ServerlessEgressGatewaySchema, {
-    id,
-    displayName,
-    state: ServerlessEgressGateway_State.READY,
-    status: { phase },
-  });
+  egressTargetFromGateway(
+    create(ServerlessEgressGatewaySchema, {
+      id,
+      displayName,
+      state: ServerlessEgressGateway_State.READY,
+      status: { phase },
+    })
+  );
 
 describe('egressGatewayOptions', () => {
   it('offers usable gateways and keeps selected unusable ones, marked', () => {
@@ -44,8 +63,35 @@ describe('egressGatewayOptions', () => {
     ]);
   });
 
+  it('offers BYOC egress connections that are ready and available', () => {
+    const connection = (id: string, state: EgressConnection_State, phase: EgressConnectionStatus_Phase) =>
+      egressTargetFromConnection(create(EgressConnectionSchema, { id, displayName: id, state, status: { phase } }));
+    const connections = [
+      connection('egc-ok', EgressConnection_State.READY, EgressConnectionStatus_Phase.AVAILABLE),
+      connection('egc-creating', EgressConnection_State.CREATING, EgressConnectionStatus_Phase.AVAILABLE),
+      connection('egc-pending', EgressConnection_State.READY, EgressConnectionStatus_Phase.PENDING),
+    ];
+
+    expect(egressGatewayOptions(connections, []).map((option) => option.id)).toEqual(['egc-ok']);
+  });
+
   it('labels selected gateways by ID until the gateways load', () => {
     expect(egressGatewayOptions(undefined, ['gw-a'])).toEqual([{ id: 'gw-a', label: 'gw-a', available: false }]);
+  });
+});
+
+describe('hasEgressConnections', () => {
+  it('offers egress connections only on loaded BYOC clusters on AWS whose network has them enabled', () => {
+    const cluster = (type: Cluster_Type, cloudProvider: CloudProvider) =>
+      create(ClusterSchema, { type, cloudProvider });
+    const byocAws = cluster(Cluster_Type.BYOC, CloudProvider.AWS);
+
+    expect(hasEgressConnections(byocAws, null)).toBe(true);
+    expect(hasEgressConnections(byocAws, new ConnectError('unavailable', Code.Unavailable))).toBe(true);
+    expect(hasEgressConnections(byocAws, new ConnectError('not enabled', Code.FailedPrecondition))).toBe(false);
+    expect(hasEgressConnections(cluster(Cluster_Type.BYOC, CloudProvider.GCP), null)).toBe(false);
+    expect(hasEgressConnections(cluster(Cluster_Type.DEDICATED, CloudProvider.AWS), null)).toBe(false);
+    expect(hasEgressConnections(undefined, null)).toBe(false);
   });
 });
 

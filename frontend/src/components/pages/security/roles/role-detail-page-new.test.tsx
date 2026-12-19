@@ -67,7 +67,7 @@ describe('the RoleDetailPageNew principal assignment', () => {
     renderPage();
 
     await user.type(screen.getByRole('combobox'), 'person@email.com');
-    await user.click(await screen.findByText('Create "person@email.com"'));
+    await user.click(await screen.findByText('Add "person@email.com"'));
 
     expect(updateMembershipMock).toHaveBeenCalledTimes(1);
     expect(updateMembershipMock.mock.calls[0][0]).toMatchObject({

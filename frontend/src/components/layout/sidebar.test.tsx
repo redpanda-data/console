@@ -50,6 +50,47 @@ describe('the SidebarNavigation re-renders on endpointCompatibility change (UX-9
     expect(sql?.title).toBe('SQL');
   });
 
+  it('the Shadow Links item is disabled when ShadowLinkService is not supported', () => {
+    act(() => {
+      useSupportedFeaturesStore.getState().setEndpointCompatibility({
+        kafkaVersion: '4.1.0',
+        endpoints: [
+          {
+            endpoint: Feature.ShadowLinkService.endpoint,
+            method: Feature.ShadowLinkService.method,
+            isSupported: false,
+          },
+        ],
+      });
+    });
+
+    const shadowLinks = createGroupedSidebarItems()
+      .flatMap((g) => g.items)
+      .find((item) => item.to === '/shadowlinks');
+    expect(shadowLinks?.isDisabled).toBe(true);
+    expect(shadowLinks?.disabledText).toBe('The Kafka cluster does not support this feature.');
+  });
+
+  it('the Shadow Links item is enabled when ShadowLinkService is supported', () => {
+    act(() => {
+      useSupportedFeaturesStore.getState().setEndpointCompatibility({
+        kafkaVersion: '4.1.0',
+        endpoints: [
+          {
+            endpoint: Feature.ShadowLinkService.endpoint,
+            method: Feature.ShadowLinkService.method,
+            isSupported: true,
+          },
+        ],
+      });
+    });
+
+    const shadowLinks = createGroupedSidebarItems()
+      .flatMap((g) => g.items)
+      .find((item) => item.to === '/shadowlinks');
+    expect(shadowLinks?.isDisabled).toBe(false);
+  });
+
   it('store selector triggers re-render when endpointCompatibility changes', async () => {
     const selector = (s: { endpointCompatibility: EndpointCompatibility | null }) => s.endpointCompatibility;
     const { result, unmount } = renderHook(() => useSupportedFeaturesStore(selector));

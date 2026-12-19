@@ -1,22 +1,17 @@
-import type { DescMessage } from '@bufbuild/protobuf';
+import { type DescMessage, isMessage } from '@bufbuild/protobuf';
+import type { JSONSchemaType } from '../../json-field/json-value';
 
 import type { ParsedField } from '../../../lib/form-types';
-import {
-  getProtoFieldCustomData,
-  type ProtoMapFormEntry,
-  protoFormValuesToPayload,
-  protoPayloadToFormValues,
-  protoToFormValues,
-} from '../../../lib/protobuf-provider';
+import { protoToFormValues } from '../../../lib/protobuf-provider/form-values';
+import { getProtoFieldCustomData } from '../../../lib/protobuf-provider/metadata';
 
-export { protoFormValuesToPayload, protoPayloadToFormValues, protoToFormValues };
-
-export function getProtoJsonSchema(field: ParsedField): Record<string, unknown> {
+export function getProtoJsonSchema(field: ParsedField) {
   const protoData = getProtoFieldCustomData(field);
 
-  switch (protoData?.jsonKind) {
+  const jsonKind = protoData?.jsonKind;
+  switch (jsonKind) {
     case 'listValue':
-      return { type: 'array' };
+      return { type: 'array' } satisfies JSONSchemaType;
     case 'any':
       return {
         type: 'object',
@@ -24,31 +19,24 @@ export function getProtoJsonSchema(field: ParsedField): Record<string, unknown> 
           typeUrl: { type: 'string', title: 'Type URL' },
           valueBase64: { type: 'string', title: 'Base64 Payload' },
         },
-      };
+      } satisfies JSONSchemaType;
+    case undefined:
+    case 'struct':
+    case 'value':
+      return { type: 'object' } satisfies JSONSchemaType;
     default:
-      return { type: 'object' };
+      throw new Error(jsonKind satisfies never);
   }
 }
 
-export function isProtoMapEntries(value: unknown): value is ProtoMapFormEntry[] {
-  return Array.isArray(value);
-}
-
-function isProtoMessageShape(value: unknown): boolean {
-  return Boolean(value && typeof value === 'object' && '$typeName' in (value as Record<string, unknown>));
-}
-
-export function normalizeProtoInitialValues(
-  desc: DescMessage,
-  values?: Partial<Record<string, unknown>>
-): Record<string, unknown> | undefined {
-  if (!values) {
+export function normalizeProtoInitialValues(desc: DescMessage, values?: Partial<Record<string, unknown>>) {
+  if (values === undefined) {
     return;
   }
 
-  if (isProtoMessageShape(values)) {
-    return protoToFormValues(desc, values as never);
+  if (isMessage(values, desc)) {
+    return protoToFormValues(desc, values);
   }
 
-  return values as Record<string, unknown>;
+  return values;
 }

@@ -4,11 +4,6 @@
 
 import React from 'react';
 
-import { useLayoutEffect } from './use-layout-effect';
-
-// Prevent bundlers from trying to optimize the import
-const useInsertionEffect = React.useInsertionEffect ?? useLayoutEffect;
-
 type ChangeHandler<T> = (state: T) => void;
 type SetStateFn<T> = React.Dispatch<React.SetStateAction<T>>;
 
@@ -26,11 +21,9 @@ interface UseControllableStateParams<T> {
 export function useControllableState<T>({
   prop,
   defaultProp,
-  onChange = () => {
-    // Default no-op function
-  },
+  onChange = () => undefined,
   caller = 'Component',
-}: UseControllableStateParams<T>): [T, SetStateFn<T>] {
+}: UseControllableStateParams<T>) {
   const [uncontrolledProp, setUncontrolledProp, onChangeRef] = useUncontrolledState({
     defaultProp,
     onChange,
@@ -41,7 +34,11 @@ export function useControllableState<T>({
 
   React.useEffect(
     function warnAboutControlModeChange() {
-      if (process.env.NODE_ENV === 'production' || wasControlledRef.current === isControlled) {
+      if (
+        typeof process === 'undefined' ||
+        process.env['NODE_ENV'] === 'production' ||
+        wasControlledRef.current === isControlled
+      ) {
         return;
       }
       const from = wasControlledRef.current ? 'controlled' : 'uncontrolled';
@@ -54,36 +51,26 @@ export function useControllableState<T>({
     [caller, isControlled]
   );
 
-  const setValue = React.useCallback<SetStateFn<T>>(
-    (nextValue) => {
-      if (isControlled) {
-        const newValue = isFunction(nextValue) ? nextValue(prop) : nextValue;
-        if (newValue !== prop) {
-          onChangeRef.current?.(newValue as T);
-        }
-      } else {
-        setUncontrolledProp(nextValue);
+  const setValue: SetStateFn<T> = (nextValue) => {
+    if (prop === undefined) {
+      setUncontrolledProp(nextValue);
+    } else {
+      const newValue = isFunction(nextValue) ? nextValue(prop) : nextValue;
+      if (newValue !== prop) {
+        onChangeRef.current?.(newValue);
       }
-    },
-    [isControlled, prop, setUncontrolledProp, onChangeRef]
-  );
+    }
+  };
 
-  return [value, setValue];
+  return [value, setValue] satisfies [T, SetStateFn<T>];
 }
 
-function useUncontrolledState<T>({
-  defaultProp,
-  onChange,
-}: Omit<UseControllableStateParams<T>, 'prop'>): [
-  Value: T,
-  setValue: React.Dispatch<React.SetStateAction<T>>,
-  OnChangeRef: React.RefObject<ChangeHandler<T> | undefined>,
-] {
+function useUncontrolledState<T>({ defaultProp, onChange }: Omit<UseControllableStateParams<T>, 'prop'>) {
   const [value, setValue] = React.useState(defaultProp);
   const prevValueRef = React.useRef(value);
 
   const onChangeRef = React.useRef(onChange);
-  useInsertionEffect(() => {
+  React.useInsertionEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
 
@@ -94,9 +81,13 @@ function useUncontrolledState<T>({
     }
   }, [value]);
 
-  return [value, setValue, onChangeRef];
+  return [value, setValue, onChangeRef] satisfies [
+    Value: T,
+    setValue: React.Dispatch<React.SetStateAction<T>>,
+    OnChangeRef: React.RefObject<ChangeHandler<T> | undefined>,
+  ];
 }
 
-function isFunction(value: unknown): value is (...args: unknown[]) => unknown {
+function isFunction<T>(value: React.SetStateAction<T>): value is (previous: T) => T {
   return typeof value === 'function';
 }

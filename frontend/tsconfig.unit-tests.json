@@ -5,7 +5,14 @@
     "incremental": false,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "rstest.setup.ts", "tests/**/*.test.ts", "lint-rules/**/*.ts"],
+  "include": [
+    "src",
+    "rstest.setup.ts",
+    "tests/**/*.test.ts",
+    "lint-rules/**/*.ts",
+    "oxlint.config.ts",
+    "doctor.config.ts"
+  ],
   "exclude": [
     "node_modules",
     "**/*.test.tsx",

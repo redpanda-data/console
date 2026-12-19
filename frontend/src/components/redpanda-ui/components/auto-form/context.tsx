@@ -5,23 +5,24 @@ import type { DataProviderRegistry } from './data-providers';
 import { getPathInObject } from './field-utils';
 import type { FieldTypeRegistry } from './registry';
 import type { AutoFormUiRule } from './types';
+import type { FieldUiConfig } from './ui-config';
 
 export interface AutoFormContextValue {
-  dataProviders?: DataProviderRegistry;
+  dataProviders?: DataProviderRegistry | undefined;
   evaluateRules: (rules: AutoFormUiRule[] | undefined, fieldValue?: unknown) => boolean;
-  fieldRegistry?: FieldTypeRegistry;
+  fieldRegistry?: FieldTypeRegistry | undefined;
   formComponents: AutoFormFieldComponents;
   formValues: Record<string, unknown>;
-  getFieldUiConfig: (field: ParsedField) => Record<string, unknown>;
+  getFieldUiConfig: (field: ParsedField) => FieldUiConfig;
   testIdPrefix: string;
   uiComponents: AutoFormUIComponents;
 }
 
 export const AutoFormContext = React.createContext<AutoFormContextValue | null>(null);
 
-export function useAutoForm(): AutoFormContextValue {
+export function useAutoForm() {
   const context = React.useContext(AutoFormContext);
-  if (!context) {
+  if (context === null) {
     throw new Error('useAutoForm must be used inside an AutoForm component.');
   }
   return context;
@@ -37,22 +38,4 @@ export function useAutoFormField(path: string[]) {
     getFieldUiConfig: getUiConfig,
     testIdPrefix,
   };
-}
-
-// Legacy aliases kept until all consumers switch to useAutoForm().
-export type InternalAutoFormRenderContextValue = Pick<AutoFormContextValue, 'uiComponents' | 'formComponents'>;
-export type InternalAutoFormRuntimeContextValue = Pick<
-  AutoFormContextValue,
-  'formValues' | 'evaluateRules' | 'getFieldUiConfig' | 'testIdPrefix'
->;
-
-export const AutoFormRenderContext = AutoFormContext;
-export const AutoFormRuntimeContext = AutoFormContext;
-
-export function useAutoFormRenderContext(): InternalAutoFormRenderContextValue {
-  return useAutoForm();
-}
-
-export function useAutoFormRuntimeContext(): InternalAutoFormRuntimeContextValue {
-  return useAutoForm();
 }

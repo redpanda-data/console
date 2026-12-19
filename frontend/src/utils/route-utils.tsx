@@ -288,7 +288,7 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
         return !isServerless();
       }
       return true;
-    }),
+    }, [Feature.ShadowLinkService]),
   },
   // --- Platform ---
   {

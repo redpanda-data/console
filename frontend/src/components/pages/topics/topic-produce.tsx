@@ -12,10 +12,19 @@
 import { create } from '@bufbuild/protobuf';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from '@tanstack/react-router';
+import { Plus, X } from 'lucide-react';
 import type React from 'react';
-import { type FC, useEffect, useState } from 'react';
-import { type Control, Controller, type SubmitHandler, useForm, useWatch } from 'react-hook-form';
-import { toast } from 'sonner';
+import { type FC, useEffect, useRef, useState } from 'react';
+import {
+  type Control,
+  Controller,
+  type SubmitHandler,
+  type UseFormReturn,
+  useFieldArray,
+  useForm,
+  useWatch,
+} from 'react-hook-form';
+import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
 
 import {
@@ -48,7 +57,6 @@ import {
   FieldSet,
 } from '../../redpanda-ui/components/field';
 import { Input } from '../../redpanda-ui/components/input';
-import { KeyValueField } from '../../redpanda-ui/components/key-value-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../redpanda-ui/components/select';
 import { subjectSchemaContext } from '../schemas/schema-context-utils';
 
@@ -242,7 +250,7 @@ function useSchemaVersionOptions(control: Control<Inputs>, payload: 'key' | 'val
 function buildKafkaHeaders(headers: Inputs['headers']) {
   const kafkaHeaders: KafkaRecordHeader[] = [];
   for (const h of headers) {
-    if (!(h.value || h.value)) {
+    if (!(h.key || h.value)) {
       continue;
     }
     const kafkaHeader = create(KafkaRecordHeaderSchema);
@@ -327,6 +335,76 @@ function buildPublishRequest(topicName: string, data: Inputs): PublishMessageReq
   return req;
 }
 
+// Kafka headers are ordered pairs, not a map: keys may repeat and values may be empty.
+function RecordHeaders({ control, register }: Pick<UseFormReturn<Inputs>, 'control' | 'register'>) {
+  const { fields: headers, append, remove } = useFieldArray({ control, name: 'headers' });
+  const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+  const addRowButton = useRef<HTMLButtonElement>(null);
+
+  // Hand focus to the row that takes the deleted row's place, or the previous row, or "Add row",
+  // so deleting with the keyboard doesn't drop focus to the page. Rows are keyed by id, so the
+  // focused button survives the re-render.
+  const removeHeader = (index: number) => {
+    const neighbour = headers[index + 1] ?? headers[index - 1];
+    const nextFocus = neighbour ? deleteButtons.current.get(neighbour.id) : addRowButton.current;
+    nextFocus?.focus();
+    remove(index);
+  };
+
+  return (
+    <FieldSet>
+      <FieldLegend>Headers</FieldLegend>
+      <div className="flex flex-col gap-2" data-testid="produce-headers">
+        {headers.map((header, index) => (
+          <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2" key={header.id}>
+            <Input
+              {...register(`headers.${index}.key`)}
+              aria-label={`Header ${index + 1} key`}
+              placeholder="Key"
+              testId={`produce-headers-key-${index}`}
+            />
+            <Input
+              {...register(`headers.${index}.value`)}
+              aria-label={`Header ${index + 1} value`}
+              placeholder="Value"
+              testId={`produce-headers-value-${index}`}
+            />
+            <Button
+              aria-label={`Delete header ${index + 1}`}
+              data-testid={`produce-headers-delete-${index}`}
+              onClick={() => removeHeader(index)}
+              ref={(button) => {
+                if (button) {
+                  deleteButtons.current.set(header.id, button);
+                }
+                return () => {
+                  deleteButtons.current.delete(header.id);
+                };
+              }}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <X size={16} />
+            </Button>
+          </div>
+        ))}
+        <Button
+          data-testid="produce-headers-add"
+          onClick={() => append({ key: '', value: '' })}
+          ref={addRowButton}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Plus size={14} />
+          Add row
+        </Button>
+      </div>
+    </FieldSet>
+  );
+}
+
 const PublishTopicForm: FC<{ topicName: string }> = ({ topicName }) => {
   const {
     control,
@@ -378,7 +456,10 @@ const PublishTopicForm: FC<{ topicName: string }> = ({ topicName }) => {
     });
 
     if (result) {
-      toast.success(`Record published on partition ${result.partitionId} with offset ${Number(result.offset)}`);
+      showToast({
+        status: 'success',
+        title: `Record published on partition ${result.partitionId} with offset ${Number(result.offset)}`,
+      });
       appGlobal.historyPush(`/topics/${encodeURIComponent(topicName)}`);
     }
   };
@@ -410,21 +491,7 @@ const PublishTopicForm: FC<{ topicName: string }> = ({ topicName }) => {
 
       <FieldSeparator />
 
-      <FieldSet>
-        <FieldLegend>Headers</FieldLegend>
-        <Controller
-          control={control}
-          name="headers"
-          render={({ field }) => (
-            <KeyValueField
-              addButtonLabel="Add row"
-              onChange={field.onChange}
-              testId="produce-headers"
-              value={field.value}
-            />
-          )}
-        />
-      </FieldSet>
+      <RecordHeaders control={control} register={register} />
 
       <FieldSeparator />
 

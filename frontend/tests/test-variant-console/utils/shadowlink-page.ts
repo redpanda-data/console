@@ -194,6 +194,16 @@ export class ShadowlinkPage {
     await expect(this.page.getByRole('heading', { name: /shadow links/i })).toBeVisible({ timeout: 10_000 });
   }
 
+  private async waitForList(timeout: number) {
+    const list = new URL(`${this.shadowBackendURL}/shadowlinks`);
+    // The list can write its default tab into the URL as cluster state loads.
+    await this.page.waitForURL((url) => url.origin === list.origin && url.pathname === list.pathname, {
+      timeout,
+      waitUntil: 'commit',
+    });
+    await expect(this.page.getByRole('heading', { name: /shadow links/i })).toBeVisible({ timeout: 10_000 });
+  }
+
   async gotoCreate() {
     await this.page.goto(`${this.shadowBackendURL}/shadowlinks/create`);
     await expect(this.page.getByRole('heading', { name: /create shadow link/i })).toBeVisible({ timeout: 10_000 });
@@ -348,8 +358,7 @@ export class ShadowlinkPage {
     await this.fillConnectionStep(params);
     await this.fillConfigurationStep({ topicFilters: params.topicFilters });
 
-    // Wait for navigation to list page (frontend redirects to /shadowlinks after create)
-    await this.page.waitForURL(/\/shadowlinks$/, { timeout: 60_000 });
+    await this.waitForList(60_000);
   }
 
   /**
@@ -362,9 +371,10 @@ export class ShadowlinkPage {
   }
 
   async verifyNotInList(name: string) {
-    await this.goto();
-    const linkElement = this.page.getByRole('link', { name, exact: true });
-    await expect(linkElement).not.toBeVisible();
+    await this.page.goto(`${this.shadowBackendURL}/shadowlinks?tab=links`);
+    // The single-link list shows this empty-state button only after a successful empty response.
+    await expect(this.page.getByTestId('create-shadowlink-button')).toBeVisible();
+    await expect(this.page.getByTestId(`shadowlink-row-${name}`)).toHaveCount(0);
   }
 
   async verifyOnHomePage(_shadowlinkName: string, timeout = 30_000) {
@@ -653,8 +663,7 @@ export class ShadowlinkPage {
     // Click final confirm button in the dialog
     await confirmButton.click();
 
-    // Wait for redirect to list
-    await expect(this.page).toHaveURL(`${this.shadowBackendURL}/shadowlinks`, { timeout: 15_000 });
+    await this.waitForList(15_000);
 
     // Clean up replicated topics in destination cluster
     await this.cleanupDestinationTopics();

@@ -13,6 +13,8 @@ import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
 
+import { compareCodeUnits } from '../utils/string';
+
 rs.mock('../utils/fetch-with-timeout', () => ({ default: rs.fn() }));
 
 import { api, rolesApi, useApiStore, useRolesStore } from './backend-api';
@@ -86,7 +88,7 @@ describe('refreshTopics topic-cache pruning (F2)', () => {
 
     await useApiStore.getState().refreshTopics(true);
 
-    expect([...useApiStore.getState().topicConfig.keys()].sort()).toEqual(['a', 'b']);
+    expect([...useApiStore.getState().topicConfig.keys()].toSorted(compareCodeUnits)).toEqual(['a', 'b']);
   });
 });
 
