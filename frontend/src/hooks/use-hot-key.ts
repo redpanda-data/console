@@ -36,6 +36,9 @@ const MODIFIER_CHECKS: Record<Modifier, (e: KeyboardEvent) => boolean> = {
   alt: (e) => e.altKey,
 };
 
+/** Shared so a call without modifiers doesn't hand the ref-sync effect a new array each render. */
+const NO_MODIFIERS: Modifier[] = [];
+
 function modifiersMatch(e: KeyboardEvent, mods: Modifier[]): boolean {
   return mods.every((mod) => MODIFIER_CHECKS[mod](e));
 }
@@ -47,7 +50,13 @@ function modifiersMatch(e: KeyboardEvent, mods: Modifier[]): boolean {
  * Uses the event handler ref pattern so callers can pass inline arrays
  * and arrow functions without causing listener re-registration.
  */
-export function useHotKey({ key, modifiers = [], enabled = true, ignoreWhenTyping = false, onTrigger }: HotKeyOptions) {
+export function useHotKey({
+  key,
+  modifiers = NO_MODIFIERS,
+  enabled = true,
+  ignoreWhenTyping = false,
+  onTrigger,
+}: HotKeyOptions) {
   const optionsRef = useRef({ onTrigger, modifiers, ignoreWhenTyping });
   useEffect(() => {
     optionsRef.current = { onTrigger, modifiers, ignoreWhenTyping };

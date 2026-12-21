@@ -35,7 +35,7 @@ import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/
 import { Tooltip, TooltipContent, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { Pencil as EditIcon, Search, X as XIcon } from 'lucide-react';
-import type { FC, ReactNode } from 'react';
+import type { FC, JSX, ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Controller, type SubmitHandler, useForm, useWatch } from 'react-hook-form';
 import { attachedFirstClassName, attachedLastClassName } from 'utils/attached-controls';
@@ -693,80 +693,101 @@ function isTopicConfigEdittable(
   return { canEdit: true };
 }
 
-export const ConfigEntryEditorController = <T extends string | number>(p: {
+type ConfigEditorProps<T extends string | number> = {
   entry: ConfigEntryExtended;
   value: T;
   onChange: (e: T) => void;
   className?: string;
   /** Id for the entry's primary labellable control. */
   id?: string;
-}) => {
-  const { entry, value, onChange } = p;
-  switch (entry.frontendFormat) {
-    case 'BOOLEAN':
-      return (
-        <Select onValueChange={(v) => onChange(v as T)} value={String(value)}>
-          <SelectTrigger id={p.id}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="false">False</SelectItem>
-            <SelectItem value="true">True</SelectItem>
-          </SelectContent>
-        </Select>
-      );
-
-    case 'SELECT':
-      return (
-        <Select onValueChange={(v) => onChange(v as T)} value={String(value)}>
-          <SelectTrigger className={p.className} id={p.id}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(entry.enumValues ?? []).map((v) => (
-              <SelectItem key={v} value={v}>
-                {v}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      );
-
-    case 'BYTE_SIZE':
-      return (
-        <DataSizeSelect id={p.id} onChange={(e) => onChange(Math.round(e) as T)} valueBytes={Number(value ?? 0)} />
-      );
-
-    case 'DURATION':
-      return (
-        <DurationSelect
-          id={p.id}
-          onChange={(e) => onChange(Math.round(e) as T)}
-          valueMilliseconds={Number(value ?? 0)}
-        />
-      );
-
-    case 'PASSWORD':
-      return (
-        <Input id={p.id} onChange={(x) => onChange(x.target.value as T)} type="password" value={String(value ?? '')} />
-      );
-
-    case 'RATIO':
-      return <RatioInput id={p.id} onChange={(x) => onChange(x as T)} value={Number(value || entry.value)} />;
-
-    case 'INTEGER':
-      return <NumInput id={p.id} onChange={(e) => onChange(Math.round(e ?? 0) as T)} value={Number(value)} />;
-
-    case 'DECIMAL':
-      return <NumInput id={p.id} onChange={(e) => onChange(e as T)} value={Number(value)} />;
-
-    case undefined:
-    case 'MULTI_SELECT':
-    case 'STRING':
-    default:
-      return <Input id={p.id} onChange={(e) => onChange(e.target.value as T)} value={String(value)} />;
-  }
 };
+
+type ConfigEditor = <T extends string | number>(p: ConfigEditorProps<T>) => JSX.Element;
+
+const booleanEditor: ConfigEditor = ({ id, value, onChange }) => (
+  <Select onValueChange={(v) => onChange(v as typeof value)} value={String(value)}>
+    <SelectTrigger id={id}>
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      <SelectItem value="false">False</SelectItem>
+      <SelectItem value="true">True</SelectItem>
+    </SelectContent>
+  </Select>
+);
+
+const selectEditor: ConfigEditor = ({ entry, id, className, value, onChange }) => (
+  <Select onValueChange={(v) => onChange(v as typeof value)} value={String(value)}>
+    <SelectTrigger className={className} id={id}>
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      {(entry.enumValues ?? []).map((v) => (
+        <SelectItem key={v} value={v}>
+          {v}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  </Select>
+);
+
+const byteSizeEditor: ConfigEditor = ({ id, value, onChange }) => (
+  <DataSizeSelect id={id} onChange={(e) => onChange(Math.round(e) as typeof value)} valueBytes={Number(value ?? 0)} />
+);
+
+const durationEditor: ConfigEditor = ({ id, value, onChange }) => (
+  <DurationSelect
+    id={id}
+    onChange={(e) => onChange(Math.round(e) as typeof value)}
+    valueMilliseconds={Number(value ?? 0)}
+  />
+);
+
+const passwordEditor: ConfigEditor = ({ id, value, onChange }) => (
+  <Input
+    id={id}
+    onChange={(x) => onChange(x.target.value as typeof value)}
+    type="password"
+    value={String(value ?? '')}
+  />
+);
+
+const ratioEditor: ConfigEditor = ({ entry, id, value, onChange }) => (
+  <RatioInput id={id} onChange={(x) => onChange(x as typeof value)} value={Number(value || entry.value)} />
+);
+
+const integerEditor: ConfigEditor = ({ id, value, onChange }) => (
+  <NumInput id={id} onChange={(e) => onChange(Math.round(e ?? 0) as typeof value)} value={Number(value)} />
+);
+
+const decimalEditor: ConfigEditor = ({ id, value, onChange }) => (
+  <NumInput id={id} onChange={(e) => onChange(e as typeof value)} value={Number(value)} />
+);
+
+const textEditor: ConfigEditor = ({ id, value, onChange }) => (
+  <Input id={id} onChange={(e) => onChange(e.target.value as typeof value)} value={String(value)} />
+);
+
+/** A `Record`, so a new format can't ship without an editor. */
+const CONFIG_EDITORS: Record<NonNullable<ConfigEntryExtended['frontendFormat']>, ConfigEditor> = {
+  BOOLEAN: booleanEditor,
+  SELECT: selectEditor,
+  BYTE_SIZE: byteSizeEditor,
+  DURATION: durationEditor,
+  PASSWORD: passwordEditor,
+  RATIO: ratioEditor,
+  INTEGER: integerEditor,
+  DECIMAL: decimalEditor,
+  MULTI_SELECT: textEditor,
+  STRING: textEditor,
+};
+
+// The format comes from the backend's config metadata, so one this build doesn't know edits as text.
+const editorFor = (format: ConfigEntryExtended['frontendFormat']): ConfigEditor =>
+  format !== undefined && Object.hasOwn(CONFIG_EDITORS, format) ? CONFIG_EDITORS[format] : textEditor;
+
+export const ConfigEntryEditorController = <T extends string | number>(p: ConfigEditorProps<T>) =>
+  editorFor(p.entry.frontendFormat)(p);
 
 function getConfigDescription(source: string): string {
   switch (source) {
