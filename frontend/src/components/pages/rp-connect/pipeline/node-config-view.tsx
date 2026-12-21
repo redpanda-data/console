@@ -15,7 +15,6 @@ import { cn } from 'components/redpanda-ui/lib/utils';
 import { YamlEditor } from 'components/ui/yaml/yaml-editor';
 import { ChevronRight } from 'lucide-react';
 import { useId, useMemo } from 'react';
-import { stringify as yamlStringify } from 'yaml';
 
 import { type ConfigViewMode, useCanvasViewPrefs } from './canvas-view-prefs';
 import { ChildItemsList, type InspectorChildItem } from './node-config-form';
@@ -26,7 +25,7 @@ import {
   type ConfigValue,
   type ConfigView,
   componentConfigView,
-  secretDisplay,
+  componentConfigYaml,
 } from '../utils/config-view';
 import { resourceKindForFieldName } from '../utils/yaml';
 
@@ -101,7 +100,7 @@ function ValueBody({ value }: { value: ConfigValue }) {
         <span className="font-mono text-body-sm break-all">{value.text}</span>
       );
     case 'secret':
-      return <span className="font-mono text-body-sm break-all">{secretDisplay(value.text)}</span>;
+      return <span className="font-mono text-body-sm break-all">{value.text}</span>;
     case 'list':
       return <ListItems items={value.items} />;
     case 'group':
@@ -274,8 +273,7 @@ function ConfigFields({ view, hasChildList, link }: { view: ConfigView; hasChild
 }
 
 // Sized to its lines, so the inspector scrolls as one.
-function ConfigYaml({ component }: { component: Record<string, unknown> }) {
-  const text = yamlStringify(component).trimEnd();
+function ConfigYaml({ text }: { text: string }) {
   const lines = text.split('\n').length;
   return (
     <div
@@ -336,7 +334,7 @@ export function ReadOnlyConfig({
         </Tabs>
       </div>
       {mode === 'yaml' ? (
-        <ConfigYaml component={component} />
+        <ConfigYaml text={componentConfigYaml(component, componentName, spec)} />
       ) : (
         <ConfigFields hasChildList={Boolean(childList)} link={link} view={view} />
       )}

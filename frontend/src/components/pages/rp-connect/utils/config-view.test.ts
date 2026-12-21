@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { type ConfigRow, componentConfigView, fieldHint, secretDisplay } from './config-view';
+import { type ConfigRow, componentConfigView, componentConfigYaml, fieldHint, secretDisplay } from './config-view';
 import { describe, expect, test } from 'bun:test';
 import type { ConnectComponentSpec, RawFieldSpec } from '../types/schema';
 
@@ -87,7 +87,7 @@ describe('componentConfigView', () => {
     expect(authRows.map((r) => r.value)).toEqual([
       { kind: 'text', text: 'true', block: false },
       { kind: 'text', text: 'svc', block: false },
-      { kind: 'secret', text: 'hunter2' },
+      { kind: 'secret', text: '••••••••' },
     ]);
     const batching = rows[1].value;
     expect(batching.kind === 'group' ? batching.rows[1].value : undefined).toEqual({
@@ -256,6 +256,32 @@ const KAFKA_FRANZ = spec(
 );
 
 describe('secrets', () => {
+  test('masks literals, mixed references and secret collections in both inspector views', () => {
+    const ref = '${secrets.API_KEY}';
+    const component = {
+      custom: {
+        credentials: 'sensitive',
+        token: `prefix${ref}`,
+        password: 123_456,
+        api_key: ['hidden'],
+        client_secret: ref,
+        nested: [{ password: 'literal' }],
+      },
+    };
+    const schema = spec(
+      'custom',
+      'output',
+      field('', 'object', 'scalar', { children: [field('credentials', 'string', 'scalar', { secret: true })] })
+    );
+    for (const text of [
+      componentConfigYaml(component, 'custom', schema),
+      JSON.stringify(componentConfigView(component, 'custom', schema)),
+    ]) {
+      expect(text).toContain(ref);
+      expect(text).not.toMatch(/sensitive|prefix|123456|hidden|literal/);
+    }
+  });
+
   test('masks the secrets in a list of objects, and by name in keys the schema lacks', () => {
     const rows = rowsOf(
       componentConfigView(
@@ -272,7 +298,7 @@ describe('secrets', () => {
     );
     expect(rows.map((r) => r.value)).toEqual([
       { kind: 'yaml', text: '- mechanism: PLAIN\n  username: u\n  password: ••••••••' },
-      { kind: 'secret', text: 'abc' },
+      { kind: 'secret', text: '••••••••' },
       { kind: 'yaml', text: 'api_key: ••••••••\nregion: eu\nnested:\n  - token: ••••••••' },
     ]);
   });

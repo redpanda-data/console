@@ -479,6 +479,10 @@ export function fieldHasOptions(spec: RawFieldSpec): boolean {
 // like AWS session tokens and SAS tokens, and the heuristic is all we have on older dataplanes.
 const SECRET_NAME_RE = /(password|secret|token|private_key|api_key|passphrase)$/i;
 
+// Only a complete reference is safe to show. An interpolation can include a literal fallback.
+const SECRET_REFERENCE = /^\$\{(?:secrets\.)?[a-zA-Z0-9_-]+\}$/;
+export const isSecretReference = (value: string): boolean => SECRET_REFERENCE.test(value);
+
 export const isSecretField = (spec: RawFieldSpec): boolean =>
   spec.secret === true || (spec.type === 'string' && !fieldHasOptions(spec) && SECRET_NAME_RE.test(spec.name ?? ''));
 

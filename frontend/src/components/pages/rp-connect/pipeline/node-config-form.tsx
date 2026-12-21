@@ -50,6 +50,7 @@ import {
   isScalarArrayField,
   isScalarField,
   isSecretField,
+  isSecretReference,
 } from '../utils/schema';
 import { isTopicField } from '../utils/wizard';
 import type { EditTarget, ResourceKind } from '../utils/yaml';
@@ -586,7 +587,7 @@ const SecretInput = (props: { id?: string; value: string; onChange: (value: unkn
     autoComplete="off"
     id={props.id}
     onChange={props.onChange}
-    type={props.value.includes('${') ? 'text' : 'password'}
+    type={isSecretReference(props.value) ? 'text' : 'password'}
     value={props.value}
   />
 );

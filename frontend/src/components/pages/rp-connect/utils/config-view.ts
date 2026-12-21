@@ -12,7 +12,7 @@
 import { stringify as yamlStringify } from 'yaml';
 
 import { asciidocToMarkdown, markdownToPlainText } from './asciidoc';
-import { isComponentField, isSecretField } from './schema';
+import { isComponentField, isSecretField, isSecretReference } from './schema';
 import type { ConnectComponentSpec, RawFieldSpec } from '../types/schema';
 
 /** How one configured value reads. */
@@ -66,7 +66,7 @@ export function fieldHint(field: RawFieldSpec): string | undefined {
 }
 
 /** What a secret shows: a `${…}` reference as written, a literal masked. */
-export const secretDisplay = (text: string): string => (text.includes('${') ? text : '••••••••');
+export const secretDisplay = (text: string): string => (isSecretReference(text) ? text : '••••••••');
 
 // A key with no schema field, so only its name can mark it a secret.
 const untypedField = (name: string): RawFieldSpec => ({ name, type: 'string', kind: 'scalar' }) as RawFieldSpec;
@@ -86,12 +86,17 @@ function maskSecrets(value: unknown, fields: RawFieldSpec[] = []): unknown {
 }
 
 function maskField(value: unknown, field: RawFieldSpec): unknown {
-  if (typeof value === 'string') {
-    return isSecretField(field) ? secretDisplay(value) : value;
+  if (isSecretField(field)) {
+    return secretDisplay(typeof value === 'string' ? value : '');
   }
   // Each of a map's values takes the field's children.
   if (field.kind === 'map' && isPlainObject(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, maskSecrets(item, field.children)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        maskField(item, { ...untypedField(key), children: field.children }),
+      ])
+    );
   }
   return maskSecrets(value, field.children);
 }
@@ -136,12 +141,9 @@ function nounOf(field: RawFieldSpec, count: number): string {
   return SINGULAR_ES.test(plural) ? plural.replace(ES_SUFFIX, '') : plural.replace(S_SUFFIX, '');
 }
 
-function scalarValue(value: Scalar, field: RawFieldSpec): ConfigValue {
+function scalarValue(value: Scalar): ConfigValue {
   if (typeof value !== 'string') {
     return { kind: 'text', text: String(value), block: false };
-  }
-  if (isSecretField(field)) {
-    return { kind: 'secret', text: value };
   }
   const text = value.trimEnd();
   return { kind: 'text', text, block: text.includes('\n') || text.length > INLINE_TEXT_MAX };
@@ -167,9 +169,16 @@ function configValue(value: unknown, field: RawFieldSpec): ConfigValue {
   if (holdsComponents(field)) {
     return nestedValue(value, field);
   }
-  if (isScalar(value)) {
-    return scalarValue(value, field);
+  if (isSecretField(field)) {
+    return { kind: 'secret', text: secretDisplay(typeof value === 'string' ? value : '') };
   }
+  if (isScalar(value)) {
+    return scalarValue(value);
+  }
+  return collectionValue(value, field);
+}
+
+function collectionValue(value: unknown, field: RawFieldSpec): ConfigValue {
   const items = Array.isArray(value) ? listItems(value) : undefined;
   if (items) {
     return { kind: 'list', items };
@@ -217,9 +226,9 @@ const SIBLING_FIELDS: Record<string, RawFieldSpec> = {
 };
 
 function siblingRows(component: Record<string, unknown>, componentName: string): ConfigRow[] {
-  return Object.entries(component)
-    .filter(([key, value]) => key !== componentName && key !== 'label' && value !== undefined)
-    .map(([key, value]) => rowOf(key, value, SIBLING_FIELDS[key]));
+  return Object.entries(component).flatMap(([key, value]) =>
+    key === componentName || key === 'label' || value === undefined ? [] : [rowOf(key, value, SIBLING_FIELDS[key])]
+  );
 }
 
 // The component's own value: an object of fields, a list (fallback, try), or a scalar (mapping).
@@ -231,6 +240,16 @@ function ownRows(inner: unknown, componentName: string, root?: RawFieldSpec): Co
     return [];
   }
   return [rowOf(componentName, inner, root ? { ...root, name: componentName } : undefined)];
+}
+
+/** Apply the same masking to the inspector's YAML and field views. */
+export function componentConfigYaml(
+  component: Record<string, unknown>,
+  componentName: string,
+  spec?: ConnectComponentSpec
+): string {
+  const fields = spec?.config ? [{ ...spec.config, name: componentName }] : [];
+  return yamlStringify(maskSecrets(component, fields)).trimEnd();
 }
 
 /** The read-only view of `component` (`{ label?, [componentName]: config, … }`). */
