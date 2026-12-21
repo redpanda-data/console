@@ -357,8 +357,9 @@ const OwnCopies = ({ copies }: { copies: BrokerOwnCopy[] }) =>
     <div className="text-body-sm">
       Each broker’s own copy, read from that broker:
       <ul className="mt-1 flex flex-col gap-0.5" data-testid="cluster-fence-own-copies">
-        {copies.map((copy, index) => (
-          <li key={copy.nodeId ?? `self-${index}`}>
+        {/* Only the single no-broker-list read has no node ID, matching its `'self'` query key. */}
+        {copies.map((copy) => (
+          <li key={copy.nodeId ?? 'self'}>
             {copy.nodeId === undefined ? 'The broker that answered' : `Broker ${copy.nodeId}`}: {ownCopyLabel(copy)}
           </li>
         ))}
