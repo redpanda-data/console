@@ -18,8 +18,8 @@ import { InfoIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { CleanupPolicyType } from './types';
+import { numberToThousandsString } from '../../../utils/display-utils';
 import { formatConfigValue } from '../../../utils/formatters/config-value-formatter';
-import { numberToThousandsString } from '../../../utils/tsx-utils';
 import { prettyBytesOrNA } from '../../../utils/utils';
 import { TonedIcon } from '../shared/toned-icon';
 

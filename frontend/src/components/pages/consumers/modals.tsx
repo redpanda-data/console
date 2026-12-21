@@ -26,8 +26,8 @@ import type {
   PartitionOffset,
   TopicOffset,
 } from '../../../state/rest-interfaces';
+import { numberToThousandsString } from '../../../utils/display-utils';
 import { toJson } from '../../../utils/json-utils';
-import { numberToThousandsString } from '../../../utils/tsx-utils';
 import { simpleUniqueId } from '../../../utils/utils';
 import { showErrorModal } from '../../misc/error-modal';
 import { KowlTimePicker } from '../../misc/kowl-time-picker';

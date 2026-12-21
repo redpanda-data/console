@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
 import { openDeleteModal } from './modals';
-import { PipelineStatus } from './pipelines-list';
+import { PipelineStatus } from './pipeline-status';
 import { cpuToTasks } from './tasks';
 import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
 import {
@@ -42,16 +42,17 @@ import {
 } from '../../../state/backend-api';
 import type { TopicMessage } from '../../../state/rest-interfaces';
 import { PartitionOffsetOrigin } from '../../../state/ui';
+import { quickTable } from '../../../utils/display-utils';
 import { sanitizeString } from '../../../utils/filter-helper';
 import { isFilterMatch } from '../../../utils/message-table-helpers';
-import { DefaultSkeleton, quickTable, TimestampDisplay } from '../../../utils/tsx-utils';
+import { DefaultSkeleton, TimestampDisplay } from '../../../utils/tsx-utils';
 import { decodeURIComponentPercents, delay, encodeBase64 } from '../../../utils/utils';
 import PageContent from '../../misc/page-content';
 import PipelinesYamlEditor from '../../misc/pipelines-yaml-editor';
 import { SearchInput } from '../../misc/search-input';
 import Section from '../../misc/section';
 import Tabs from '../../misc/tabs/tabs';
-import { PageComponent, type PageInitHelper } from '../page';
+import { PageComponent, type PageInitHelper, type PageProps } from '../page';
 import { ExpandedMessage } from '../topics/Tab.Messages/message-display/expanded-message';
 import { MessagePreview } from '../topics/Tab.Messages/message-display/message-preview';
 
@@ -86,7 +87,12 @@ class RpConnectPipelinesDetails extends PageComponent<{ pipelineId: string }> {
   }
 }
 
-export default RpConnectPipelinesDetails;
+/** The route's entry. A function component, so Fast Refresh sees a module of components only. */
+const RpConnectPipelinesDetailsPage = (props: PageProps<{ pipelineId: string }>) => (
+  <RpConnectPipelinesDetails {...props} />
+);
+
+export default RpConnectPipelinesDetailsPage;
 
 const RpConnectPipelinesDetailsContent = ({ pipeline, pipelineId }: { pipeline: Pipeline; pipelineId: string }) => {
   const [isChangingPauseState, setIsChangingPauseState] = useState(false);
@@ -487,7 +493,7 @@ function executeMessageSearch(search: MessageSearch, topicName: string, pipeline
   }
 }
 
-export const PipelineResources = (p: { resources?: Pipeline_Resources }) => {
+const PipelineResources = (p: { resources?: Pipeline_Resources }) => {
   const r = p.resources;
 
   if (!r) {

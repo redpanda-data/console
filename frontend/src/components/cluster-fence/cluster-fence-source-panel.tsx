@@ -47,9 +47,9 @@ import {
   linkCanRead,
   linksThatStopFence,
   SHADOW_CLUSTER_CANT_FENCE,
+  WARNING_VARIANT,
 } from './cluster-fence-model';
 import { ClusterFenceSettingsDialog } from './cluster-fence-settings-dialog';
-import { WARNING_VARIANT } from './cluster-fence-settings-fields';
 import { CanReadBadge, ClusterFenceStateBadge, useNow } from './cluster-fence-ui';
 import { FenceClusterDialog } from './fence-cluster-dialog';
 import type { ShadowLinkReader } from './shadow-link-topology';

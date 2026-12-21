@@ -17,7 +17,7 @@ import {
   regionGeometry,
   scopeBounds,
   selectionTargetForNode,
-} from './pipeline-flow-canvas';
+} from './pipeline-flow-canvas-model';
 import { describe, expect, it, mock } from 'bun:test';
 
 const edges: Edge[] = [

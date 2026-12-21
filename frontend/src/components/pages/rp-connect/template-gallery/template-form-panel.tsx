@@ -17,7 +17,6 @@ import { Input } from 'components/redpanda-ui/components/input';
 import { Waypoints } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { type Resolver, useForm } from 'react-hook-form';
-import { z } from 'zod';
 
 import type { PipelineTemplate, TemplateEndpoint, TemplateSlot, TemplateSlotSection } from './pipeline-template-types';
 import { SecretSlotField } from './slot-fields/secret-slot';
@@ -25,6 +24,7 @@ import { SelectSlotField } from './slot-fields/select-slot';
 import { StringSlotField } from './slot-fields/string-slot';
 import { TopicSlotField } from './slot-fields/topic-slot';
 import { stitchTemplateYaml } from './template-deploy';
+import { buildSchema, PIPELINE_NAME_FIELD } from './template-form-schema';
 import { applySchemaToSlots } from './template-schema';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import { useEnrichedComponents } from '../utils/use-enriched-components';
@@ -62,44 +62,6 @@ const EndpointBadge = ({ endpoint }: { endpoint: TemplateEndpoint }) => {
       {endpoint.component}
     </span>
   );
-};
-
-const PIPELINE_NAME_FIELD = '__pipelineName';
-
-// A slot's presence check. Optional slots accept anything; a comma-separated list needs one
-// non-blank entry (",," must not pass).
-const requiredSlotSchema = (slot: TemplateSlot, isList: boolean): z.ZodType<string> => {
-  if (!slot.required) {
-    return z.string();
-  }
-  if (isList) {
-    return z.string().refine((v) => v.split(',').some((part) => part.trim()), `${slot.label} is required`);
-  }
-  return z.string().min(1, `${slot.label} is required`);
-};
-
-const slotSchema = (slot: TemplateSlot): z.ZodTypeAny => {
-  const isList = slot.kind === 'string' && Boolean(slot.list);
-  const entryPattern = slot.kind === 'string' ? slot.entryPattern : undefined;
-
-  let field = requiredSlotSchema(slot, isList);
-  if (entryPattern) {
-    // Validate each trimmed entry; blanks are the required check's concern, not the pattern's.
-    const entriesOf = (v: string) => (isList ? v.split(',') : [v]).map((part) => part.trim()).filter(Boolean);
-    field = field.refine((v) => entriesOf(v).every((entry) => entryPattern.regex.test(entry)), entryPattern.message);
-  }
-  return slot.required ? field : field.optional().default('');
-};
-
-// Exported for tests: slot validation rules (required, list entries, entryPattern) live here.
-export const buildSchema = (slots: TemplateSlot[]) => {
-  const shape: Record<string, z.ZodTypeAny> = {
-    [PIPELINE_NAME_FIELD]: z.string().min(1, 'Pipeline name is required'),
-  };
-  for (const slot of slots) {
-    shape[slot.id] = slotSchema(slot);
-  }
-  return z.object(shape);
 };
 
 const defaultValuesFor = (template: PipelineTemplate, slots: TemplateSlot[]): Record<string, string> => {

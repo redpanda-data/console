@@ -12,7 +12,7 @@
 import { Badge } from 'components/redpanda-ui/components/badge';
 import { Link } from 'components/redpanda-ui/components/typography';
 
-import { findConnectorMetadata, removeNamespace } from './helper';
+import { findConnectorMetadata, removeNamespace } from './connector-metadata';
 import BoxCard, { type BoxCardProps } from '../../misc/box-card';
 import type { HiddenRadioOption } from '../../misc/hidden-radio-list';
 
@@ -67,15 +67,4 @@ function ConnectorRadioCardContent({ connectorPlugin }: { connectorPlugin: Conne
       ) : null}
     </div>
   );
-}
-
-export function getConnectorFriendlyName(className?: string) {
-  if (!className) {
-    return '';
-  }
-
-  const { friendlyName } = findConnectorMetadata(className) ?? {};
-  const displayName = friendlyName ?? removeNamespace(className);
-
-  return displayName;
 }

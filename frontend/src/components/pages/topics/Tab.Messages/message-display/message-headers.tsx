@@ -10,7 +10,8 @@
  */
 
 import type { Payload, TopicMessage } from '../../../../../state/rest-interfaces';
-import { Ellipsis, toSafeString } from '../../../../../utils/tsx-utils';
+import { toSafeString } from '../../../../../utils/display-utils';
+import { Ellipsis } from '../../../../../utils/tsx-utils';
 import { KowlJsonView } from '../../../../misc/kowl-json-view';
 import { DataTable } from '../../../../redpanda-ui/components/data-table';
 import { renderEmptyIcon } from '../common/empty-icon';

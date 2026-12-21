@@ -46,11 +46,11 @@ import {
   type FenceSummary,
   linksThatStopFence,
   type ReadPolicy,
+  readPolicySchema,
 } from './cluster-fence-model';
 import {
   ClusterFenceSettingsFields,
   type PrincipalSuggestion,
-  readPolicySchema,
   useReaderSuggestions,
 } from './cluster-fence-settings-fields';
 import { FenceChangedNotice, FenceWriteErrorAlert, useOpenedFence } from './fence-dialog-parts';
