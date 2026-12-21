@@ -34,7 +34,7 @@ import { type StepErrors, useStepErrors } from './use-step-errors';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import { type PipelineFlowNode, parsePipelineFlowTree } from '../utils/pipeline-flow-parser';
 import { errorCountText, type StepErrorGroup, type StepLogMessage } from '../utils/step-errors';
-import type { StepBinding } from '../utils/step-metrics';
+import { bindStepMetrics, type StepBinding } from '../utils/step-metrics';
 
 /** How many of a step's distinct messages show before the rest are counted. */
 const MESSAGES_SHOWN = 5;
@@ -211,7 +211,8 @@ export function PipelineErrorsPanel({
   onOpenStep?: (binding: StepBinding) => void;
 }) {
   const { nodes } = useMemo(() => parsePipelineFlowTree(pipeline.configYaml), [pipeline.configYaml]);
-  const errors = useStepErrors({ pipelineId: pipeline.id, yaml: pipeline.configYaml, nodes, enabled: true });
+  const bindings = useMemo(() => bindStepMetrics(pipeline.configYaml, nodes), [pipeline.configYaml, nodes]);
+  const errors = useStepErrors({ pipelineId: pipeline.id, bindings, nodes, enabled: true });
   return (
     <div className="flex flex-col gap-4 p-6" data-testid="pipeline-errors-panel">
       <div className="flex items-center gap-2">

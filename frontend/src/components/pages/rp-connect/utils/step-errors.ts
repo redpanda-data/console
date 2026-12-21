@@ -74,8 +74,11 @@ const parentPath = (path: string): string | undefined => {
 // Of the nodes bound to one path, the one a line names: its label's, and a resource's own card over
 // the components that run it.
 function pick(candidates: readonly StepBinding[], label: string | undefined): StepBinding | undefined {
-  const named = label ? candidates.filter((b) => (b.label ?? '') === label) : [];
-  const pool = named.length > 0 ? named : candidates;
+  const pool = label ? candidates.filter((b) => b.label === label) : candidates;
+  // All resources of a kind share a path. Without a unique label, no single node owns the line.
+  if (!label && pool.some((b) => b.label !== pool[0]?.label)) {
+    return;
+  }
   return pool.find((b) => !b.resourceNodeId) ?? pool[0];
 }
 
@@ -143,7 +146,8 @@ function addRecord(groups: Map<string, GroupDraft>, record: StepLogRecord, nodeO
     return;
   }
   const nodeId = nodeOf(record.path, record.label);
-  const key = nodeId ?? `path:${record.path ?? ''}`;
+  const labelKey = record.label ? `\u0000${record.label}` : '';
+  const key = nodeId ?? `path:${record.path ?? ''}${labelKey}`;
   const group = groups.get(key) ?? newGroup(key, nodeId, record);
   groups.set(key, group);
   addLine(group, level, text, record.time);

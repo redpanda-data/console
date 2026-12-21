@@ -61,6 +61,8 @@ type SearchProgress = {
 type UseLogSearchReturn = {
   messages: TopicMessage[];
   phase: string | null;
+  historyPending: boolean;
+  historyFetching: boolean;
   error: string | null;
   progress: SearchProgress;
   refresh: () => void;
@@ -270,6 +272,8 @@ function useLogHistory(opts: { pipelineId: string; serverless: boolean; enabled:
     phase,
     progress,
     error: query.error ? describeHistoryError(query.error) : null,
+    pending: query.isPending,
+    fetching: query.isFetching,
     refetch: query.refetch,
   };
 }
@@ -566,6 +570,8 @@ export function useLogSearch({
     messages,
     // The tail stays open until it is turned off, so only the history read counts as searching.
     phase: history.phase,
+    historyPending: history.pending,
+    historyFetching: history.fetching,
     progress: history.progress,
     // Refresh is off while live, so a failed history read leaves the tail showing on its own.
     error: live ? liveResult.error : history.error,

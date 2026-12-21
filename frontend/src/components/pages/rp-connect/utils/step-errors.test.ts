@@ -74,6 +74,14 @@ describe('logNodeIndex', () => {
     expect(nodeOf('root.cache_resources', 'probe_cache')).toBe(resource);
   });
 
+  it('keeps unknown resources separate instead of blaming the first one at the path', () => {
+    const { nodeOf } = probe();
+    const path = 'root.cache_resources';
+    const groups = groupStepErrors([line({ path, label: 'old' }), line({ path, label: 'other' })], nodeOf);
+    expect(groups).toHaveLength(2);
+    expect(groups.every((group) => !group.nodeId)).toBe(true);
+  });
+
   it('gives a path no node draws to the nearest step holding it', () => {
     const { nodeOf, idAt } = probe();
     expect(nodeOf(`${SWITCH_PATH}.switch.9.processors.0`, undefined)).toBe(idAt(SWITCH_PATH));

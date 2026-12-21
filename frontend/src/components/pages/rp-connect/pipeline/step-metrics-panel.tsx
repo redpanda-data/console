@@ -1066,7 +1066,7 @@ export function useStepMetricsView({
   const canvas = useCanvasStepMetrics(state, settings);
   useLinkedStep(active ? source?.initialStep : undefined, state.bindings, onSelectNode);
   const shown = active && state.available === true;
-  const errors = useStepErrors({ pipelineId: source?.pipeline.id ?? '', yaml, nodes, enabled: shown });
+  const errors = useStepErrors({ pipelineId: source?.pipeline.id ?? '', bindings: state.bindings, nodes, enabled: shown });
   const withLogs = useMemo(() => (canvas ? { ...canvas, logs: errors.byNode } : undefined), [canvas, errors.byNode]);
   return {
     /** Shown: the catalog serves the queries for a deployed pipeline in view mode. */

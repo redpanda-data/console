@@ -10,13 +10,13 @@
  */
 
 import { isServerless } from 'config';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useLogSearch } from 'react-query/api/logs';
 import type { TopicMessage } from 'state/rest-interfaces';
 
 import type { PipelineFlowNode } from '../utils/pipeline-flow-parser';
 import { groupStepErrors, logNodeIndex, type StepErrorGroup, type StepLogRecord } from '../utils/step-errors';
-import { bindStepMetrics, type StepBinding } from '../utils/step-metrics';
+import type { StepBinding } from '../utils/step-metrics';
 
 /** How often the latest logs are read again while they show. */
 export const STEP_ERRORS_POLL_MS = 30_000;
@@ -59,39 +59,25 @@ function usePoll(enabled: boolean, refresh: () => void) {
   }, [enabled, refresh]);
 }
 
-// A poll re-reads with the last result showing, so only the first read is a load.
-function useFirstReadDone(searching: boolean): boolean {
-  const [done, setDone] = useState(false);
-  const [wasSearching, setWasSearching] = useState(searching);
-  if (wasSearching !== searching) {
-    setWasSearching(searching);
-    if (!searching) {
-      setDone(true);
-    }
-  }
-  return done;
-}
-
 /** The pipeline's latest error and warning log lines, by the canvas node they came from. */
 export function useStepErrors({
   pipelineId,
-  yaml,
+  bindings,
   nodes,
   enabled,
 }: {
   pipelineId: string;
-  yaml: string;
+  bindings: ReadonlyMap<string, StepBinding>;
   nodes: PipelineFlowNode[];
   enabled: boolean;
 }): StepErrors {
-  const { messages, phase, error, refresh } = useLogSearch({
+  const { messages, historyPending, historyFetching, error, refresh } = useLogSearch({
     pipelineId,
     live: false,
     enabled,
     serverless: isServerless(),
   });
-  usePoll(enabled, refresh);
-  const bindings = useMemo(() => bindStepMetrics(yaml, nodes), [yaml, nodes]);
+  usePoll(enabled && !historyFetching, refresh);
   const groups = useMemo(
     () =>
       groupStepErrors(
@@ -101,11 +87,9 @@ export function useStepErrors({
       ),
     [messages, bindings, nodes]
   );
-  const searching = phase !== null;
-  const settled = useFirstReadDone(searching);
   const byNode = useMemo(
     () => new Map(groups.flatMap((group): [string, StepErrorGroup][] => (group.nodeId ? [[group.nodeId, group]] : []))),
     [groups]
   );
-  return { groups, byNode, bindings, searching, loading: !(settled || error), error, refresh };
+  return { groups, byNode, bindings, searching: historyFetching, loading: historyPending, error, refresh };
 }

@@ -352,7 +352,9 @@ describe('useLogSearch history mode', () => {
       { wrapper: createWrapper() }
     );
 
-    await waitFor(() => expect(result.current.phase).toBeNull());
+    await waitFor(() => expect(result.current.historyPending).toBe(false));
+    expect(result.current.historyFetching).toBe(false);
+    expect(result.current.phase).toBeNull();
     expect(result.current.error).toBeNull();
     expect(result.current.messages).toEqual([]);
     expect(toasts).not.toHaveBeenCalledWith(anyToast('error'));

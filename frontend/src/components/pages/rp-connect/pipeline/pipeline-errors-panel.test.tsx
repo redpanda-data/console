@@ -20,7 +20,8 @@ import { STEP_ERRORS_POLL_MS } from './use-step-errors';
 
 type LogSearch = {
   messages: TopicMessage[];
-  phase: string | null;
+  historyPending: boolean;
+  historyFetching: boolean;
   error: string | null;
   progress: { bytesConsumed: number; messagesConsumed: number };
   refresh: () => void;
@@ -77,7 +78,8 @@ describe('the Errors tab', () => {
     rs.clearAllMocks();
     mockLogs = {
       messages: [],
-      phase: null,
+      historyPending: false,
+      historyFetching: false,
       error: null,
       progress: { bytesConsumed: 0, messagesConsumed: 0 },
       refresh: mockRefresh,
@@ -108,16 +110,21 @@ describe('the Errors tab', () => {
     );
   });
 
+  test('shows a completed empty read even when the search phase was never rendered', () => {
+    renderPanel();
+    expect(screen.getByText('No errors or warnings')).toBeInTheDocument();
+  });
+
   test('loads only until the first read finishes, so a poll keeps the empty state', () => {
-    mockLogs.phase = 'Searching...';
+    mockLogs = { ...mockLogs, historyPending: true, historyFetching: true };
     const { rerender } = renderPanel();
     expect(screen.getByTestId('step-errors-loading')).toBeInTheDocument();
 
-    mockLogs = { ...mockLogs, phase: null };
+    mockLogs = { ...mockLogs, historyPending: false, historyFetching: false };
     rerender(panel());
     expect(screen.getByText('No errors or warnings')).toBeInTheDocument();
 
-    mockLogs = { ...mockLogs, phase: 'Searching...' };
+    mockLogs = { ...mockLogs, historyFetching: true };
     rerender(panel());
     expect(screen.getByText('No errors or warnings')).toBeInTheDocument();
     expect(screen.queryByTestId('step-errors-loading')).not.toBeInTheDocument();
@@ -134,6 +141,13 @@ describe('the Errors tab', () => {
       rs.useFakeTimers();
       rs.setSystemTime(NOW);
       return () => rs.useRealTimers();
+    });
+
+    test('does not interrupt a search that takes longer than the poll interval', () => {
+      mockLogs.historyFetching = true;
+      renderPanel();
+      rs.advanceTimersByTime(STEP_ERRORS_POLL_MS);
+      expect(mockRefresh).not.toHaveBeenCalled();
     });
 
     test('reads the logs again on a poll', () => {
