@@ -134,13 +134,13 @@ const useFenceSettingsForm = (opened: FenceSummary, suggestions: PrincipalSugges
     defaultValues: { settings: seedSettings(opened, suggestions), confirmation: '' },
   });
 
-  // Readers can resolve after the dialog opens; pre-add their users until the user edits.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new set of suggestions reseeds
+  // Readers can resolve after the dialog opens; pre-add their users until the user edits. Reseeding
+  // from a new `opened` is a no-op: Refresh and a save each leave the field at that same value.
   useEffect(() => {
     if (!form.getFieldState('settings').isDirty) {
       form.resetField('settings', { defaultValue: seedSettings(opened, suggestions) });
     }
-  }, [suggestions]);
+  }, [form, opened, suggestions]);
 
   const settings = useWatch({ control: form.control, name: 'settings' });
   const confirmation = useWatch({ control: form.control, name: 'confirmation' });
@@ -195,14 +195,16 @@ const FenceClusterForm = ({ onClose }: { onClose: () => void }) => {
     checks,
     blocked,
   } = useFenceClusterForm();
-  // Fixed once the dialog opens: the name can still be loading, and the word to type mustn't change mid-way.
-  const [clusterName] = useState(topology?.clusterName);
+  // Pinned when the dialog opens and again on Refresh: the name can still be loading, and the word
+  // to type mustn't change mid-way.
+  const [clusterName, setClusterName] = useState(topology?.clusterName);
   const confirmationTarget = clusterName ?? FALLBACK_CONFIRMATION;
   const confirmed = confirmation.trim() === confirmationTarget;
   const alreadyFenced = !canFenceFromPhase(opened.phase);
 
   const handleRefresh = () => {
     refresh();
+    setClusterName(topology?.clusterName);
     form.resetField('settings', { defaultValue: seedSettings(summary, suggestions) });
     fenceCluster.reset();
   };
