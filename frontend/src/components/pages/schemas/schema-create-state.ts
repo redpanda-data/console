@@ -49,8 +49,10 @@ function matchRecordName(schemaText: string, regex: RegExp): string {
 // Avro and JSON schemas carry the record name in a top-level `name` field.
 function jsonRecordName(schemaText: string): string {
   try {
-    const { name } = JSON.parse(schemaText);
-    return name;
+    const { name } = JSON.parse(schemaText) as { name?: unknown };
+    if (typeof name === 'string') {
+      return name;
+    }
   } catch {
     // no op - schema may be incomplete during editing
   }
