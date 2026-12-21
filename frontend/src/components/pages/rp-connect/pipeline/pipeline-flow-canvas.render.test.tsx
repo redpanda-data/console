@@ -16,8 +16,9 @@ import { useEffect } from 'react';
 import { render, screen, waitFor, within } from 'test-utils';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
-import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
-import { flowEdgeTypes } from './pipeline-flow-canvas-nodes';
+import { PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { MAX_REGION_PIECE_PX } from './pipeline-flow-geometry';
+import { flowEdgeTypes } from './pipeline-flow-renderers';
 import type { CardStepMetrics } from './step-metrics-card';
 import { compareCodeUnits } from '../../../../utils/string';
 

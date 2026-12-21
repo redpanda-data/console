@@ -29,20 +29,6 @@ const TINT_STYLE: Record<StepCardSummary['tint'], CSSProperties | undefined> = {
   error: { backgroundColor: 'color-mix(in srgb, var(--color-destructive) 10%, var(--color-card))' },
 };
 
-/** The card border that goes with a tint. */
-export function stepMetricsBorder(metrics?: CardStepMetrics): string {
-  if (!metrics) {
-    return '';
-  }
-  if (metrics.tint === 'slowest') {
-    return 'border-destructive';
-  }
-  if (metrics.tint === 'error') {
-    return 'border-destructive/60';
-  }
-  return metrics.tint === 'high' ? 'border-warning/70' : '';
-}
-
 /** The metrics row at the foot of a canvas card. */
 export const StepMetricsRow = ({ metrics }: { metrics?: CardStepMetrics }) => {
   if (!metrics) {

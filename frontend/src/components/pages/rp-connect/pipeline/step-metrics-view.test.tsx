@@ -39,7 +39,8 @@ import { render, screen, waitFor, within } from 'test-utils';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
 import type { CanvasStepMetrics } from './pipeline-flow-canvas';
-import { type StepMetricsSource, StepMetricsToolbar, stepLink } from './step-metrics-panel';
+import { stepLink } from './step-link';
+import { type StepMetricsSource, StepMetricsToolbar } from './step-metrics-panel';
 import { PipelineEditorProvider } from './use-pipeline-editor-store';
 import { DEFAULT_STEP_METRICS_SETTINGS, type StepMetricsState } from './use-step-metrics';
 import { VisualEditorPanel } from './visual-editor-panel';

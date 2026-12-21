@@ -48,14 +48,8 @@ import { showToast } from 'utils/toast.utils';
 import { LineCounter, parseDocument, parse as parseYaml, stringify as yamlStringify } from 'yaml';
 
 import { type FieldLintErrors, mapLintHintsToFields, type UnmappedLintHint } from './lint-field-mapping';
-import {
-  ChildItemsList,
-  formFieldKeys,
-  type InspectorChildItem,
-  isCommitShortcut,
-  NodeConfigForm,
-  PendingEditsBar,
-} from './node-config-form';
+import { formFieldKeys, isCommitShortcut } from './node-config-fields';
+import { ChildItemsList, type InspectorChildItem, NodeConfigForm, PendingEditsBar } from './node-config-form';
 import { ReadOnlyConfig, type ResourceLinks } from './node-config-view';
 import { StopConditionSection } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';

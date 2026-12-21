@@ -12,7 +12,8 @@
 import { describe, expect, it } from '@rstest/core';
 import { render, screen, within } from 'test-utils';
 
-import { LaneToolbar, LaneToolbarSlotContext, laneToolbarStart } from './lane-toolbar-slot';
+import { LaneToolbarSlotContext, laneToolbarStart } from './lane-toolbar-layout';
+import { LaneToolbar } from './lane-toolbar-slot';
 
 const toolbar = (
   <div data-testid="lane">

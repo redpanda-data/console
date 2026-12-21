@@ -40,7 +40,8 @@ import { motion, useReducedMotion } from 'motion/react';
 import { type CSSProperties, useEffect, useRef } from 'react';
 import { pluralize, pluralizeWithNumber } from 'utils/string';
 
-import { type CardStepMetrics, SlowestStepBadge, StepMetricsRow, stepMetricsBorder } from './step-metrics-card';
+import { sectionAccent, stepMetricsBorder } from './pipeline-flow-styles';
+import { type CardStepMetrics, SlowestStepBadge, StepMetricsRow } from './step-metrics-card';
 import { StopRow } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { InputEndBehavior } from '../utils/input-end-behavior';
@@ -82,18 +83,6 @@ function useStopPanOnControls() {
     };
   }, []);
   return ref;
-}
-
-// Role colour identities as theme-aware tokens; output has no status token, so it borrows a chart accent.
-const SECTION_ACCENT: Record<string, string> = {
-  input: 'var(--color-success)',
-  processor: 'var(--color-informative)',
-  output: 'var(--color-chart-1)',
-  resource: 'var(--color-warning)',
-};
-
-export function sectionAccent(section?: string): string | undefined {
-  return section ? SECTION_ACCENT[section] : undefined;
 }
 
 // A tinted title band, not a border, so it doesn't compete with selection/error rings; opaque over the card colour.
@@ -529,7 +518,7 @@ const CardMarks = ({ data }: { data: FlowCardData }) => (
 // leaves out its kind (every step is one); FLOW_KIND_ROW_SAVING in the layout must match.
 const ComponentCard = ({ data }: { data: FlowCardData }) => {
   const kindLabel = sectionLabel(data.section);
-  const accent = SECTION_ACCENT[data.section ?? ''];
+  const accent = sectionAccent(data.section);
   const metricsOn = data.stepMetrics !== undefined;
   const showKind = !(metricsOn && data.section === 'processor');
   return (
@@ -575,7 +564,7 @@ const ComponentCard = ({ data }: { data: FlowCardData }) => {
   );
 };
 
-const FlowCardNode = ({ data }: { data: FlowCardData }) => {
+export const FlowCardNode = ({ data }: { data: FlowCardData }) => {
   const isPlaceholder = data.label === 'none';
   const ref = useStopPanOnControls();
   const card = isPlaceholder ? <PlaceholderCard data={data} /> : <ComponentCard data={data} />;
@@ -600,7 +589,7 @@ type FlowInsertData = {
 
 // An "add" affordance. As a ghost branch it's a dashed pill reached by a faint connector; inline
 // it's a plain "+". Edit mode only; the l/r handles let the ghost connector edge attach.
-const FlowInsertNode = ({ data }: { data: FlowInsertData }) => {
+export const FlowInsertNode = ({ data }: { data: FlowInsertData }) => {
   if (!(data.onInsert && data.payload)) {
     return null;
   }
@@ -757,10 +746,10 @@ const ControlFlowIconTile = ({ Icon, accent }: { Icon: LucideIcon; accent: strin
 
 // A control-flow processor as a compact card. It never wraps children — in the Dagre graph its
 // branches fan out as labelled edges and reconverge at a merge node. This card is the fan-out marker.
-const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
+export const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
   const ref = useStopPanOnControls();
   const isError = Boolean(data.isErrorPath);
-  const accent = isError ? 'var(--color-destructive)' : (SECTION_ACCENT[data.section ?? ''] ?? 'var(--color-primary)');
+  const accent = isError ? 'var(--color-destructive)' : (sectionAccent(data.section) ?? 'var(--color-primary)');
   const { Icon, descriptor } = controlFlowPresentation(data);
   return (
     <div className={cn('group relative', data.appeared && APPEAR_ANIM)} ref={ref} style={{ width: FLOW_CARD_WIDTH }}>
@@ -824,7 +813,7 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
 const JOIN_HINT = 'Join — branches reconverge here';
 
 // The join point where a fan's branches reconverge; a filled primary-tint disc so it reads as a deliberate "join".
-const FlowMergeNode = () => {
+export const FlowMergeNode = () => {
   const handle = { top: 16, transform: 'none' } as const;
   return (
     <div className="relative flex h-8 items-center justify-center" style={{ width: 48 }}>
@@ -1038,7 +1027,7 @@ function edgeDash(
 
 // Every edge in the Dagre DAG, routed through Dagre's waypoints so lines avoid nodes. No
 // arrowheads — the left-to-right layout already reads as direction.
-function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data }: EdgeProps) {
+export function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data }: EdgeProps) {
   const d = data as FlowGraphEdgeData | undefined;
   const { path, label, insert } = graphEdgeGeometry(
     { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition },
@@ -1076,14 +1065,3 @@ function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, tar
     </>
   );
 }
-
-export const flowNodeTypes = {
-  flowCard: FlowCardNode,
-  flowInsert: FlowInsertNode,
-  flowSplit: FlowSplitNode,
-  flowMerge: FlowMergeNode,
-};
-
-export const flowEdgeTypes = {
-  flowGraphEdge: FlowGraphEdge,
-};

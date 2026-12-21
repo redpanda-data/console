@@ -80,7 +80,7 @@ import {
 import { EditorTipsBar, type TipContext } from './editor-tips-bar';
 import { useEgressGatewayNames } from './egress-gateway-field';
 import { storedEgressGatewayIds } from './egress-gateways';
-import { LaneToolbarSlotContext, laneToolbarStart, observeTabRow } from './lane-toolbar-slot';
+import { LaneToolbarSlotContext, laneToolbarStart, observeTabRow } from './lane-toolbar-layout';
 import { PipelineCommandMenu } from './pipeline-command-menu';
 import { PipelineErrorsPanel } from './pipeline-errors-panel';
 import { PipelineEditHeader, PipelineViewHeader } from './pipeline-header';

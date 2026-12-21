@@ -36,6 +36,7 @@ import type { TimeRange } from 'utils/time-range';
 import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { StepLogsSection } from './pipeline-errors-panel';
 import type { CanvasStepMetrics } from './pipeline-flow-canvas';
+import { stepLink } from './step-link';
 import type { CardStepMetrics } from './step-metrics-card';
 import { useStepErrors } from './use-step-errors';
 import {
@@ -1015,22 +1016,6 @@ export type StepMetricsSource = {
 };
 
 const NO_PIPELINE: StepMetricsSource['pipeline'] = { id: '' };
-
-/** URL search params that open the Visual tab on a step. */
-export const STEP_LINK_PARAMS = { view: 'view', step: 'step', label: 'stepLabel' } as const;
-
-/** A link to this page that opens the Visual tab with `binding`'s step selected. */
-export function stepLink(binding: StepBinding, href: string): string {
-  const url = new URL(href);
-  url.searchParams.set(STEP_LINK_PARAMS.view, 'visual');
-  url.searchParams.set(STEP_LINK_PARAMS.step, binding.path);
-  if (binding.label) {
-    url.searchParams.set(STEP_LINK_PARAMS.label, binding.label);
-  } else {
-    url.searchParams.delete(STEP_LINK_PARAMS.label);
-  }
-  return url.toString();
-}
 
 /** The Visual tab's metrics view: settings, data, and what the canvas draws from it. */
 export function useStepMetricsView({

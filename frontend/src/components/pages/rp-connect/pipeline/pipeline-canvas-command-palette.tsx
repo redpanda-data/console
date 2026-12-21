@@ -22,7 +22,7 @@ import { FileCode2, type LucideIcon, Redo2, Undo2 } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { jumpableNodes, searchKeywords, searchValue } from './pipeline-canvas-command-palette-utils';
-import { sectionAccent } from './pipeline-flow-canvas-nodes';
+import { sectionAccent } from './pipeline-flow-styles';
 import { type PipelineFlowNode, SECTION_LABEL } from '../utils/pipeline-flow-parser';
 
 // A quick action in the palette (view in YAML, undo/redo, …); listed only when its handler prop was passed.

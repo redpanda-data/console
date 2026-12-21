@@ -11,18 +11,15 @@
 
 import type { Edge, Node } from '@xyflow/react';
 
+import { decorateEdges, injectNodeData, selectionTargetForNode, withUsedResources } from './pipeline-flow-decoration';
 import {
-  decorateEdges,
   fitPadding,
   fitZoomOf,
-  injectNodeData,
   regionGeometry,
   scopeBounds,
-  selectionTargetForNode,
   shareInView,
   startViewport,
-  withUsedResources,
-} from './pipeline-flow-canvas';
+} from './pipeline-flow-geometry';
 import { describe, expect, it, mock } from 'bun:test';
 
 const edges: Edge[] = [
@@ -265,6 +262,11 @@ describe('selectionTargetForNode', () => {
       id: 'proc-0-case-1',
       target: { kind: 'switchCase', path: ['pipeline', 'processors', 0, 'switch', 0] },
     });
+  });
+
+  it('stops on a circular owner reference', () => {
+    const node: Node = { id: 'x', position: { x: 0, y: 0 }, data: { ownerId: 'x' } };
+    expect(selectionTargetForNode(node, [node])).toBeNull();
   });
 
   it('returns null when no ancestor is selectable', () => {
