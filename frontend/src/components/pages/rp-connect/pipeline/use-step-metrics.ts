@@ -66,6 +66,7 @@ export type StepMetricsState = {
   status: StepMetricsStatus;
   /** Whether to show the metrics: the catalog serves the queries, or failed in a way a retry may fix. Undefined until it answers. */
   available?: boolean;
+  hasSeries: boolean;
   model?: StepMetricsModel;
   bindings: Map<string, StepBinding>;
   /** Seconds the query covers, and whether the last config update cut it short. */
@@ -152,13 +153,13 @@ function queryStatus(queries: { isPending: boolean; isError: boolean }[], hasSer
 }
 
 // The two instant queries for the window, polled while `ready`.
-function useStepSnapshot(pipelineId: string, window: { seconds: number }, ready: boolean) {
+function useStepSnapshot(pipelineId: string, window: { seconds: number; clamped: boolean }, ready: boolean) {
   const request = (queryName: string) => ({
     queryName,
     params: { filters: { pipeline_id: pipelineId, window: `${window.seconds}s` } },
   });
   // A clamped window grows each poll; the last numbers stay up while the longer one loads.
-  const opts = { enabled: ready, refetchInterval: POLL_MS, keepPrevious: true } as const;
+  const opts = { enabled: ready, staleTime: 0, refetchInterval: POLL_MS, keepPrevious: window.clamped } as const;
   const rates = useExecuteInstantQuery(request(STEP_QUERY.rates), opts);
   const latency = useExecuteInstantQuery(request(STEP_QUERY.latency), opts);
   const snapshot = useMemo(
@@ -209,18 +210,18 @@ export function useStepMetrics({
   const now = usePollClock(enabled);
   const sinceMs = pipeline.updateTime ? timestampMs(pipeline.updateTime) : undefined;
   const window = stepWindow(rangeMsOf(settings.range), now, sinceMs);
-  const data = useStepSnapshot(
-    pipeline.id,
-    window,
-    enabled && catalog.available && window.seconds >= MIN_STEP_WINDOW_S
-  );
+  const ready = enabled && catalog.available && window.seconds >= MIN_STEP_WINDOW_S;
+  const data = useStepSnapshot(pipeline.id, window, ready);
   const { bindings, model } = useStepModel(enabled, yaml, nodes, data.snapshot, settings.percentile);
   const refresh = useCallback(() => {
     // Each refetch reports its own failure through the query state shown in the toolbar.
-    catalog.refetch();
+    if (!ready) {
+      catalog.refetch();
+      return;
+    }
     data.refetchRates();
     data.refetchLatency();
-  }, [catalog.refetch, data.refetchRates, data.refetchLatency]);
+  }, [ready, catalog.refetch, data.refetchRates, data.refetchLatency]);
   const status = statusOf({
     enabled,
     catalog,
@@ -230,6 +231,7 @@ export function useStepMetrics({
   });
   return {
     status,
+    hasSeries: catalog.hasSeries,
     available: enabled && !catalog.isLoading ? catalog.available || catalog.failed : undefined,
     model: status === 'ready' ? model : undefined,
     bindings,
@@ -256,18 +258,20 @@ export function canChartStep(binding: StepBinding): boolean {
 export function useStepSeries({
   pipelineId,
   binding,
+  sinceMs,
   window,
   enabled,
 }: {
   pipelineId: string;
   binding?: StepBinding;
+  sinceMs?: number;
   window: { seconds: number };
   enabled: boolean;
 }) {
   const chartable = Boolean(binding && canChartStep(binding));
   // The start slides with the poll clock, on whole minutes so the key holds between polls.
   const now = usePollClock(enabled);
-  const startMs = Math.floor((now - window.seconds * 1000) / 60_000) * 60_000;
+  const startMs = Math.max(sinceMs ?? 0, Math.floor((now - window.seconds * 1000) / 60_000) * 60_000);
   const query = useExecuteRangeQuery(
     {
       queryName: STEP_QUERY.series,
@@ -279,6 +283,7 @@ export function useStepSeries({
     {
       enabled: enabled && chartable && window.seconds >= MIN_STEP_WINDOW_S,
       refetchInterval: POLL_MS,
+      staleTime: 0,
       keepPrevious: true,
     }
   );
@@ -300,8 +305,9 @@ export function useStepSeries({
   const pick = useCallback(
     (selector: StepPercentile | 'received' | 'sent' | 'errors' | 'calls'): StepSeriesPoint[] => {
       if (selector === 'calls') {
-        // A cache's calls: hits (`sent`), misses and errors.
-        return sumSeries([series.get('sent'), series.get('cache_not_found'), series.get('errors')]);
+        return (
+          series.get('calls') ?? sumSeries([series.get('sent'), series.get('cache_not_found'), series.get('errors')])
+        );
       }
       if (selector === 'mean') {
         return series.get('latency_mean') ?? [];

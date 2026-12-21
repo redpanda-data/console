@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { ChevronDownIcon, ClockIcon } from 'components/icons';
+import { ChevronDownIcon } from 'components/icons';
 import { ElementTooltip } from 'components/misc/element-tooltip';
 import { Button } from 'components/redpanda-ui/components/button';
 import { type ChartConfig, ChartContainer, ChartTooltip } from 'components/redpanda-ui/components/chart';
@@ -27,9 +27,9 @@ import { Progress } from 'components/redpanda-ui/components/progress';
 import { Tabs, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { RefreshButton } from 'components/ui/refresh-button';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Clock as ClockIcon } from 'lucide-react';
 import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { Area, AreaChart, XAxis, YAxis } from 'recharts';
 import type { TimeRange } from 'utils/time-range';
 
@@ -680,7 +680,7 @@ function TrendBody({
     return <p className="text-body-sm text-destructive">Could not load the trend.</p>;
   }
   if (!trend) {
-    return <div className="h-12 animate-pulse rounded bg-surface-subtle" />;
+    return <div className="h-12 rounded bg-surface-subtle motion-safe:animate-pulse" />;
   }
   if (trend.empty || trend.points.length < 2) {
     return <p className="text-body-sm text-muted-foreground">{trend.empty ?? 'Not enough data in the window yet.'}</p>;
@@ -703,6 +703,7 @@ function StepTrend({
     pipelineId,
     binding: m.source === 'own' || m.source === 'shared' ? m.binding : undefined,
     window: state.window,
+    sinceMs: state.sinceMs,
     enabled: true,
   });
   const ready = series.chartable && !series.isLoading && !series.isError;
@@ -830,7 +831,7 @@ function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetr
     ],
     [state.window.clamped, `Covers the ${formatWindow(state.window.seconds)} since the config was last updated.`],
   ];
-  return notes.filter(([applies]) => applies).map(([, note]) => note);
+  return notes.flatMap(([applies, note]) => (applies ? [note] : []));
 }
 
 function DetailHeader({ seconds, link }: { seconds: number; link?: string }) {
@@ -979,7 +980,15 @@ export function StepMetricsDetail({
           <StatGrid cells={cells.headline} columns={Math.max(3, cells.headline.length)} />
           <ShareBar m={metrics} model={model} percentile={settings.percentile} />
           {routes ? <SwitchRoutes routes={routes} /> : null}
-          <StepTrend key={metrics.nodeId} m={metrics} pipelineId={pipelineId} settings={settings} state={state} />
+          {state.hasSeries ? (
+            <StepTrend
+              key={`${metrics.nodeId}:${settings.range}`}
+              m={metrics}
+              pipelineId={pipelineId}
+              settings={settings}
+              state={state}
+            />
+          ) : null}
           <MetricsDetails
             cells={cells.detail}
             m={metrics}
@@ -1023,50 +1032,29 @@ export function stepLink(binding: StepBinding, href: string): string {
   return url.toString();
 }
 
-// Select each linked step once: a resource's own card wins over the components that reference it.
-function useLinkedStep(
-  initial: StepMetricsSource['initialStep'],
-  bindings: Map<string, StepBinding>,
-  onSelect: (nodeId: string) => void
-) {
-  const applied = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const key = initial && `${initial.path}\u0000${initial.label ?? ''}`;
-    if (!initial || applied.current === key || bindings.size === 0) {
-      return;
-    }
-    applied.current = key;
-    const matches = [...bindings.values()].filter(
-      (b) => b.path === initial.path && (b.label ?? '') === (initial.label ?? '')
-    );
-    const match = matches.find((b) => !b.resourceNodeId) ?? matches[0];
-    if (match) {
-      onSelect(match.nodeId);
-    }
-  }, [initial, bindings, onSelect]);
-}
-
 /** The Visual tab's metrics view: settings, data, and what the canvas draws from it. */
 export function useStepMetricsView({
   source,
   enabled,
   yaml,
   nodes,
-  onSelectNode,
 }: {
   source?: StepMetricsSource;
   enabled: boolean;
   yaml: string;
   nodes: PipelineFlowNode[];
-  onSelectNode: (nodeId: string) => void;
 }) {
   const active = enabled && source !== undefined;
   const [settings, setSettings] = useState(DEFAULT_STEP_METRICS_SETTINGS);
   const state = useStepMetrics({ pipeline: source?.pipeline ?? NO_PIPELINE, yaml, nodes, settings, enabled: active });
   const canvas = useCanvasStepMetrics(state, settings);
-  useLinkedStep(active ? source?.initialStep : undefined, state.bindings, onSelectNode);
   const shown = active && state.available === true;
-  const errors = useStepErrors({ pipelineId: source?.pipeline.id ?? '', bindings: state.bindings, nodes, enabled: shown });
+  const errors = useStepErrors({
+    pipelineId: source?.pipeline.id ?? '',
+    bindings: state.bindings,
+    nodes,
+    enabled: shown,
+  });
   const withLogs = useMemo(() => (canvas ? { ...canvas, logs: errors.byNode } : undefined), [canvas, errors.byNode]);
   return {
     /** Shown: the catalog serves the queries for a deployed pipeline in view mode. */

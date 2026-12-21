@@ -1514,6 +1514,15 @@ const DeleteNodeDialog = ({ deletion }: { deletion: PendingDelete }) => {
   );
 };
 
+// A resource's own card wins over the components that reference it.
+function linkedNode(
+  bindings: StepMetricsView['state']['bindings'],
+  step: NonNullable<StepMetricsSource['initialStep']>
+) {
+  const matches = [...bindings.values()].filter((b) => b.path === step.path && (b.label ?? '') === (step.label ?? ''));
+  return (matches.find((b) => !b.resourceNodeId) ?? matches[0])?.nodeId;
+}
+
 // The ways into the selection, and the metrics view (whose shared links select a step through them).
 function useEntryPointsAndMetrics({
   overview,
@@ -1536,8 +1545,21 @@ function useEntryPointsAndMetrics({
     enabled: !isEditing,
     yaml: yamlContent,
     nodes: overview.flowNodes,
-    onSelectNode: entryPoints.jumpToNodeId,
   });
+  // Selection belongs to the editor. Apply a URL once the matching node is present,
+  // and let subsequent clicks take precedence until the URL changes.
+  const linked = isEditing ? undefined : stepMetrics?.initialStep;
+  const target = linked && linkedNode(metrics.state.bindings, linked);
+  const key = linked && `${linked.path}\u0000${linked.label ?? ''}`;
+  const applied = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!key) {
+      applied.current = undefined;
+    } else if (target && applied.current !== key) {
+      applied.current = key;
+      entryPoints.jumpToNodeId(target);
+    }
+  }, [key, target, entryPoints.jumpToNodeId]);
   return { entryPoints, metrics };
 }
 

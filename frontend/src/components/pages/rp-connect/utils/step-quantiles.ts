@@ -117,12 +117,10 @@ function partsOf(sources: QuantileSource[]): Part[] {
     source.weight !== undefined && Number.isFinite(source.weight) ? [source.weight] : []
   );
   const average = counts.length > 0 ? counts.reduce((a, b) => a + b, 0) / counts.length : 1;
-  return drawn
-    .map((p) => ({
-      ...p,
-      weight: p.source.weight !== undefined && Number.isFinite(p.source.weight) ? p.source.weight : average,
-    }))
-    .filter((p) => p.weight > 0);
+  return drawn.flatMap((p) => {
+    const weight = p.source.weight !== undefined && Number.isFinite(p.source.weight) ? p.source.weight : average;
+    return weight > 0 ? [{ ...p, weight }] : [];
+  });
 }
 
 /** The quantiles of the mixture of `sources`, for each level any of them reports. */

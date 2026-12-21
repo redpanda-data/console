@@ -387,6 +387,29 @@ describe('parseStepSeries', () => {
     expect(alone).toEqual({ t: 30_000, value: 10 });
   });
 
+  it('weights cache operation latencies and counts calls on the same pod in both views', () => {
+    const labels = { path: 'root.cache_resources', label: 'cache', pod: 'a' };
+    const samples = ['get', 'set'].flatMap((operation, i) => [
+      { labels: { ...labels, operation, metric: 'latency', quantile: '0.5' }, value: { value: i ? 100 : 10 } },
+      { labels: { ...labels, operation, metric: 'latency', quantile: '0.9' }, value: { value: i ? 200 : 20 } },
+      { labels: { ...labels, operation, metric: 'latency_count' }, value: { value: i ? 1 : 99 } },
+    ]);
+    const snapshot = parseStepSnapshot([], samples);
+    const series = parseStepSeries(samples.map((s) => ({ labels: s.labels, points: points([s.value.value]) })));
+    expect([...snapshot.entries.values()][0]?.stats.p50).toBeCloseTo(10.1, 1);
+    expect(series.get('latency:p50')?.[0]?.value).toBeCloseTo(10.1, 1);
+    expect(series.get('calls')).toEqual(points([100]));
+  });
+
+  it('counts failed and lost connections in error trends just as on the cards', () => {
+    const series = parseStepSeries([
+      { labels: { metric: 'errors' }, points: points([0, 1]) },
+      { labels: { metric: 'connection_failed' }, points: points([2, 0]) },
+      { labels: { metric: 'connection_lost' }, points: points([1, 0]) },
+    ]);
+    expect(series.get('errors')).toEqual(points([3, 1]));
+  });
+
   it('reads a series without replicas as it is', () => {
     const series = parseStepSeries([{ labels: { metric: 'latency', quantile: '0.99' }, points: points([7, 9]) }]);
     expect(series.get('latency:p99')).toEqual(points([7, 9]));

@@ -276,7 +276,8 @@ function workflowAlongside(doc: Document, yamlPath: YamlPath): StepAlongside | u
   const order = doc.getIn([...workflowPath, 'order']);
   const tiers: unknown[] = isSeq(order) ? order.toJSON() : [];
   if (tiers.length > 0) {
-    return alongsideFrom(name, stringsOf(tiers.find((t) => stringsOf(t).includes(name))), 'always');
+    const tier = tiers.map(stringsOf).find((names) => names.includes(name));
+    return alongsideFrom(name, tier ?? [], 'always');
   }
   return alongsideFrom(name, workflowBranchNames(doc, workflowPath), 'unlessDependent');
 }
@@ -457,7 +458,11 @@ function getOrSet<K, V>(map: Map<K, V>, key: K, create: () => V): V {
   return value;
 }
 
-// A series' latency per replica, with the batches each handled.
+// Each cache operation has its own latency summary and counter on the same pod.
+const latencySourceKey = ({ pod = '', operation }: Partial<Record<string, string>>): string =>
+  operation ? `${pod}\u0000${operation}` : pod;
+
+// A series' latency per replica and operation, with the batches each handled.
 type LatencySources = Map<string, { labels: Record<string, string>; parts: Map<string, QuantileSource> }>;
 
 function recordLatency(source: QuantileSource, labels: Partial<Record<string, string>>, value: number) {
@@ -470,14 +475,14 @@ function recordLatency(source: QuantileSource, labels: Partial<Record<string, st
 }
 
 function addLatency(sources: LatencySources, sample: StepSample) {
-  const { path, label = '', pod = '' } = sample.labels;
+  const { path, label = '' } = sample.labels;
   const value = sampleValue(sample);
   if (!path || value === undefined) {
     return;
   }
   const series = getOrSet(sources, seriesKey(path, label), () => ({ labels: sample.labels, parts: new Map() }));
   recordLatency(
-    getOrSet(series.parts, pod, () => ({ quantiles: {} })),
+    getOrSet(series.parts, latencySourceKey(sample.labels), () => ({ quantiles: {} })),
     sample.labels,
     value
   );
@@ -520,7 +525,7 @@ export type StepSeriesResult = { labels: Partial<Record<string, string>>; name?:
 type PodPoints = Map<string, Map<number, QuantileSource>>;
 
 function addPodPoints(pods: PodPoints, result: StepSeriesResult) {
-  const byTime = getOrSet(pods, result.labels.pod ?? '', () => new Map<number, QuantileSource>());
+  const byTime = getOrSet(pods, latencySourceKey(result.labels), () => new Map<number, QuantileSource>());
   for (const { t, value } of result.points) {
     recordLatency(
       getOrSet(byTime, t, () => ({ quantiles: {} })),
@@ -558,10 +563,23 @@ export function parseStepSeries(results: readonly StepSeriesResult[]): Map<strin
       byKey.set(metric, result.points);
     }
   }
-  for (const [key, points] of mixPodPoints(pods)) {
-    byKey.set(key, points);
+  addTrendTotals(byKey, results);
+  return new Map([...byKey, ...mixPodPoints(pods)]);
+}
+
+function addTrendTotals(series: Map<string, StepSeriesPoint[]>, results: readonly StepSeriesResult[]) {
+  // Connect times each cache call once, including duplicate adds. A multi-set increments
+  // the success/error counter per item, making it unsuitable for counting calls.
+  const counts = results.flatMap((r) => (r.labels.metric === 'latency_count' ? [r.points] : []));
+  if (counts.length) {
+    series.set('calls', sumSeries(counts));
   }
-  return byKey;
+  if (series.has('connection_failed') || series.has('connection_lost')) {
+    series.set(
+      'errors',
+      sumSeries([series.get('errors'), series.get('connection_failed'), series.get('connection_lost')])
+    );
+  }
 }
 
 /** Series added point by point; a time missing from one counts it as 0 there. */
@@ -1064,7 +1082,7 @@ function flowCounts(binding: StepBinding, s: StepSeriesStats): FlowCounts {
     case 'output':
       return { rateIn: s.sent, rateOut: s.sent, errors: sumDefined(s.errors, s.connectionFailed, s.connectionLost) };
     case 'cache': {
-      const calls = sumDefined(s.cacheSuccess, s.cacheNotFound, s.errors);
+      const calls = s.latencyCount ?? sumDefined(s.cacheSuccess, s.cacheNotFound, s.errors);
       return { rateIn: calls, rateOut: calls, errors: s.errors, cacheMisses: s.cacheNotFound };
     }
     case 'rate_limit':
@@ -1211,7 +1229,7 @@ function collectMetrics(bindings: Map<string, StepBinding>, snapshot: StepSnapsh
     fanOuts: new Map(list.flatMap((b) => (b.fanOut ? [[b.path, b.fanOut] as const] : []))),
     overlapping: new Set(list.flatMap((b) => (b.overlaps ? [b.path] : []))),
     fallbacks: new Set(list.flatMap((b) => (b.fallback ? [b.path] : []))),
-    wrappers: [...new Set(list.filter((b) => b.role === 'input' || b.role === 'output').map((b) => b.path))].sort(
+    wrappers: [...new Set(list.flatMap((b) => (b.role === 'input' || b.role === 'output' ? [b.path] : [])))].sort(
       (a, b) => a.length - b.length
     ),
   };

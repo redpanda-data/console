@@ -457,6 +457,24 @@ describe('the selected step’s trend', () => {
     rs.useRealTimers();
   });
 
+  test('renders the snapshot without requesting a missing trend query', async () => {
+    const { range } = renderView({
+      queryNames: ['connect_step_rates', 'connect_step_latency'],
+      source: { pipeline: deployed(), initialStep: enrich },
+    });
+    expect(await screen.findByTestId('step-metrics-share')).toBeInTheDocument();
+    expect(screen.queryByTestId('step-metrics-trend')).not.toBeInTheDocument();
+    expect(range).not.toHaveBeenCalled();
+  });
+
+  test('keeps the trend start after a mid-minute config update', async () => {
+    const age = 5 * 60_000 + 40_000;
+    const { range } = renderView({ source: { pipeline: deployed(age), initialStep: enrich } });
+    await waitFor(() => expect(range).toHaveBeenCalled());
+    const start = range.mock.calls[0]?.[0].params?.start;
+    expect(start && timestampMs(start)).toBe(NOW - age);
+  });
+
   test('gives its peak for scale', async () => {
     renderView({ source: { pipeline: deployed(), initialStep: enrich } });
     expect(await screen.findByTestId('step-metrics-trend-peak')).toHaveTextContent('Peak 300 µs');
@@ -507,6 +525,7 @@ describe('the metrics toolbar’s status', () => {
 
   const stateOf = (overrides: Partial<StepMetricsState>): StepMetricsState => ({
     status: 'ready',
+    hasSeries: true,
     bindings: new Map(),
     window: { seconds: 900, clamped: false },
     updatedAt: NOW,
