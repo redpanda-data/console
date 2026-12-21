@@ -38,7 +38,6 @@ import { aggregateConnectors, matchesNameOrId } from './list-utils';
 import { PipelineRunsCell } from './pipeline-end-chip';
 import { PipelineHealthCell } from './pipeline-health-cell';
 import { ConnectorLogo } from '../onboarding/connector-logo';
-import type { PipelineHealth } from '../utils/pipeline-health';
 
 const EmptyCell = () => <span className="text-muted-foreground">—</span>;
 
@@ -86,21 +85,7 @@ type CreateColumnsOptions = {
   startMutation: StartMutate;
   stopMutation: StopMutate;
   isDeletingPipeline: boolean;
-  /** Every pipeline's health by id; leaves the Activity column out when undefined. */
-  health?: ReadonlyMap<string, PipelineHealth>;
 };
-
-// Only a running pipeline's numbers are current: a stopped one's linger for the query's window.
-const activityColumn = (health: ReadonlyMap<string, PipelineHealth>): DataTableColumnDef<PipelineRow> => ({
-  id: 'activity',
-  header: 'Activity',
-  enableSorting: false,
-  cell: ({ row }) => (
-    <PipelineHealthCell
-      health={row.original.state === Pipeline_State.RUNNING ? health.get(row.original.id) : undefined}
-    />
-  ),
-});
 
 type LogoComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -151,7 +136,6 @@ export const createColumns = ({
   startMutation,
   stopMutation,
   isDeletingPipeline,
-  health,
 }: CreateColumnsOptions): DataTableColumnDef<PipelineRow>[] => [
   {
     accessorKey: 'name',
@@ -242,7 +226,18 @@ export const createColumns = ({
       </StatusBadge>
     ),
   },
-  ...(health ? [activityColumn(health)] : []),
+  {
+    id: 'activity',
+    header: 'Activity',
+    enableSorting: false,
+    // A stopped pipeline's samples can linger for the rest of the five-minute window.
+    cell: ({ row }) =>
+      row.original.state === Pipeline_State.RUNNING ? (
+        <PipelineHealthCell id={row.original.id} name={row.original.name} />
+      ) : (
+        <EmptyCell />
+      ),
+  },
   {
     id: 'actions',
     enableHiding: false,

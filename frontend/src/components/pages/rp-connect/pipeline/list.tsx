@@ -72,7 +72,7 @@ import {
   pipelineListEmptyText,
 } from './list-utils';
 import { PIPELINE_END_RUNS } from './pipeline-end-chip';
-import { usePipelineHealth } from './use-pipeline-health';
+import { PipelineHealthContext, usePipelineHealth } from './use-pipeline-health';
 import { TabKafkaConnect } from '../../connect/overview';
 
 // Module scope: the query hook memoizes on request identity. Asked for unconditionally because the
@@ -124,12 +124,26 @@ const usePipelineListData = () => {
   } = useListPipelinesQuery(LIST_WITH_DRAFTS, {
     enableSmartPolling: true,
   });
+  const {
+    available: activityAvailable,
+    activity,
+    refresh,
+  } = usePipelineHealth(isFeatureFlagEnabled('enableRpcnStepMetrics'));
   const invalidatePipelineQueries = useInvalidatePipelineQueries();
   useEffect(() => {
-    appGlobal.onRefresh = () => {
-      invalidatePipelineQueries();
+    const onRefresh = () => {
+      Promise.all([invalidatePipelineQueries(), refresh()]).catch((cause: unknown) => {
+        showToast({ status: 'error', title: 'Failed to refresh pipelines', description: String(cause) });
+      });
     };
-  }, [invalidatePipelineQueries]);
+    const previous = appGlobal.onRefresh;
+    appGlobal.onRefresh = onRefresh;
+    return () => {
+      if (appGlobal.onRefresh === onRefresh) {
+        appGlobal.onRefresh = previous;
+      }
+    };
+  }, [invalidatePipelineQueries, refresh]);
 
   const pipelines = useMemo(
     () =>
@@ -144,6 +158,8 @@ const usePipelineListData = () => {
 
   return {
     pipelines,
+    activity,
+    activityAvailable,
     draftCount,
     isLoading,
     error,
@@ -160,7 +176,6 @@ const usePipelineListColumns = () => {
   const { mutate: deleteMutation, isPending: isDeletingPipeline } = useDeletePipelineMutation();
   const { mutateAsync: startMutation } = useStartPipelineMutation();
   const { mutateAsync: stopMutation } = useStopPipelineMutation();
-  const health = usePipelineHealth(isFeatureFlagEnabled('enableRpcnStepMetrics'));
 
   return useMemo(
     () =>
@@ -170,9 +185,8 @@ const usePipelineListColumns = () => {
         startMutation,
         stopMutation,
         isDeletingPipeline,
-        health,
       }),
-    [navigate, deleteMutation, startMutation, stopMutation, isDeletingPipeline, health]
+    [navigate, deleteMutation, startMutation, stopMutation, isDeletingPipeline]
   );
 };
 
@@ -218,7 +232,7 @@ const usePipelineListSearch = () => {
 
 type PipelineListSearchState = ReturnType<typeof usePipelineListSearch>;
 
-const usePipelinesTable = (pipelines: PipelineRow[], isLoading: boolean) => {
+const usePipelinesTable = ({ pipelines, isLoading, activityAvailable }: ReturnType<typeof usePipelineListData>) => {
   const listSearch = usePipelineListSearch();
   const { search, update } = listSearch;
   const columns = usePipelineListColumns();
@@ -240,7 +254,7 @@ const usePipelinesTable = (pipelines: PipelineRow[], isLoading: boolean) => {
     // Also drops the pagination footer's "X of N row(s) selected." text.
     enableRowSelection: false,
     // The URL holds the view; a sort or filter change goes back to page 1 as it's written.
-    state: { sorting, columnFilters, pagination },
+    state: { sorting, columnFilters, pagination, columnVisibility: { activity: activityAvailable } },
     onSortingChange: (updater) => update(sortSearchFromSorting(functionalUpdate(updater, sorting))),
     onColumnFiltersChange: (updater) => update(facetSearchFromFilters(functionalUpdate(updater, columnFilters))),
     onPaginationChange: (updater) => {
@@ -260,7 +274,7 @@ const usePipelinesTable = (pipelines: PipelineRow[], isLoading: boolean) => {
     }
   }, [isLoading, pageCount, pagination.pageIndex, update]);
 
-  return { table, columns, listSearch };
+  return { table, listSearch };
 };
 
 type PipelinesTable = ReturnType<typeof usePipelinesTable>['table'];
@@ -506,7 +520,7 @@ const PipelineListTable = ({
 
 const PipelineListPageContent = () => {
   const list = usePipelineListData();
-  const { table, columns, listSearch } = usePipelinesTable(list.pipelines, list.isLoading);
+  const { table, listSearch } = usePipelinesTable(list);
   const tabs = usePipelineStateTabs(table, listSearch, list);
   const nameSearch = usePipelineNameSearch(table, listSearch);
 
@@ -531,23 +545,25 @@ const PipelineListPageContent = () => {
       </div>
       <PipelineListToolbar nameSearch={nameSearch} pipelines={list.pipelines} table={table} />
       <div aria-labelledby={statusTabId(tabs.activeTab)} id={STATUS_PANEL_ID} role="tabpanel">
-        <PipelineListTable
-          columnCount={columns.length}
-          emptyContent={
-            list.isLoadingMorePages ? (
-              <div className="flex items-center justify-center gap-2 text-muted-foreground">
-                <Spinner /> Loading pipelines...
-              </div>
-            ) : (
-              pipelineListEmptyText({
-                hasActiveFilters: nameSearch.hasActiveFilters,
-                activeTab: tabs.activeTab,
-                totalPipelines: list.pipelines.length,
-              })
-            )
-          }
-          table={table}
-        />
+        <PipelineHealthContext value={list.activity}>
+          <PipelineListTable
+            columnCount={table.getVisibleLeafColumns().length}
+            emptyContent={
+              list.isLoadingMorePages ? (
+                <div className="flex items-center justify-center gap-2 text-muted-foreground">
+                  <Spinner /> Loading pipelines...
+                </div>
+              ) : (
+                pipelineListEmptyText({
+                  hasActiveFilters: nameSearch.hasActiveFilters,
+                  activeTab: tabs.activeTab,
+                  totalPipelines: list.pipelines.length,
+                })
+              )
+            }
+            table={table}
+          />
+        </PipelineHealthContext>
       </div>
       <FadePresence show={list.isLoadingMorePages && table.getRowModel().rows.length > 0}>
         <div className="flex items-center gap-2 text-body text-muted-foreground">

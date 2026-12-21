@@ -17,8 +17,8 @@ export type PipelineHealthStep = { path: string; label?: string; nsPerSecond: nu
 
 /** A pipeline's last five minutes, per second. */
 export type PipelineHealth = {
-  received: number;
-  sent: number;
+  received?: number;
+  sent?: number;
   errors: number;
   /** Inputs and outputs whose connection is down, counted per replica. */
   disconnected: number;
@@ -27,33 +27,30 @@ export type PipelineHealth = {
 };
 
 /** What a list row leads with. */
-export type PipelineHealthSignal = 'errors' | 'disconnected' | 'idle' | 'flowing';
+export type PipelineHealthSignal = 'errors' | 'disconnected' | 'idle' | 'incoming' | 'outgoing' | 'unknown';
 
 // A series may lack any label, whatever the wire type says.
 type HealthResult = { labels: Record<string, string | undefined>; value?: { value?: number } };
 
-const RATE_METRICS = { received: 'received', sent: 'sent', errors: 'errors', disconnected: 'disconnected' } as const;
+const emptyHealth = (): PipelineHealth => ({ errors: 0, disconnected: 0, steps: [] });
 
-const emptyHealth = (): PipelineHealth => ({ received: 0, sent: 0, errors: 0, disconnected: 0, steps: [] });
-
-// Folds one series into its pipeline's health.
-function addResult(health: PipelineHealth, { labels, value }: HealthResult): void {
+function addSample(health: PipelineHealth, { labels: { metric, path, label }, value }: HealthResult): boolean {
   const amount = value?.value;
-  if (amount === undefined || !Number.isFinite(amount)) {
-    return;
+  if (amount === undefined || !Number.isFinite(amount) || amount < 0) {
+    return false;
   }
-  const metric = labels.metric ?? '';
-  if (metric === 'step_time' && labels.path) {
-    health.steps.push({ path: labels.path, ...(labels.label ? { label: labels.label } : {}), nsPerSecond: amount });
-    return;
+  if (metric === 'step_time' && path && amount > 0) {
+    health.steps.push({ path, ...(label ? { label } : {}), nsPerSecond: amount });
+    return true;
   }
-  const key = RATE_METRICS[metric as keyof typeof RATE_METRICS];
-  if (key) {
-    health[key] += amount;
+  if (metric === 'received' || metric === 'sent' || metric === 'errors' || metric === 'disconnected') {
+    health[metric] = (health[metric] ?? 0) + amount;
+    return true;
   }
+  return false;
 }
 
-/** Each pipeline's health, by pipeline id. */
+/** Missing rates stay unknown. Only an observed zero can indicate inactivity. */
 export function parsePipelineHealth(results: readonly HealthResult[]): Map<string, PipelineHealth> {
   const byPipeline = new Map<string, PipelineHealth>();
   for (const result of results) {
@@ -62,20 +59,19 @@ export function parsePipelineHealth(results: readonly HealthResult[]): Map<strin
       continue;
     }
     const health = byPipeline.get(id) ?? emptyHealth();
-    byPipeline.set(id, health);
-    addResult(health, result);
+    if (addSample(health, result)) {
+      byPipeline.set(id, health);
+    }
   }
   return byPipeline;
 }
 
 /**
- * The step that takes the most time per message. A container's time includes its steps', so one
- * whose step is also listed is left out.
+ * The catalog ranks five steps by total time. A container includes its children,
+ * and the only available denominator is pipeline input, not step invocations.
  */
-export function slowestStep(
-  health: PipelineHealth
-): { path: string; label?: string; nsPerMessage: number } | undefined {
-  if (health.received <= 0) {
+export function busiestStep(health: PipelineHealth): { path: string; label?: string; nsPerInput: number } | undefined {
+  if (!health.received) {
     return;
   }
   const leaves = health.steps.filter((step) => !health.steps.some((other) => other.path.startsWith(`${step.path}.`)));
@@ -89,7 +85,7 @@ export function slowestStep(
   return {
     path: top.path,
     ...(top.label ? { label: top.label } : {}),
-    nsPerMessage: top.nsPerSecond / health.received,
+    nsPerInput: top.nsPerSecond / health.received,
   };
 }
 
@@ -101,7 +97,13 @@ export function healthSignal(health: PipelineHealth): PipelineHealthSignal {
   if (health.disconnected > 0) {
     return 'disconnected';
   }
-  return health.received > 0 ? 'flowing' : 'idle';
+  if (health.received) {
+    return 'incoming';
+  }
+  if (health.sent) {
+    return 'outgoing';
+  }
+  return health.received === 0 ? 'idle' : 'unknown';
 }
 
 const ROOT_PREFIX = /^root\./;

@@ -9,19 +9,22 @@
  * by the Apache License, Version 2.0
  */
 
-import { ElementTooltip } from 'components/misc/element-tooltip';
 import { Badge } from 'components/redpanda-ui/components/badge';
+import { Button } from 'components/redpanda-ui/components/button';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from 'components/redpanda-ui/components/popover';
+import { ChevronDown } from 'lucide-react';
+import { useContext } from 'react';
 
+import { PipelineHealthContext } from './use-pipeline-health';
 import {
+  busiestStep,
   healthSignal,
   type PipelineHealth,
   type PipelineHealthSignal,
-  slowestStep,
   stepName,
 } from '../utils/pipeline-health';
 import { formatLatency, formatRate } from '../utils/step-metrics';
 
-// The row's one-glance signal: errors and a lost connection stand out, traffic stays quiet.
 function HealthSummary({ health, signal }: { health: PipelineHealth; signal: PipelineHealthSignal }) {
   if (signal === 'errors') {
     return (
@@ -37,52 +40,68 @@ function HealthSummary({ health, signal }: { health: PipelineHealth; signal: Pip
       </Badge>
     );
   }
-  return (
-    <span className="text-body-sm text-muted-foreground tabular-nums">
-      {signal === 'idle' ? 'Idle' : `${formatRate(health.received)} in`}
-    </span>
-  );
+  if (signal === 'idle') {
+    return 'Idle';
+  }
+  return signal === 'outgoing' ? `${formatRate(health.sent)} out` : `${formatRate(health.received)} in`;
 }
 
-// Muted text vanishes on the tooltip's fill, so terms dim instead; a long path wraps.
 const DetailRow = ({ term, children }: { term: string; children: string }) => (
   <>
-    <dt className="whitespace-nowrap opacity-75">{term}</dt>
-    <dd className="wrap-anywhere tabular-nums">{children}</dd>
+    <dt className="text-muted-foreground">{term}</dt>
+    <dd className="text-right wrap-anywhere tabular-nums">{children}</dd>
   </>
 );
 
-// The tooltip: throughput both ways, errors and lost connections, and where the time goes.
 function HealthDetail({ health }: { health: PipelineHealth }) {
-  const slowest = slowestStep(health);
+  const busiest = busiestStep(health);
   return (
-    <div className="flex max-w-xs flex-col gap-1.5">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-        <DetailRow term="In">{formatRate(health.received)}</DetailRow>
-        <DetailRow term="Out">{formatRate(health.sent)}</DetailRow>
+    <>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <DetailRow term="Messages in">{formatRate(health.received)}</DetailRow>
+        <DetailRow term="Messages out">{formatRate(health.sent)}</DetailRow>
         {health.errors > 0 ? <DetailRow term="Errors">{formatRate(health.errors)}</DetailRow> : null}
         {health.disconnected > 0 ? (
-          <DetailRow term="Disconnected">{`${health.disconnected} ${health.disconnected === 1 ? 'connection' : 'connections'}`}</DetailRow>
-        ) : null}
-        {slowest ? (
-          <DetailRow term="Slowest step">{`${stepName(slowest)} · ≈ ${formatLatency(slowest.nsPerMessage)} per message`}</DetailRow>
+          <DetailRow term="Disconnected now">{`${health.disconnected} ${health.disconnected === 1 ? 'connection' : 'connections'}`}</DetailRow>
         ) : null}
       </dl>
-      <span className="opacity-75">Last 5 minutes</span>
-    </div>
+      {busiest ? (
+        <div className="border-t pt-2">
+          <div className="text-muted-foreground">Busiest step</div>
+          <div className="font-mono wrap-anywhere">{stepName(busiest)}</div>
+          <div>≈ {formatLatency(busiest.nsPerInput)} per input message</div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
-/** A running pipeline's last five minutes in a list row; the detail is its tooltip. */
-export function PipelineHealthCell({ health }: { health?: PipelineHealth }) {
-  if (!health) {
-    return <span className="text-muted-foreground">—</span>;
+export function PipelineHealthCell({ id, name }: { id: string; name: string }) {
+  const activity = useContext(PipelineHealthContext);
+  if (typeof activity === 'string') {
+    return (
+      <span className="text-body-sm text-muted-foreground">{activity === 'loading' ? 'Loading…' : 'Unavailable'}</span>
+    );
+  }
+  const health = activity.get(id);
+  const signal = health && healthSignal(health);
+  if (!(health && signal) || signal === 'unknown') {
+    return <span className="text-body-sm text-muted-foreground">No data</span>;
   }
   return (
-    <ElementTooltip content={<HealthDetail health={health} />}>
-      <span className="inline-flex" data-testid="pipeline-health">
-        <HealthSummary health={health} signal={healthSignal(health)} />
-      </span>
-    </ElementTooltip>
+    <Popover>
+      <PopoverTrigger openOnHover render={<Button size="xs" variant="ghost" />}>
+        <span className="sr-only">Activity for {name}, </span>
+        <HealthSummary health={health} signal={signal} />
+        <ChevronDown aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="max-w-[calc(100vw-2rem)]">
+        <div className="flex flex-col gap-2 text-body-sm whitespace-normal">
+          <PopoverTitle className="wrap-anywhere">{name}</PopoverTitle>
+          <span className="text-muted-foreground">Last 5 minutes</span>
+          <HealthDetail health={health} />
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

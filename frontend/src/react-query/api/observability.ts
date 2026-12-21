@@ -39,6 +39,7 @@ export const useListQueries = (
 };
 
 type ExecuteQueryOptions = {
+  staleTime?: number;
   enabled?: boolean;
   refetchInterval?: number | false;
   /** Keep the last result while a changed request loads, instead of going back to pending. */

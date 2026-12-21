@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { healthSignal, type PipelineHealth, parsePipelineHealth, slowestStep, stepName } from './pipeline-health';
+import { busiestStep, healthSignal, type PipelineHealth, parsePipelineHealth, stepName } from './pipeline-health';
 import { describe, expect, it } from 'bun:test';
 
 const PROBE = 'dcg1phsodu0c73djth8g';
@@ -58,24 +58,43 @@ describe('parsePipelineHealth', () => {
     expect(byPipeline.get(IDLE)).toMatchObject({ received: 0, disconnected: 1 });
   });
 
-  it('leaves out a value that is not a number', () => {
-    const byPipeline = parsePipelineHealth([result({ pipeline_id: PROBE, metric: 'received' }, Number.NaN)]);
-    expect(byPipeline.get(PROBE)?.received).toBe(0);
+  it('ignores invalid and unrecognized samples instead of creating idle rows', () => {
+    expect(
+      parsePipelineHealth([
+        result({ pipeline_id: PROBE, metric: 'received' }, Number.NaN),
+        result({ pipeline_id: PROBE, metric: 'received' }, -1),
+        result({ pipeline_id: PROBE, metric: 'sent' }, Number.POSITIVE_INFINITY),
+        result({ pipeline_id: PROBE, metric: 'unknown' }, 4),
+        result({ pipeline_id: PROBE, metric: 'step_time', path: 'root.output' }, 0),
+        { labels: { pipeline_id: PROBE, metric: 'received' } },
+      ]).size
+    ).toBe(0);
+  });
+
+  it('sums duplicate rates and leaves missing directions unknown', () => {
+    const rows = parsePipelineHealth([
+      result({ pipeline_id: PROBE, metric: 'sent' }, 2),
+      result({ pipeline_id: PROBE, metric: 'sent' }, 3),
+      result({ pipeline_id: IDLE, metric: 'errors' }, 0),
+    ]);
+    expect(rows.get(PROBE)?.sent).toBe(5);
+    expect(rows.get(PROBE)?.received).toBeUndefined();
+    expect(rows.get(IDLE)?.sent).toBeUndefined();
   });
 });
 
-describe('slowestStep', () => {
-  it('takes the busiest step that holds no listed step, per message', () => {
+describe('busiestStep', () => {
+  it('takes the busiest step that holds no listed step, per input message', () => {
     const probe = parsePipelineHealth(RESULTS).get(PROBE) as PipelineHealth;
-    expect(slowestStep(probe)).toEqual({
+    expect(busiestStep(probe)).toEqual({
       path: 'root.pipeline.processors.1.try.2.branch.processors.0',
-      nsPerMessage: 92_000,
+      nsPerInput: 92_000,
     });
   });
 
   it('has none without messages or steps', () => {
-    expect(slowestStep(health({ received: 0, steps: [{ path: 'root.output', nsPerSecond: 5 }] }))).toBeUndefined();
-    expect(slowestStep(health({}))).toBeUndefined();
+    expect(busiestStep(health({ received: 0, steps: [{ path: 'root.output', nsPerSecond: 5 }] }))).toBeUndefined();
+    expect(busiestStep(health({}))).toBeUndefined();
   });
 
   it('does not take a sibling whose path only starts the same', () => {
@@ -83,7 +102,7 @@ describe('slowestStep', () => {
       { path: 'root.pipeline.processors.1', nsPerSecond: 900 },
       { path: 'root.pipeline.processors.10', nsPerSecond: 100 },
     ];
-    expect(slowestStep(health({ steps }))?.path).toBe('root.pipeline.processors.1');
+    expect(busiestStep(health({ steps }))?.path).toBe('root.pipeline.processors.1');
   });
 });
 
@@ -91,8 +110,11 @@ describe('healthSignal', () => {
   it('leads with errors, then a lost connection, then whether messages come in', () => {
     expect(healthSignal(health({ errors: 0.01, disconnected: 1 }))).toBe('errors');
     expect(healthSignal(health({ disconnected: 1 }))).toBe('disconnected');
-    expect(healthSignal(health({}))).toBe('flowing');
-    expect(healthSignal(health({ received: 0 }))).toBe('idle');
+    expect(healthSignal(health({ received: 0 }))).toBe('outgoing');
+    expect(healthSignal(health({ received: undefined }))).toBe('outgoing');
+    expect(healthSignal(health({ received: undefined, sent: 0 }))).toBe('unknown');
+    expect(healthSignal(health({}))).toBe('incoming');
+    expect(healthSignal(health({ received: 0, sent: 0 }))).toBe('idle');
   });
 });
 

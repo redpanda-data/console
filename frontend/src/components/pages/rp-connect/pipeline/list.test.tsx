@@ -11,7 +11,7 @@
 
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { createRouterTransport } from '@connectrpc/connect';
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import userEvent from '@testing-library/user-event';
 import {
   DeletePipelineResponseSchema,
@@ -130,21 +130,28 @@ const DRAFT_FIXTURE: Fixture = {
 };
 
 // The observability catalog's names, and the health query's series as [labels, value].
-type HealthCatalog = { queries: string[]; series: [Record<string, string>, number][] };
+type HealthCatalog = {
+  queries: string[];
+  series: [Record<string, string>, number][];
+  onExecute?: (name: string) => void;
+  onCatalog?: () => void;
+};
 
 const serveHealth = (rpc: Parameters<Parameters<typeof createRouterTransport>[0]>[0]['rpc'], health: HealthCatalog) => {
-  rpc(listQueries, () =>
-    create(ListQueriesResponseSchema, {
+  rpc(listQueries, () => {
+    health.onCatalog?.();
+    return create(ListQueriesResponseSchema, {
       queries: health.queries.map((name) => create(QueryMetadataSchema, { name })),
-    })
-  );
-  rpc(executeInstantQuery, () =>
-    create(ExecuteInstantQueryResponseSchema, {
+    });
+  });
+  rpc(executeInstantQuery, (request) => {
+    health.onExecute?.(request.queryName);
+    return create(ExecuteInstantQueryResponseSchema, {
       results: health.series.map(([labels, value]) =>
         create(InstantResultSchema, { labels, value: create(DataPointSchema, { value }) })
       ),
-    })
-  );
+    });
+  });
 };
 
 // Two pages, so the test exercises the drain the list renders behind.
@@ -705,48 +712,123 @@ describe('the PipelineListPage', () => {
   });
 });
 
-describe('the PipelineListPage activity column', () => {
-  const ORDERS = 'aaa111';
-  const STOPPED = 'ccc333';
-  const series = (errors: number): HealthCatalog['series'] => [
-    [{ pipeline_id: ORDERS, metric: 'received' }, 50],
-    [{ pipeline_id: ORDERS, metric: 'sent' }, 48],
-    [{ pipeline_id: ORDERS, metric: 'errors' }, errors],
-    [{ pipeline_id: ORDERS, metric: 'step_time', path: 'root.pipeline.processors.0' }, 4_600_000],
-    [{ pipeline_id: STOPPED, metric: 'received' }, 20],
-  ];
-  const renderWithHealth = (health: HealthCatalog) => {
-    mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'enableRpcnStepMetrics');
-    renderWithFileRoutes(<PipelineListPage />, { transport: buildTransport({ health }) });
-  };
+const ORDERS = 'aaa111';
+const STOPPED = 'ccc333';
+const activitySeries = (errors: number): HealthCatalog['series'] => [
+  [{ pipeline_id: ORDERS, metric: 'received' }, 50],
+  [{ pipeline_id: ORDERS, metric: 'sent' }, 48],
+  [{ pipeline_id: ORDERS, metric: 'errors' }, errors],
+  [{ pipeline_id: ORDERS, metric: 'step_time', path: 'root.pipeline.processors.0' }, 4_600_000],
+  [{ pipeline_id: STOPPED, metric: 'received' }, 20],
+];
+const renderWithHealth = (health: HealthCatalog) => {
+  mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'enableRpcnStepMetrics');
+  return renderWithFileRoutes(<PipelineListPage />, { transport: buildTransport({ health }) });
+};
 
+describe('the PipelineListPage activity column', () => {
   afterEach(() => {
+    rs.useRealTimers();
     mockIsFeatureFlagEnabled.mockImplementation(() => false);
   });
 
   it('leads a running row with its errors, and gives the detail on hover', async () => {
     const user = userEvent.setup();
-    renderWithHealth({ queries: ['connect_pipeline_health'], series: series(5) });
+    renderWithHealth({ queries: ['connect_pipeline_health'], series: activitySeries(5) });
     await screen.findByText('nightly-export');
-    const cell = await within(rowFor('orders-enrichment')).findByTestId('pipeline-health');
+    const cell = await screen.findByRole('button', { name: 'Activity for orders-enrichment, 5/s errors' });
     expect(cell).toHaveTextContent('5/s errors');
     await user.hover(cell);
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent('In50/sOut48/sErrors5/s');
-    expect(tooltip).toHaveTextContent('Slowest steppipeline.processors.0 · ≈ 92 µs per message');
+    const details = await screen.findByRole('dialog', { name: 'orders-enrichment' });
+    expect(details).toHaveTextContent('Messages in50/sMessages out48/sErrors5/s');
+    expect(details).toHaveTextContent('Busiest steppipeline.processors.0≈ 92 µs per input message');
     // A stopped pipeline's numbers linger for the query's window, so its row shows none.
-    expect(within(rowFor('nightly-export')).queryByTestId('pipeline-health')).not.toBeInTheDocument();
+    expect(within(rowFor('nightly-export')).queryByText('20/s in')).not.toBeInTheDocument();
   });
 
-  it('shows a quiet rate when nothing is wrong', async () => {
-    renderWithHealth({ queries: ['connect_pipeline_health'], series: series(0) });
-    await screen.findByText('nightly-export');
-    expect(await within(rowFor('orders-enrichment')).findByTestId('pipeline-health')).toHaveTextContent('50/s in');
+  it('opens by keyboard and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderWithHealth({
+      queries: ['connect_pipeline_health'],
+      series: [[{ pipeline_id: ORDERS, metric: 'disconnected' }, 1]],
+    });
+    const trigger = await screen.findByRole('button', { name: 'Activity for orders-enrichment, Disconnected' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    const details = await screen.findByRole('dialog');
+    expect(details).toHaveTextContent('Disconnected now1 connection');
+    expect(details).toHaveTextContent('Messages in—Messages out—');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('opens activity on click without following the row link', async () => {
+    const user = userEvent.setup();
+    const { router } = renderWithHealth({ queries: ['connect_pipeline_health'], series: activitySeries(0) });
+    await user.click(await screen.findByRole('button', { name: 'Activity for orders-enrichment, 50/s in' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('keeps a row menu open across a single poll for the whole list', async () => {
+    rs.useFakeTimers({ shouldAdvanceTime: true });
+    const health = { queries: ['connect_pipeline_health'], series: activitySeries(0), onExecute: rs.fn() };
+    renderWithHealth(health);
+    await screen.findByText('50/s in');
+    await userEvent.setup().click(within(rowFor('orders-enrichment')).getByRole('button', { name: 'Open menu' }));
+    health.series = activitySeries(8);
+    await rs.advanceTimersByTimeAsync(30_000);
+    await screen.findByText('8/s errors');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(health.onExecute.mock.calls).toEqual([['connect_pipeline_health'], ['connect_pipeline_health']]);
+  });
+
+  it('clears stale activity on failure and recovers on refresh', async () => {
+    const health = { queries: ['connect_pipeline_health'], series: activitySeries(5), onExecute: rs.fn() };
+    renderWithHealth(health);
+    await screen.findByText('5/s errors');
+    health.onExecute.mockImplementationOnce(() => {
+      throw new ConnectError('Metrics offline', Code.Unavailable);
+    });
+    appGlobal.onRefresh();
+    await screen.findByText('Unavailable');
+    expect(screen.queryByText('5/s errors')).not.toBeInTheDocument();
+    appGlobal.onRefresh();
+    await screen.findByText('5/s errors');
+  });
+
+  it('shows outgoing traffic without an input rate', async () => {
+    renderWithHealth({ queries: ['connect_pipeline_health'], series: [[{ pipeline_id: ORDERS, metric: 'sent' }, 3]] });
+    await screen.findByText('3/s out');
+  });
+
+  it('distinguishes missing samples from idle pipelines', async () => {
+    renderWithHealth({ queries: ['connect_pipeline_health'], series: [] });
+    await screen.findByText('No data');
+    expect(screen.queryByText('Idle')).not.toBeInTheDocument();
   });
 
   it('leaves the column out where the catalog lacks the query', async () => {
-    renderWithHealth({ queries: ['connect_step_rates'], series: series(5) });
+    const onExecute = rs.fn();
+    const onCatalog = rs.fn();
+    renderWithHealth({ queries: ['connect_step_rates'], series: activitySeries(5), onExecute, onCatalog });
     await screen.findByText('nightly-export');
+    expect(onCatalog).toHaveBeenCalled();
+    expect(onExecute).not.toHaveBeenCalled();
+    expect(screen.queryByRole('columnheader', { name: 'Activity' })).not.toBeInTheDocument();
+  });
+
+  it('does not request observability data with the flag off', async () => {
+    const health = {
+      queries: ['connect_pipeline_health'],
+      series: activitySeries(5),
+      onCatalog: rs.fn(),
+      onExecute: rs.fn(),
+    };
+    renderWithFileRoutes(<PipelineListPage />, { transport: buildTransport({ health }) });
+    await screen.findByText('nightly-export');
+    expect(health.onCatalog).not.toHaveBeenCalled();
+    expect(health.onExecute).not.toHaveBeenCalled();
     expect(screen.queryByRole('columnheader', { name: 'Activity' })).not.toBeInTheDocument();
   });
 });
