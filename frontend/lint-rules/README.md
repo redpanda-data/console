@@ -63,6 +63,9 @@ Oxlint ignores `eslint-*` directives (`respectEslintDisableDirectives: false`), 
 The root `tsconfig.json` gives these rules type information for the app, tests, policy
 plugin and tooling. Files outside its scope can only use inferred types. Full compiler
 diagnostics still use the separate app and test type-check commands.
+`tsrs-lint` types everything a `.test.tsx` imports as `error` when a `.test.ts` shares its module
+path, which hides that file from every type-aware rule. `tests/rstest-migration.test.ts` rejects
+such pairs, so name each test file after what it covers.
 Oxlint finds `tsrs-lint` through the `tsrs` package and fails when it is missing.
 `TSRS_FAST=1` opts lint and compiler scripts into the [fast preset](https://github.com/oxc-project/tsrs/blob/v7.1.0-rc.3/docs/USAGE.md#performance-options).
 App checks retain incremental caches; test checks store checker-cost estimates under
