@@ -61,7 +61,6 @@ require (
 	github.com/twmb/go-cache v1.2.1
 	github.com/twmb/tlscfg v1.2.1
 	github.com/vmihailenco/msgpack/v5 v5.4.1
-	github.com/zencoder/go-smile v0.0.0-20220221105746-06ef4fe5fa0a
 	go.uber.org/mock v0.6.0
 	go.vallahaye.net/connect-gateway v0.11.0
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f
