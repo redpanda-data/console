@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { removeNamespace } from '../../components/pages/connect/helper';
+import { removeNamespace } from '../../components/pages/connect/connector-metadata';
 import { parseJson } from '../../utils/json-utils';
 import { encodeBase64, retrier } from '../../utils/utils';
 import { api } from '../backend-api';

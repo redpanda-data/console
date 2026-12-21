@@ -29,7 +29,7 @@ import {
 import { showToast } from 'utils/toast.utils';
 
 import { openDeleteModal } from './modals';
-import { PartitionStatus } from './transforms-list';
+import { PartitionStatus } from './partition-status';
 import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
 import {
   type PartitionTransformStatus,
@@ -46,8 +46,9 @@ import {
 } from '../../../state/backend-api';
 import type { TopicMessage } from '../../../state/rest-interfaces';
 import { PartitionOffsetOrigin } from '../../../state/ui';
+import { quickTable } from '../../../utils/display-utils';
 import { sanitizeString } from '../../../utils/filter-helper';
-import { DefaultSkeleton, quickTable, TimestampDisplay } from '../../../utils/tsx-utils';
+import { DefaultSkeleton, TimestampDisplay } from '../../../utils/tsx-utils';
 import { decodeURIComponentPercents, encodeBase64 } from '../../../utils/utils';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
 import PageContent from '../../misc/page-content';

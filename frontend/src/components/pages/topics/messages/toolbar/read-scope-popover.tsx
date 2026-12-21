@@ -24,30 +24,14 @@ import {
 import { Switch } from 'components/redpanda-ui/components/switch';
 import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
 import { cn } from 'components/redpanda-ui/lib/utils';
-import {
-  CalendarIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  HashIcon,
-  HistoryIcon,
-  InfoIcon,
-  RadioIcon,
-  SkipBackIcon,
-} from 'lucide-react';
+import { CheckIcon, ChevronDownIcon, InfoIcon, RadioIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { READ_SCOPE_META } from './read-scope-meta';
 import { TonedIcon } from '../../../shared/toned-icon';
 import { StartOffsetDateTimePicker } from '../../Tab.Messages/forms/start-offset-date-time-picker';
 import { LIMIT_OPTIONS } from '../constants';
 import type { ReadScopeMode } from '../types';
-
-export const READ_SCOPE_META: Record<ReadScopeMode, { label: string; description: string; icon: typeof HistoryIcon }> =
-  {
-    newest: { label: 'Newest', description: 'The most recent messages', icon: HistoryIcon },
-    oldest: { label: 'Oldest', description: 'From the beginning of the topic', icon: SkipBackIcon },
-    offset: { label: 'Offset', description: 'Start from a specific offset', icon: HashIcon },
-    timestamp: { label: 'Timestamp', description: 'Start from a point in time', icon: CalendarIcon },
-  };
 
 const SCOPE_MODES: ReadScopeMode[] = ['newest', 'oldest', 'offset', 'timestamp'];
 

@@ -36,7 +36,7 @@ export type MessageDetailPanelProps = {
 };
 
 /** Builds the record download exactly like the design mock: record-p{partition}-o{offset}.json */
-export const downloadRecord = (msg: TopicMessage) => {
+const downloadRecord = (msg: TopicMessage) => {
   const record = {
     partition: msg.partitionID,
     offset: msg.offset,

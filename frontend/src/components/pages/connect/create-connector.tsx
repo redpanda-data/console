@@ -21,9 +21,9 @@ import { docsLinks } from 'utils/docs-links';
 import { parseJson } from 'utils/json-utils';
 import { showToast } from 'utils/toast.utils';
 
-import { ConnectorBoxCard, type ConnectorPlugin, getConnectorFriendlyName } from './connector-box-card';
+import { ConnectorBoxCard, type ConnectorPlugin } from './connector-box-card';
+import { type ConnectorMetadata, findConnectorMetadata, getConnectorFriendlyName } from './connector-metadata';
 import { ConfigPage } from './dynamic-ui/components';
-import { type ConnectorMetadata, findConnectorMetadata } from './helper';
 import { appGlobal } from '../../../state/app-global';
 import { api } from '../../../state/backend-api';
 import {

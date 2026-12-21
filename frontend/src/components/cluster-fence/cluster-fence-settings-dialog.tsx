@@ -31,8 +31,8 @@ import {
 import { showToast } from 'utils/toast.utils';
 import { z } from 'zod';
 
-import { type FenceSummary, isBlockingPhase, toExemptName } from './cluster-fence-model';
-import { ClusterFenceSettingsFields, readPolicySchema, useReaderSuggestions } from './cluster-fence-settings-fields';
+import { type FenceSummary, isBlockingPhase, readPolicySchema, toExemptName } from './cluster-fence-model';
+import { ClusterFenceSettingsFields, useReaderSuggestions } from './cluster-fence-settings-fields';
 import { FenceChangedNotice, FenceWriteErrorAlert, useOpenedFence } from './fence-dialog-parts';
 
 const formSchema = z.object({ settings: readPolicySchema });

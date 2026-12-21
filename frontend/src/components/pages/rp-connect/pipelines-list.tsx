@@ -10,20 +10,20 @@
  */
 
 import { Link } from '@tanstack/react-router';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { CheckIcon, CloseIcon, HelpIcon, RotateCwIcon, StopCircleIcon, TrashIcon } from 'components/icons';
+import { TrashIcon } from 'components/icons';
 import { Button } from 'components/redpanda-ui/components/button';
 import {
   DataTable,
   type DataTableColumnDef,
   DataTableColumnHeader,
 } from 'components/redpanda-ui/components/data-table';
-import type { FC, ReactNode } from 'react';
+import type { FC } from 'react';
 import { showToast } from 'utils/toast.utils';
 
 import { openDeleteModal } from './modals';
+import { PipelineStatus } from './pipeline-status';
 import EmptyConnectors from '../../../assets/redpanda/EmptyConnectors.svg';
-import { type Pipeline, Pipeline_State } from '../../../protogen/redpanda/api/dataplane/v1/pipeline_pb';
+import type { Pipeline } from '../../../protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { appGlobal } from '../../../state/app-global';
 import { pipelinesApi } from '../../../state/backend-api';
 import { Features } from '../../../state/supported-features';
@@ -34,26 +34,6 @@ import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
 import PageContent from '../../misc/page-content';
 import { SearchInput } from '../../misc/search-input';
 import { PageComponent, type PageInitHelper } from '../page';
-
-const STATUS_ICON_SIZE = 24;
-
-const statusIconToneVariants = cva('contents', {
-  variants: {
-    tone: {
-      subtle: 'text-subtle',
-      success: 'text-success',
-      destructive: 'text-destructive',
-    },
-  },
-});
-
-/** Colours a status icon. `contents` draws no box, so the icon itself stays the flex item. */
-const StatusIconTone = ({
-  tone,
-  children,
-}: Required<VariantProps<typeof statusIconToneVariants>> & { children: ReactNode }) => (
-  <span className={statusIconToneVariants({ tone })}>{children}</span>
-);
 
 /**
  * Navigates to /rp-connect/create (legacy flow)
@@ -76,94 +56,6 @@ const LegacyEmptyState = () => (
     <LegacyCreatePipelineButton />
   </div>
 );
-
-export const PipelineStatus = (p: { status: Pipeline_State }) => {
-  switch (p.status) {
-    case Pipeline_State.UNSPECIFIED:
-      return (
-        <div className="flex items-center gap-2">
-          <CloseIcon color="orange" size={STATUS_ICON_SIZE} /> Unspecified
-        </div>
-      );
-    case Pipeline_State.STARTING:
-      return (
-        <div className="flex items-center gap-2">
-          <StatusIconTone tone="subtle">
-            <RotateCwIcon size={STATUS_ICON_SIZE} />
-          </StatusIconTone>{' '}
-          Starting
-        </div>
-      );
-    case Pipeline_State.RUNNING:
-      return (
-        <div className="flex items-center gap-2">
-          <StatusIconTone tone="success">
-            <CheckIcon size={STATUS_ICON_SIZE} />
-          </StatusIconTone>{' '}
-          Running
-        </div>
-      );
-    case Pipeline_State.COMPLETED:
-      return (
-        <div className="flex items-center gap-2">
-          <StatusIconTone tone="success">
-            <CheckIcon size={STATUS_ICON_SIZE} />
-          </StatusIconTone>{' '}
-          Completed
-        </div>
-      );
-    case Pipeline_State.STOPPING:
-      return (
-        <div className="flex items-center gap-2">
-          <StatusIconTone tone="subtle">
-            <RotateCwIcon size={STATUS_ICON_SIZE} />
-          </StatusIconTone>{' '}
-          Stopping
-        </div>
-      );
-    case Pipeline_State.STOPPED:
-      return (
-        <div className="flex items-center gap-2">
-          <StatusIconTone tone="subtle">
-            <StopCircleIcon size={STATUS_ICON_SIZE} />
-          </StatusIconTone>{' '}
-          Stopped
-        </div>
-      );
-    case Pipeline_State.ERROR:
-      return (
-        <div className="flex items-center gap-2">
-          <StatusIconTone tone="destructive">
-            <CloseIcon size={STATUS_ICON_SIZE} />
-          </StatusIconTone>{' '}
-          Error
-        </div>
-      );
-    case Pipeline_State.DRAFT:
-    default:
-      return (
-        <div className="flex items-center gap-2">
-          <StatusIconTone tone="destructive">
-            <HelpIcon size={STATUS_ICON_SIZE} />
-          </StatusIconTone>{' '}
-          Unknown
-        </div>
-      );
-  }
-};
-
-export const PipelineThroughput = (p: { pipeline: Pipeline }) => {
-  const { resources } = p.pipeline;
-  if (!resources) {
-    return null;
-  }
-
-  return (
-    <>
-      {resources.cpuShares} {resources.memoryShares}
-    </>
-  );
-};
 
 // Legacy table parity: 50 rows a page, pager only past that. No column-visibility UI, so hiding
 // is off at table level.

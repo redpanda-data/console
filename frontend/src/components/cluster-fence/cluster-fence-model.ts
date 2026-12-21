@@ -16,6 +16,7 @@ import {
   type GetClusterFenceStatusResponse,
 } from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
 import { ShadowLinkState } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
+import { z } from 'zod';
 
 export type FencePhase = 'unfenced' | 'fencing' | 'fenced' | 'unfencing';
 
@@ -96,6 +97,8 @@ export const getBrokerProgress = (response: GetClusterFenceStatusResponse | unde
 };
 
 export type ReadPolicy = { exemptPrincipals: string[]; allowAllReads: boolean };
+
+export const readPolicySchema = z.object({ exemptPrincipals: z.array(z.string()), allowAllReads: z.boolean() });
 
 export type FenceSummary = ReadPolicy & {
   phase: FencePhase;
@@ -292,6 +295,9 @@ type ReadPolicyWarning = {
   /** A one-click correction, such as the bare name for a `User:` entry. */
   fix?: { label: string; principals: (principals: string[]) => string[] };
 };
+
+/** The alert variant that shows each warning severity. */
+export const WARNING_VARIANT = { danger: 'destructive', warning: 'warning', info: 'informative' } as const;
 
 const EMPTY_EXEMPT_WARNING =
   'No one is exempt, so the fence blocks every consumer, including every shadow link’s user, and no link can finish copying. Redpanda only warns about this in the controller leader’s log.';

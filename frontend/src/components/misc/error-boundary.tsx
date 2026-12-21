@@ -15,11 +15,12 @@ import React, { type FC } from 'react';
 import StackTrace from 'stacktrace-js';
 
 import { NoClipboardPopover } from './no-clipboard-popover';
+import { navigatorClipboardErrorHandler } from '../../utils/clipboard';
+import { objToKv } from '../../utils/display-utils';
 import { envVarDebugAr } from '../../utils/env';
 import { isClipboardAvailable } from '../../utils/feature-detection';
 import { toJson } from '../../utils/json-utils';
 import { showToast } from '../../utils/toast.utils';
-import { navigatorClipboardErrorHandler, objToKv } from '../../utils/tsx-utils';
 
 // background       rgb(35, 35, 35)
 // div              rgba(206, 17, 38, 0.1)

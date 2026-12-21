@@ -29,7 +29,7 @@ import { showToast, updateToast } from 'utils/toast.utils';
 
 import { BandwidthSlider } from './bandwidth-slider';
 import { api } from '../../../../state/backend-api';
-import { quickTable } from '../../../../utils/tsx-utils';
+import { quickTable } from '../../../../utils/display-utils';
 import { prettyBytesOrNA, prettyMilliseconds } from '../../../../utils/utils';
 import { BrokerList } from '../../../misc/broker-list';
 import type { ReassignmentState } from '../logic/reassignment-tracker';

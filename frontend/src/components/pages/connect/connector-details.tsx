@@ -51,8 +51,9 @@ import { SkeletonText } from 'components/redpanda-ui/components/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { cn } from 'components/redpanda-ui/lib/utils';
 
-import { getConnectorFriendlyName } from './connector-box-card';
-import { ConfirmModal, NotConfigured, statusColors, TaskState } from './helper';
+import { getConnectorFriendlyName } from './connector-metadata';
+import { ConfirmModal, NotConfigured, TaskState } from './helper';
+import { statusColors } from './status-styles';
 import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
 import { PartitionOffsetOrigin } from '../../../state/ui';
 import { sanitizeString } from '../../../utils/filter-helper';

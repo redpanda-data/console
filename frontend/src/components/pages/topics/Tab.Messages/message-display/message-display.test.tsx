@@ -33,7 +33,7 @@ rs.mock('components/icons', () => ({
   InfoIcon: MockInfoIcon,
 }));
 
-rs.mock('../preview-settings', () => ({
+rs.mock('../preview-tags', () => ({
   getPreviewTags: () => [],
 }));
 

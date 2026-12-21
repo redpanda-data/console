@@ -15,7 +15,8 @@ import { ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import { useEffect } from 'react';
 import { render, screen, waitFor } from 'test-utils';
 
-import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { MAX_REGION_PIECE_PX } from './pipeline-flow-canvas-model';
 import { compareCodeUnits } from '../../../../utils/string';
 
 // The merge/join node's tooltip title; matched loosely so wording tweaks don't break the test.

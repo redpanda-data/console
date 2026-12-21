@@ -9,10 +9,10 @@
  * by the Apache License, Version 2.0
  */
 
-import { describe, expect, test } from '@rstest/core';
 import type { GroupDescription, GroupType } from 'state/rest-interfaces';
 
-import { computeGroupStatistics } from './group-list';
+import { computeGroupStatistics } from './group-statistics';
+import { describe, expect, test } from 'bun:test';
 
 const group = (groupId: string, groupType: GroupType, state: string): GroupDescription => ({
   groupId,

@@ -20,7 +20,7 @@ import { cn } from 'components/redpanda-ui/lib/utils';
 import { RadioIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { READ_SCOPE_META } from './read-scope-popover';
+import { READ_SCOPE_META } from './read-scope-meta';
 import { TonedIcon } from '../../../shared/toned-icon';
 import type { ReadScopeMode } from '../types';
 

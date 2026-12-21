@@ -161,6 +161,7 @@ import {
   type UpdateSecretRequest,
 } from '../protogen/redpanda/api/dataplane/v1/secret_pb';
 import { appendWithSlackCap, boundedAppend, pruneMapToKeys } from '../utils/bounded-array';
+import { objToKv } from '../utils/display-utils';
 import { getBuildDate } from '../utils/env';
 import fetchWithTimeout from '../utils/fetch-with-timeout';
 import { readJson, toJson } from '../utils/json-utils';
@@ -168,7 +169,6 @@ import { LazyMap } from '../utils/lazy-map';
 import { convertListMessageData } from '../utils/message-converters';
 import { compareCodeUnits } from '../utils/string';
 import { showToast } from '../utils/toast.utils';
-import { objToKv } from '../utils/tsx-utils';
 import { decodeBase64, getOidcSubject, TimeSince } from '../utils/utils';
 
 const REST_TIMEOUT_SEC = 25;

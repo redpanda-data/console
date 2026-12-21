@@ -10,7 +10,7 @@
  */
 
 import { Link } from '@tanstack/react-router';
-import { CheckIcon, CloseIcon, TrashIcon } from 'components/icons';
+import { TrashIcon } from 'components/icons';
 import { Button } from 'components/redpanda-ui/components/button';
 import {
   DataTable,
@@ -23,6 +23,7 @@ import { docsLinks } from 'utils/docs-links';
 import { showToast } from 'utils/toast.utils';
 
 import { openDeleteModal } from './modals';
+import { PartitionStatus } from './partition-status';
 import {
   PartitionTransformStatus_PartitionStatus,
   type TransformMetadata,
@@ -37,39 +38,6 @@ import PageContent from '../../misc/page-content';
 import { SearchInput } from '../../misc/search-input';
 import Section from '../../misc/section';
 import { PageComponent, type PageInitHelper } from '../page';
-import { TonedIcon } from '../shared/toned-icon';
-
-export const PartitionStatus = (p: { status: PartitionTransformStatus_PartitionStatus }) => {
-  switch (p.status) {
-    case PartitionTransformStatus_PartitionStatus.UNSPECIFIED:
-      return (
-        <div className="flex items-center gap-2">
-          <TonedIcon className="size-3.5" icon={CloseIcon} tone="warning" /> Unspecified
-        </div>
-      );
-    case PartitionTransformStatus_PartitionStatus.RUNNING:
-      return (
-        <div className="flex items-center gap-2">
-          <TonedIcon className="size-3.5" icon={CheckIcon} tone="success" /> Running
-        </div>
-      );
-    case PartitionTransformStatus_PartitionStatus.INACTIVE:
-      return (
-        <div className="flex items-center gap-2">
-          <TonedIcon className="size-3.5" icon={CloseIcon} tone="destructive" /> Inactive
-        </div>
-      );
-    case PartitionTransformStatus_PartitionStatus.ERRORED:
-      return (
-        <div className="flex items-center gap-2">
-          <TonedIcon className="size-3.5" icon={CloseIcon} tone="destructive" /> Errored
-        </div>
-      );
-    case PartitionTransformStatus_PartitionStatus.UNKNOWN:
-    default:
-      return 'Unknown';
-  }
-};
 
 class TransformsList extends PageComponent {
   initPage(p: PageInitHelper): void {
