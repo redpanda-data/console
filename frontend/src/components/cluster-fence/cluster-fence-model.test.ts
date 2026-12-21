@@ -225,12 +225,12 @@ test('toExemptName trims a principal and drops a User: prefix', () => {
 
 describe('getReadPolicyWarnings', () => {
   test('the default empty list locks out every shadow link, louder than anything else', () => {
-    expect(getReadPolicyWarnings([], false)).toEqual([
-      expect.objectContaining({
+    expect(getReadPolicyWarnings([], false)).toMatchObject([
+      {
         id: 'empty',
         severity: 'danger',
         message: expect.stringContaining('every shadow link'),
-      }),
+      },
     ]);
   });
 

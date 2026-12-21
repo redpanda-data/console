@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { parseJson } from '../../src/utils/json-utils';
 
 /** ESM-safe __dirname (frontend/package.json sets "type": "module"). */
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -17,8 +18,7 @@ const SASL_FLAGS = '-X user=e2euser -X pass=very-secret -X sasl.mechanism=SCRAM-
  */
 export function getRedpandaContainerId(variantName = 'console'): string {
   const stateFilePath = resolve(__dirname, `../.testcontainers-state-${variantName}.json`);
-  const state = JSON.parse(readFileSync(stateFilePath, 'utf-8'));
-  return state.redpandaId;
+  return parseJson<{ redpandaId: string }>(readFileSync(stateFilePath, 'utf-8')).redpandaId;
 }
 
 /**

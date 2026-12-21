@@ -68,7 +68,7 @@ describe('component aliases', () => {
   });
 
   it('maps transform/map intents to bloblang/mapping', () => {
-    expect(aliasTermsForName('mapping')).toEqual(expect.arrayContaining(['transform', 'map']));
+    expect(aliasTermsForName('mapping')).toContainValues(['transform', 'map']);
     expect(aliasTermsForName('bloblang')).toContain('transform');
   });
 
@@ -78,7 +78,7 @@ describe('component aliases', () => {
 
   it('matches fragments on `_`/word boundaries, not mid-token substrings', () => {
     // Whole multi-token fragments and `_`-delimited tokens match...
-    expect(aliasTermsForName('rate_limit')).toEqual(expect.arrayContaining(['throttle', 'ratelimit']));
+    expect(aliasTermsForName('rate_limit')).toContainValues(['throttle', 'ratelimit']);
     expect(aliasTermsForName('json_schema')).toContain('json');
     // ...but a fragment buried mid-token doesn't (`log` inside `catalog`).
     expect(aliasTermsForName('catalog')).not.toContain('log');

@@ -119,6 +119,9 @@ export default defineConfig({
           'error',
           { allowAny: false, allowNever: true, allowNullish: false, allowRegExp: false },
         ],
+        'typescript/no-unsafe-argument': 'error',
+        'typescript/no-unsafe-call': 'error',
+        'typescript/no-unsafe-return': 'error',
       },
     },
     {

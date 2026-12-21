@@ -10,12 +10,17 @@
  */
 
 import { create } from '@bufbuild/protobuf';
-import { createRouterTransport } from '@connectrpc/connect';
-import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
+import { type ConnectError, createRouterTransport } from '@connectrpc/connect';
+import { afterEach, beforeEach, describe, expect, type Mock, rs, test } from '@rstest/core';
+import { QueryClient } from '@tanstack/react-query';
 import { fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'components/redpanda-ui/components/toast/manager';
-import { ListShadowLinksResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/shadowlink_pb';
+import {
+  type CreateShadowLinkResponse,
+  CreateShadowLinkResponseSchema,
+  ListShadowLinksResponseSchema,
+} from 'protogen/redpanda/api/console/v1alpha1/shadowlink_pb';
 import { listShadowLinks } from 'protogen/redpanda/api/console/v1alpha1/shadowlink-ShadowLinkService_connectquery';
 import { FilterType, PatternType } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
 import { aToast, spyOnToasts } from 'test-toasts';
@@ -286,12 +291,55 @@ const renderAndPerform = async (user: ReturnType<typeof userEvent.setup>, action
   );
 };
 
+type CreateShadowLinkMutation = ReturnType<typeof useCreateShadowLinkMutation>;
+type CreateShadowLinkMutateAsync = (
+  request: Parameters<CreateShadowLinkMutation['mutateAsync']>[0]
+) => Promise<CreateShadowLinkResponse>;
+
+/**
+ * An idle create mutation whose `mutateAsync` hands the request to `mockMutateAsync`,
+ * then runs the page's `onSuccess` or `onError` the way TanStack Query does.
+ */
+const idleCreateMutation = (
+  mockMutateAsync: Mock<CreateShadowLinkMutateAsync>,
+  options: Parameters<typeof useCreateShadowLinkMutation>[0]
+): CreateShadowLinkMutation => ({
+  mutateAsync: async (request) => {
+    const context = { client: new QueryClient(), meta: undefined };
+    let result: CreateShadowLinkResponse;
+    try {
+      result = await mockMutateAsync(request);
+    } catch (error) {
+      // TanStack Query hands the rejection to `onError` unchanged, typed as the mutation's error.
+      await options?.onError?.(error as ConnectError, request, undefined, context);
+      throw error;
+    }
+    await options?.onSuccess?.(result, request, undefined, context);
+    return result;
+  },
+  mutate: rs.fn(),
+  reset: rs.fn(),
+  status: 'idle',
+  isIdle: true,
+  isPending: false,
+  isError: false,
+  isSuccess: false,
+  isPaused: false,
+  data: undefined,
+  variables: undefined,
+  error: null,
+  context: undefined,
+  failureCount: 0,
+  failureReason: null,
+  submittedAt: 0,
+});
+
 /**
  * Submit the form and return the request passed to the create mutation
  */
 const submitCreateForm = async (
   user: ReturnType<typeof userEvent.setup>,
-  mockMutateAsync: ReturnType<typeof rs.fn>
+  mockMutateAsync: Mock<CreateShadowLinkMutateAsync>
 ) => {
   await user.click(screen.getByRole('button', { name: 'Create shadow link' }));
 
@@ -552,7 +600,7 @@ const closedToasts = rs.spyOn(toast, 'close');
 const CREATE_FAILED_TOAST_ID = 'shadowlink-create-failed';
 
 describe('the ShadowLinkCreatePage', () => {
-  const mockMutateAsync = rs.fn();
+  const mockMutateAsync = rs.fn<CreateShadowLinkMutateAsync>();
 
   beforeEach(() => {
     rs.clearAllMocks();
@@ -561,41 +609,11 @@ describe('the ShadowLinkCreatePage', () => {
     // Role gate open: the roles card and its default-all payload need >= 26.2.0.
     setShadowLinkGatesSupported({ schemaRegistrySync: false, roleSync: true });
 
-    mockMutateAsync.mockImplementation((_request) => Promise.resolve({}));
+    mockMutateAsync.mockImplementation(() => Promise.resolve(create(CreateShadowLinkResponseSchema)));
 
-    // Mock create mutation - must return the mutation hook properly
-    rs.mocked(useCreateShadowLinkMutation).mockImplementation((options) => {
-      // Wrap mutateAsync to call the onSuccess and onError callbacks
-      const wrappedMutateAsync = async (request: any) => {
-        let result: unknown;
-        try {
-          result = await mockMutateAsync(request);
-        } catch (error) {
-          options?.onError?.(error as any, request, undefined, {} as any);
-          throw error;
-        }
-        options?.onSuccess?.(result as any, request, undefined, {} as any);
-        return result;
-      };
-
-      return {
-        mutateAsync: wrappedMutateAsync,
-        isPending: false,
-        isError: false,
-        isSuccess: false,
-        error: null,
-        data: undefined,
-        mutate: rs.fn(),
-        reset: rs.fn(),
-        status: 'idle',
-        variables: undefined,
-        context: undefined,
-        failureCount: 0,
-        failureReason: null,
-        isPaused: false,
-        submittedAt: 0,
-      } as any;
-    });
+    rs.mocked(useCreateShadowLinkMutation).mockImplementation((options) =>
+      idleCreateMutation(mockMutateAsync, options)
+    );
   });
 
   afterEach(() => {
@@ -629,7 +647,7 @@ describe('the ShadowLinkCreatePage', () => {
     // Not even the default include-all filter may be sent to a cluster
     // that predates role sync
     const createRequest = await submitCreateForm(user, mockMutateAsync);
-    expect(createRequest.shadowLink.configurations.roleSyncOptions).toBeUndefined();
+    expect(createRequest.shadowLink?.configurations?.roleSyncOptions).toBeUndefined();
 
     await waitForCreateSuccess();
   });
@@ -668,7 +686,7 @@ describe('the ShadowLinkCreatePage', () => {
 });
 
 describe('the ShadowLinkCreatePage - Schema Registry sync over API', () => {
-  const mockMutateAsync = rs.fn();
+  const mockMutateAsync = rs.fn<CreateShadowLinkMutateAsync>();
 
   beforeEach(() => {
     rs.clearAllMocks();
@@ -676,33 +694,11 @@ describe('the ShadowLinkCreatePage - Schema Registry sync over API', () => {
     // Gate open: the redesigned Schema Registry section renders.
     seedSchemaRegistrySyncGate(true);
 
-    mockMutateAsync.mockImplementation((_request) => Promise.resolve({}));
+    mockMutateAsync.mockImplementation(() => Promise.resolve(create(CreateShadowLinkResponseSchema)));
 
-    rs.mocked(useCreateShadowLinkMutation).mockImplementation((options) => {
-      const wrappedMutateAsync = async (request: any) => {
-        const result = await mockMutateAsync(request);
-        options?.onSuccess?.(result, request, undefined, {} as any);
-        return result;
-      };
-
-      return {
-        mutateAsync: wrappedMutateAsync,
-        isPending: false,
-        isError: false,
-        isSuccess: false,
-        error: null,
-        data: undefined,
-        mutate: rs.fn(),
-        reset: rs.fn(),
-        status: 'idle',
-        variables: undefined,
-        context: undefined,
-        failureCount: 0,
-        failureReason: null,
-        isPaused: false,
-        submittedAt: 0,
-      } as any;
-    });
+    rs.mocked(useCreateShadowLinkMutation).mockImplementation((options) =>
+      idleCreateMutation(mockMutateAsync, options)
+    );
   });
 
   afterEach(() => {
@@ -720,22 +716,22 @@ describe('the ShadowLinkCreatePage - Schema Registry sync over API', () => {
     await fillSchemaRegistryApiConnection(user);
 
     const createRequest = await submitCreateForm(user, mockMutateAsync);
-    expect(createRequest.shadowLink.configurations.schemaRegistrySyncOptions.schemaRegistryShadowingMode).toMatchObject(
-      {
-        case: 'shadowSchemaRegistryApi',
-        value: {
-          sourceUrl: 'https://schema-registry.example.com:8081',
+    expect(
+      createRequest.shadowLink?.configurations?.schemaRegistrySyncOptions?.schemaRegistryShadowingMode
+    ).toMatchObject({
+      case: 'shadowSchemaRegistryApi',
+      value: {
+        sourceUrl: 'https://schema-registry.example.com:8081',
+        authOptions: {
           authOptions: {
-            authOptions: {
-              case: 'basic',
-              // Raw password, never a secret reference
-              value: { username: 'sr-replicator', password: 'p@ssw0rd!' },
-            },
+            case: 'basic',
+            // Raw password, never a secret reference
+            value: { username: 'sr-replicator', password: 'p@ssw0rd!' },
           },
-          tlsSettings: { enabled: true },
         },
-      }
-    );
+        tlsSettings: { enabled: true },
+      },
+    });
 
     await waitForCreateSuccess();
   });
@@ -748,7 +744,7 @@ describe('the ShadowLinkCreatePage - Schema Registry sync over API', () => {
     await user.click(screen.getByTestId('sr-mode-topic-tab'));
 
     const createRequest = await submitCreateForm(user, mockMutateAsync);
-    expect(createRequest.shadowLink.configurations.schemaRegistrySyncOptions.schemaRegistryShadowingMode.case).toBe(
+    expect(createRequest.shadowLink?.configurations?.schemaRegistrySyncOptions?.schemaRegistryShadowingMode?.case).toBe(
       'shadowSchemaRegistryTopic'
     );
 
@@ -757,38 +753,16 @@ describe('the ShadowLinkCreatePage - Schema Registry sync over API', () => {
 });
 
 describe('the ShadowLinkCreatePage - Embedded Mode Redirect', () => {
-  const mockMutateAsync = rs.fn();
+  const mockMutateAsync = rs.fn<CreateShadowLinkMutateAsync>();
   const originalLocation = window.location;
 
   beforeEach(() => {
     rs.clearAllMocks();
-    mockMutateAsync.mockImplementation(() => Promise.resolve({}));
+    mockMutateAsync.mockImplementation(() => Promise.resolve(create(CreateShadowLinkResponseSchema)));
 
-    rs.mocked(useCreateShadowLinkMutation).mockImplementation((options) => {
-      const wrappedMutateAsync = async (request: any) => {
-        const result = await mockMutateAsync(request);
-        options?.onSuccess?.(result, request, undefined, {} as any);
-        return result;
-      };
-
-      return {
-        mutateAsync: wrappedMutateAsync,
-        isPending: false,
-        isError: false,
-        isSuccess: false,
-        error: null,
-        data: undefined,
-        mutate: rs.fn(),
-        reset: rs.fn(),
-        status: 'idle',
-        variables: undefined,
-        context: undefined,
-        failureCount: 0,
-        failureReason: null,
-        isPaused: false,
-        submittedAt: 0,
-      } as any;
-    });
+    rs.mocked(useCreateShadowLinkMutation).mockImplementation((options) =>
+      idleCreateMutation(mockMutateAsync, options)
+    );
 
     // Mock window.location
     Object.defineProperty(window, 'location', {

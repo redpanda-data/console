@@ -299,13 +299,13 @@ test('waits for the animation event', async () => {
 });
 test('schedules the stream message as tested behavior', () => {
   const onMessage = rs.fn();
-  setTimeout(() => onMessage('tick'), 0);
+  setTimeout(() => { onMessage('tick'); }, 0);
   expect(onMessage).not.toHaveBeenCalled();
 });
 `,
   },
   {
-    file: 'polling-loops.test.tsx',
+    file: 'src/polling-loops.test.tsx',
     reports: [...times(P, 5), ...times(W, 3)],
     source: `
 import { expect, test } from '@rstest/core';
@@ -475,10 +475,14 @@ mock.module('./clock', () => ({ now: () => Date.now() }));
   },
 ];
 
+// Console's rstest-playwright `test` lacks the Playwright Test APIs the skip rule also covers
+// (`describe.configure`, `fixme`, `setTimeout`, `slow`), so calling them is an unsafe call.
+const U = 'no-unsafe-call';
 const skips: Fixture[] = [
   {
     file: 'skip-overrides.test.ts',
-    reports: times(T, 7),
+    // `xit` is not a Bun global.
+    reports: [...times(T, 7), U],
     source: `
 import { beforeAll, describe, jest, setDefaultTimeout, test } from 'bun:test';
 
@@ -495,7 +499,8 @@ xit('legacy', () => undefined);
   },
   {
     file: 'skip-overrides.spec.ts',
-    reports: times(T, 5),
+    // After `base.extend({})`, `page` and `testInfo` are untyped.
+    reports: [...times(T, 5), ...times(U, 6)],
     source: `
 import { rs } from '@rstest/core';
 import { test as base } from '../shared/e2e';
@@ -514,7 +519,7 @@ rs.setConfig({ testTimeout: 60_000 });
   },
   {
     file: 'skip-static.spec.ts',
-    reports: times(T, 8),
+    reports: [...times(T, 8), U],
     source: `
 import { test } from '../shared/e2e';
 
@@ -532,7 +537,7 @@ test.skipIf(true)('static condition', async () => {});
   },
   {
     file: 'skip-tracked.spec.ts',
-    reports: [],
+    reports: [U],
     source: `
 import { test } from '../shared/e2e';
 
@@ -728,6 +733,8 @@ export const negate = (value: number) => -value;
       'no-generated-empty-object-type',
       'related-getter-setter-pairs',
       'restrict-plus-operands',
+      // `number + boolean` has no type, so returning it is unsafe too.
+      'no-unsafe-return',
     ],
     source: `
 class Broker { id = 0; }
@@ -788,7 +795,11 @@ declare function start(): void;
   },
   {
     file: 'oxc-rules.ts',
+    // `arguments.at` and an untyped `this` also produce values the type-aware rules reject.
     reports: [
+      'no-unsafe-call',
+      'no-unsafe-return',
+      'no-unsafe-return',
       'oxc(bad-array-method-on-arguments)',
       'oxc(bad-char-at-comparison)',
       'oxc(bad-comparison-sequence)',
@@ -867,6 +878,8 @@ const adpRules: Fixture[] = [
     reports: [
       'no-duplicate-type-constituents',
       'no-redundant-type-constituents',
+      // `new Array(count)` is `any[]`.
+      'no-unsafe-return',
       'require-array-sort-compare',
       'require-await',
       'return-await',
@@ -907,7 +920,10 @@ export async function read(load: () => Promise<number>) { try { return await loa
     reports: [
       'no-unnecessary-type-assertion',
       'no-unnecessary-type-assertion',
+      'no-unsafe-argument',
+      'no-unsafe-call',
       'no-unsafe-enum-assignment',
+      'no-unsafe-return',
       'restrict-template-expressions',
       'switch-exhaustiveness-check',
       'use-unknown-in-catch-callback-variable',
@@ -920,6 +936,9 @@ enum Level { Low = 1, High = 2 }
 export const level: Level = Number('1');
 export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; default: return 'Other'; } }
 export const greet = (name?: string) => \`Hello \${name}\`;
+export const port = (text: string) => Number.parseInt(JSON.parse(text), 10);
+export function notify(text: string) { JSON.parse(text)(); }
+export const tags = (text: string): string[] => JSON.parse(text);
 `,
   },
   {
@@ -934,6 +953,9 @@ enum Level { Low = 1, High = 2 }
 export const level: Level = Level.Low;
 export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; case 'write': default: return 'Other'; } }
 export const greet = (name = 'there') => \`Hello \${name}\`;
+export const port = (text: string) => Number.parseInt(String(JSON.parse(text)), 10);
+export function notify(callback: () => void) { callback(); }
+export const tags = (text: string): unknown => JSON.parse(text);
 `,
   },
   {
@@ -962,10 +984,20 @@ const fixtures = [...Object.values(clusters).flat(), scopeControl];
 let project = '';
 let mixed: PolicyRun;
 
+// Type-aware rules need the fixtures' imports and matchers to resolve to their real types,
+// so the e2e module is re-exported where the fixtures import it from.
+const reExport = (file: string, module: string) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `export * from ${JSON.stringify(join(frontendRoot, module))};\n`);
+};
+
 function copyConfigs(directory: string) {
-  for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
+  for (const name of ['tsconfig.json', 'tsconfig.base.json', 'src/rstest-matchers.d.ts']) {
+    mkdirSync(dirname(join(directory, name)), { recursive: true });
     copyFileSync(join(frontendRoot, name), join(directory, name));
   }
+  reExport(join(directory, 'tests/shared/e2e.ts'), 'tests/shared/e2e');
+  reExport(join(directory, '../shared/e2e.ts'), 'tests/shared/e2e');
   symlinkSync(join(frontendRoot, 'lint-rules'), join(directory, 'lint-rules'), 'dir');
   writeFileSync(
     join(directory, 'oxlint.config.ts'),
@@ -974,7 +1006,9 @@ function copyConfigs(directory: string) {
 }
 
 function createProject() {
-  const directory = mkdtempSync(join(tmpdir(), 'console-lint-policy-'));
+  // Nested one level so root fixtures' `../shared/e2e` imports stay inside the temp root.
+  const directory = join(mkdtempSync(join(tmpdir(), 'console-lint-policy-')), 'frontend');
+  mkdirSync(directory);
   const { scripts } = JSON.parse(readFileSync(join(frontendRoot, 'package.json'), 'utf8'));
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
   writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, scripts }));
@@ -1016,7 +1050,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  rmSync(project, { recursive: true, force: true });
+  rmSync(dirname(project), { recursive: true, force: true });
 });
 
 test.each(Object.entries(clusters))('%s fixtures report exactly the expected policy rules', (_name, cases) => {

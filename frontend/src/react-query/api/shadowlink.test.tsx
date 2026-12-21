@@ -35,17 +35,21 @@ rs.mock('config', () => ({
   isEmbedded: rs.fn(),
 }));
 
-// Mock the controlplane query hook
+// Mock the controlplane hooks. Tests hand these stand-ins only the result fields the unified hooks read.
+const mockUseControlplaneGetShadowLinkByNameQuery = rs.fn();
+const mockUseControlplaneDeleteShadowLinkMutation = rs.fn().mockImplementation(() => ({
+  mutate: rs.fn(),
+  isPending: false,
+}));
 rs.mock('./controlplane/shadowlink', () => ({
-  useControlplaneGetShadowLinkByNameQuery: rs.fn(),
+  useControlplaneGetShadowLinkByNameQuery: (...args: unknown[]): unknown =>
+    mockUseControlplaneGetShadowLinkByNameQuery(...args),
   useControlplaneUpdateShadowLinkMutation: rs.fn(() => ({
     mutateAsync: rs.fn(),
     isPending: false,
   })),
-  useControlplaneDeleteShadowLinkMutation: rs.fn(() => ({
-    mutate: rs.fn(),
-    isPending: false,
-  })),
+  useControlplaneDeleteShadowLinkMutation: (...args: unknown[]): unknown =>
+    mockUseControlplaneDeleteShadowLinkMutation(...args),
 }));
 
 // Mock the controlplane mapper for the fallback scenario. Form-value building
@@ -66,10 +70,6 @@ import { fromControlplaneShadowLink } from 'components/pages/shadowlinks/mappers
 import { isEmbedded } from 'config';
 
 import {
-  useControlplaneDeleteShadowLinkMutation,
-  useControlplaneGetShadowLinkByNameQuery,
-} from './controlplane/shadowlink';
-import {
   useDeleteShadowLinkUnified,
   useEditShadowLink,
   useFailoverShadowLinkMutation,
@@ -78,9 +78,7 @@ import {
 } from './shadowlink';
 
 const mockIsEmbedded = rs.mocked(isEmbedded);
-const mockUseControlplaneGetShadowLinkByNameQuery = rs.mocked(useControlplaneGetShadowLinkByNameQuery);
 const mockFromControlplaneShadowLink = rs.mocked(fromControlplaneShadowLink);
-const mockUseControlplaneDeleteShadowLinkMutation = rs.mocked(useControlplaneDeleteShadowLinkMutation);
 
 // Test data factories
 const createMockDataplaneShadowLink = () =>
@@ -110,7 +108,7 @@ const mockControlplaneQueryData = (data: unknown) => {
     isLoading: false,
     error: null,
     refetch: rs.fn(),
-  } as any);
+  });
 };
 
 /** Renders the unified hook over a dataplane GetShadowLink handler and waits until loading settles. */
@@ -284,7 +282,7 @@ describe('useEditShadowLink', () => {
       isLoading: false,
       error: null,
       refetch: rs.fn(),
-    } as any);
+    });
 
     const { result } = renderEditHook();
 
@@ -306,7 +304,7 @@ describe('useEditShadowLink', () => {
       isLoading: false,
       error: null,
       refetch: rs.fn(),
-    } as any);
+    });
 
     const { result } = renderEditHook();
 
@@ -326,7 +324,7 @@ const setupDeleteMocks = (embedded: boolean, controlplaneData: unknown) => {
   mockUseControlplaneDeleteShadowLinkMutation.mockReturnValue({
     mutate: mockControlplaneMutate,
     isPending: false,
-  } as any);
+  });
 
   return { mockControlplaneMutate, mockDataplaneDelete: rs.fn() };
 };

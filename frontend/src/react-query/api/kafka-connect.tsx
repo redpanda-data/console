@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { config } from 'config';
 import type { KafkaConnectors } from 'state/rest-interfaces';
+import { readJson } from 'utils/json-utils';
 
 export const useKafkaConnectConnectorsQuery = () => {
   const { data, isLoading } = useQuery<KafkaConnectors>({
@@ -23,7 +24,7 @@ export const useKafkaConnectConnectorsQuery = () => {
         throw new Error('Failed to fetch kafka connect connectors');
       }
 
-      return response.json();
+      return readJson<KafkaConnectors>(response);
     },
   });
   return {

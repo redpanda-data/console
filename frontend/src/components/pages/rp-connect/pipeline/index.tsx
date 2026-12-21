@@ -12,7 +12,7 @@
 import type { LintHint } from '@buf/redpandadata_common.bufbuild_es/redpanda/api/common/v1/linthint_pb';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { Monaco } from '@monaco-editor/react';
-import { useBlocker, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { type RegisteredRouter, useBlocker, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { getUserTagEntries } from 'components/constants';
 import { ArrowLeftIcon } from 'components/icons';
 import { ElementTooltip } from 'components/misc/element-tooltip';
@@ -1366,7 +1366,7 @@ function leaveEditor(
   mode: PipelineMode,
   pipelineId: string | undefined,
   navigate: ReturnType<typeof useNavigate>,
-  router: ReturnType<typeof useRouter>
+  router: RegisteredRouter
 ) {
   if (mode === 'edit' && pipelineId) {
     navigate({ to: `/rp-connect/${pipelineId}` });

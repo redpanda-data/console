@@ -68,9 +68,10 @@ function sanitizeUrl(uri: string): string {
 export class TopicDocumentation extends Component<{ topic: Topic }> {
   private readonly components = {
     // biome-ignore lint/suspicious/noExplicitAny: react-markdown component props are complex and dynamic
-    code({ inline, className, children, ...props }: any) {
-      const match = CODE_LANGUAGE_REGEX.exec(className || '');
-      return !inline && match ? (
+    code({ className, children, ...props }: any) {
+      // react-markdown 9+ passes no `inline` prop; only fenced blocks carry a `language-*` class.
+      const match = typeof className === 'string' ? CODE_LANGUAGE_REGEX.exec(className) : null;
+      return match ? (
         <SyntaxHighlighter
           customStyle={{
             backgroundColor: null,

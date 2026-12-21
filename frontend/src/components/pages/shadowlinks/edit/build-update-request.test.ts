@@ -414,9 +414,7 @@ describe('buildControlplaneUpdateRequest', () => {
         roleSyncSupported: true,
       });
 
-      expect(result.updateMask?.paths).toEqual(
-        expect.arrayContaining(['client_options', 'topic_metadata_sync_options'])
-      );
+      expect(result.updateMask?.paths).toContainValues(['client_options', 'topic_metadata_sync_options']);
       expect(result.updateMask?.paths?.length).toBe(2);
       expect(result.shadowLink?.clientOptions?.bootstrapServers).toEqual(['new:9092']);
       expect(result.shadowLink?.topicMetadataSyncOptions?.autoCreateShadowTopicFilters).toEqual([
@@ -453,16 +451,14 @@ describe('buildControlplaneUpdateRequest', () => {
         roleSyncSupported: true,
       });
 
-      expect(result.updateMask?.paths).toEqual(
-        expect.arrayContaining([
-          'client_options',
-          'topic_metadata_sync_options',
-          'consumer_offset_sync_options',
-          'role_sync_options',
-          'security_sync_options',
-          'schema_registry_sync_options',
-        ])
-      );
+      expect(result.updateMask?.paths).toContainValues([
+        'client_options',
+        'topic_metadata_sync_options',
+        'consumer_offset_sync_options',
+        'role_sync_options',
+        'security_sync_options',
+        'schema_registry_sync_options',
+      ]);
       expect(result.updateMask?.paths?.length).toBe(6);
       expect(result.shadowLink?.clientOptions?.bootstrapServers).toEqual(['new:9092']);
       expect(result.shadowLink?.topicMetadataSyncOptions?.autoCreateShadowTopicFilters).toEqual([

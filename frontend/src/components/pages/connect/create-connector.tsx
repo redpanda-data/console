@@ -18,6 +18,7 @@ import { Spinner } from 'components/redpanda-ui/components/spinner';
 import { Link } from 'components/redpanda-ui/components/typography';
 import { useEffect, useState } from 'react';
 import { docsLinks } from 'utils/docs-links';
+import { parseJson } from 'utils/json-utils';
 import { showToast } from 'utils/toast.utils';
 
 import { ConnectorBoxCard, type ConnectorPlugin, getConnectorFriendlyName } from './connector-box-card';
@@ -253,7 +254,7 @@ type WizardControls = ReturnType<typeof useConnectorWizardState>;
 
 function parseConfigText(text: string): ConfigObject | null {
   try {
-    return JSON.parse(text);
+    return parseJson<ConfigObject>(text);
   } catch {
     return null; // keep null
   }

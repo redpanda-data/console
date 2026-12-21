@@ -16,9 +16,12 @@ import { renderWithFileRoutes, screen } from 'test-utils';
 
 // Real navigate() resolves once the route commits.
 const mockNavigate = rs.fn(() => Promise.resolve());
-const mockMutateGlobal = rs.fn();
-const mockMutateSubject = rs.fn();
-const mockMutateContext = rs.fn();
+// The page calls `mutate(variables, { onSuccess, onError })`; tests drive those callbacks by hand.
+type MutateCallbacks = { onSuccess: () => void; onError: (error: Error) => void };
+type MockMutate = (variables: unknown, callbacks: MutateCallbacks) => void;
+const mockMutateGlobal = rs.fn<MockMutate>();
+const mockMutateSubject = rs.fn<MockMutate>();
+const mockMutateContext = rs.fn<MockMutate>();
 
 rs.mock('@tanstack/react-router', () => {
   const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
@@ -307,8 +310,7 @@ describe('the EditSchemaCompatibilityPage', () => {
 
       await user.click(screen.getByTestId('edit-compatibility-save-btn'));
 
-      const mutateCall = mockMutateContext.mock.calls[0];
-      const callbacks = mutateCall[1];
+      const [, callbacks] = mockMutateContext.mock.calls[0];
       callbacks.onSuccess();
 
       expect(mockNavigate).toHaveBeenCalledWith({
@@ -329,8 +331,7 @@ describe('the EditSchemaCompatibilityPage', () => {
 
       await user.click(screen.getByTestId('edit-compatibility-save-btn'));
 
-      const mutateCall = mockMutateContext.mock.calls[0];
-      const callbacks = mutateCall[1];
+      const [, callbacks] = mockMutateContext.mock.calls[0];
       // Should not throw
       callbacks.onError(new Error('Server error'));
     });

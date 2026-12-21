@@ -37,7 +37,7 @@ import {
   SASLMechanism,
 } from 'protogen/redpanda/api/dataplane/v1/user_pb';
 import { createUser, listUsers } from 'protogen/redpanda/api/dataplane/v1/user-UserService_connectquery';
-import { type Ref, useImperativeHandle, useRef } from 'react';
+import { createElement, type ReactNode, type Ref, useImperativeHandle, useRef } from 'react';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 import type { UserStepRef } from '../types/wizard';
@@ -84,9 +84,8 @@ rs.mock('components/ui/service-account/service-account-selector', () => ({
 }));
 
 // Mock TanStack Router Link
-function MockLink(props: { children: unknown }) {
-  const React = require('react');
-  return React.createElement(
+function MockLink(props: { children: ReactNode }) {
+  return createElement(
     'a',
     {
       href: '#',

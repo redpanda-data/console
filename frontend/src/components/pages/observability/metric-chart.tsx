@@ -117,7 +117,7 @@ export const MetricChart: FC<MetricChartProps> = (props) => {
           <XAxis
             axisLine={false}
             dataKey="timestamp"
-            tickFormatter={(value) => {
+            tickFormatter={(value: number) => {
               const date = new Date(value);
               return date.toLocaleTimeString('en-US', {
                 hour: '2-digit',
@@ -130,7 +130,7 @@ export const MetricChart: FC<MetricChartProps> = (props) => {
           />
           <YAxis
             axisLine={false}
-            tickFormatter={(value) => formatWithUnit(value, data.metadata?.unit)}
+            tickFormatter={(value: number) => formatWithUnit(value, data.metadata?.unit)}
             tickLine={false}
             width={80}
           />

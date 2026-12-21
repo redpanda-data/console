@@ -17,7 +17,7 @@ import { AclRequestDefault, type GetAclsRequest } from './rest-interfaces';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../components/constants';
 import type { TopicTabId } from '../components/pages/topics/topic-details';
 import { CompressionType, PayloadEncoding } from '../protogen/redpanda/api/console/v1alpha1/common_pb';
-import { clone } from '../utils/json-utils';
+import { clone, parseJson } from '../utils/json-utils';
 import { assignDeep, randomId } from '../utils/utils';
 
 const settingsName = 'uiSettings-v3';
@@ -621,7 +621,7 @@ function upgradeSettings(loadedSettings: Partial<UISettings>): Partial<UISetting
 // Parsed and upgraded settings, or null when the stored text holds nothing usable.
 function loadStoredSettings(str: string) {
   try {
-    const loadedSettings = JSON.parse(str);
+    const loadedSettings = parseJson<Partial<UISettings> | null>(str);
     if (!loadedSettings) {
       return null;
     }
@@ -758,7 +758,7 @@ export function installUISettingsSideEffects(): () => void {
       return;
     }
     try {
-      const newSettings = JSON.parse(e.newValue);
+      const newSettings = parseJson<Partial<UISettings> | null>(e.newValue);
       if (!newSettings) {
         return;
       }
