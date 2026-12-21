@@ -1037,6 +1037,7 @@ export function useStepMetricsView({
   const errors = useStepErrors({
     pipelineId: source?.pipeline.id ?? '',
     bindings: state.bindings,
+    sinceMs: state.sinceMs,
     nodes,
     enabled: shown,
   });

@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import { timestampMs } from '@bufbuild/protobuf/wkt';
 import type { ComponentName } from 'assets/connectors/component-logo-map';
 import { Alert, AlertDescription } from 'components/redpanda-ui/components/alert';
 import { Badge } from 'components/redpanda-ui/components/badge';
@@ -95,7 +96,13 @@ function StepErrorItem({
           </Badge>
         </ItemTitle>
         <ItemDescription>
-          {[node?.labelText ? node.label : undefined, group.path ?? 'No component'].filter(Boolean).join(' · ')}
+          {[
+            node?.labelText ? node.label : undefined,
+            group.path ?? 'No component',
+            group.beforeUpdate ? 'Before last update' : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </ItemDescription>
       </ItemContent>
       {binding && onOpenStep ? (
@@ -206,13 +213,19 @@ export function PipelineErrorsPanel({
   pipeline,
   onOpenStep,
 }: {
-  pipeline: Pick<Pipeline, 'id' | 'configYaml'>;
+  pipeline: Pick<Pipeline, 'id' | 'configYaml' | 'updateTime'>;
   /** Opens the Visual tab with the step selected. */
   onOpenStep?: (binding: StepBinding) => void;
 }) {
   const { nodes } = useMemo(() => parsePipelineFlowTree(pipeline.configYaml), [pipeline.configYaml]);
   const bindings = useMemo(() => bindStepMetrics(pipeline.configYaml, nodes), [pipeline.configYaml, nodes]);
-  const errors = useStepErrors({ pipelineId: pipeline.id, bindings, nodes, enabled: true });
+  const errors = useStepErrors({
+    pipelineId: pipeline.id,
+    sinceMs: pipeline.updateTime && timestampMs(pipeline.updateTime),
+    bindings,
+    nodes,
+    enabled: true,
+  });
   return (
     <div className="flex flex-col gap-4 p-6" data-testid="pipeline-errors-panel">
       <div className="flex items-center gap-2">

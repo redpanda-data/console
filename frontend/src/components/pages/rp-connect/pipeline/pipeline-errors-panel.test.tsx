@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from 'components/redpanda-ui/components/tooltip';
@@ -97,6 +98,23 @@ describe('the Errors tab', () => {
     );
     expect(enrich).toHaveTextContent('enrich1 warning');
     expect(screen.queryByText('started')).not.toBeInTheDocument();
+  });
+
+  test('keeps older errors visible without linking them to the current occupant of the path', () => {
+    const payload = { level: 'ERROR', message: 'write failed', path: 'root.pipeline.processors.0' };
+    mockLogs.messages = [logLine(payload, NOW - 1), logLine(payload, NOW)];
+    render(
+      <TooltipProvider>
+        <PipelineErrorsPanel
+          onOpenStep={rs.fn()}
+          pipeline={{ id: 'p1', configYaml: YAML, updateTime: timestampFromMs(NOW) }}
+        />
+      </TooltipProvider>
+    );
+    const groups = screen.getAllByTestId('step-error-group');
+    expect(groups).toHaveLength(2);
+    expect(groups[1]).toHaveTextContent('Before last update');
+    expect(screen.getAllByRole('button', { name: 'Show on canvas' })).toHaveLength(1);
   });
 
   test('opens a step on the canvas', async () => {

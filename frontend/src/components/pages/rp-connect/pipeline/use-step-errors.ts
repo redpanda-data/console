@@ -62,11 +62,13 @@ function usePoll(enabled: boolean, refresh: () => void) {
 /** The pipeline's latest error and warning log lines, by the canvas node they came from. */
 export function useStepErrors({
   pipelineId,
+  sinceMs,
   bindings,
   nodes,
   enabled,
 }: {
   pipelineId: string;
+  sinceMs?: number;
   bindings: ReadonlyMap<string, StepBinding>;
   nodes: PipelineFlowNode[];
   enabled: boolean;
@@ -83,9 +85,10 @@ export function useStepErrors({
       groupStepErrors(
         messages.map(logRecordOf),
         logNodeIndex(bindings),
-        nodes.map((node) => node.id)
+        nodes.map((node) => node.id),
+        sinceMs
       ),
-    [messages, bindings, nodes]
+    [messages, bindings, nodes, sinceMs]
   );
   const byNode = useMemo(
     () => new Map(groups.flatMap((group): [string, StepErrorGroup][] => (group.nodeId ? [[group.nodeId, group]] : []))),

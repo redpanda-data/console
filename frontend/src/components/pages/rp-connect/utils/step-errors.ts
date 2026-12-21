@@ -41,6 +41,7 @@ export type StepErrorGroup = {
   key: string;
   /** The canvas node the lines came from; undefined for a path no node draws, or none. */
   nodeId?: string;
+  beforeUpdate?: boolean;
   path?: string;
   label?: string;
   errors: number;
@@ -138,19 +139,28 @@ function addLine(group: GroupDraft, level: StepLogLevel, text: string, time: num
   foldMessage(group.byKey, level, text, time);
 }
 
+// An earlier config could have a different component at exactly the same path.
+function groupForRecord(groups: Map<string, GroupDraft>, record: StepLogRecord, nodeOf: LogNodeOf, sinceMs?: number) {
+  const beforeUpdate = sinceMs !== undefined && record.time < sinceMs;
+  const nodeId = beforeUpdate ? undefined : nodeOf(record.path, record.label);
+  const labelKey = record.label ? `\u0000${record.label}` : '';
+  const key = nodeId ?? `${beforeUpdate ? 'previous' : 'path'}:${record.path ?? ''}${labelKey}`;
+  const group = groups.get(key) ?? newGroup(key, nodeId, record);
+  if (beforeUpdate) {
+    group.beforeUpdate = true;
+  }
+  groups.set(key, group);
+  return group;
+}
+
 // Adds an error or warning line to its step's group; other levels are left out.
-function addRecord(groups: Map<string, GroupDraft>, record: StepLogRecord, nodeOf: LogNodeOf): void {
+function addRecord(groups: Map<string, GroupDraft>, record: StepLogRecord, nodeOf: LogNodeOf, sinceMs?: number): void {
   const level = levelOf(record.level);
   const text = record.message?.trim();
   if (!(level && text)) {
     return;
   }
-  const nodeId = nodeOf(record.path, record.label);
-  const labelKey = record.label ? `\u0000${record.label}` : '';
-  const key = nodeId ?? `path:${record.path ?? ''}${labelKey}`;
-  const group = groups.get(key) ?? newGroup(key, nodeId, record);
-  groups.set(key, group);
-  addLine(group, level, text, record.time);
+  addLine(groupForRecord(groups, record, nodeOf, sinceMs), level, text, record.time);
 }
 
 // Steps with errors first, each in pipeline order so a poll doesn't reshuffle them, then lines no
@@ -166,11 +176,12 @@ function byConcern(order: readonly string[]) {
 export function groupStepErrors(
   records: readonly StepLogRecord[],
   nodeOf: LogNodeOf,
-  order: readonly string[] = []
+  order: readonly string[] = [],
+  sinceMs?: number
 ): StepErrorGroup[] {
   const groups = new Map<string, GroupDraft>();
   for (const record of records) {
-    addRecord(groups, record, nodeOf);
+    addRecord(groups, record, nodeOf, sinceMs);
   }
   return [...groups.values()]
     .map(({ byKey, ...group }) => ({ ...group, messages: [...byKey.values()].sort((a, b) => b.lastTime - a.lastTime) }))

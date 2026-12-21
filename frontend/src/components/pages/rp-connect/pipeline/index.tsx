@@ -1530,23 +1530,23 @@ function laneLayout(mode: PipelineMode, viewLane: ViewLane, editLane: EditLane, 
 function useLaneCorrections({
   mode,
   editorState,
-  editingDraft,
+  lanes,
   isEditChangesLane,
   hasUnsavedChanges,
 }: {
   mode: PipelineMode;
   editorState: PipelineEditorState;
-  editingDraft: boolean;
+  lanes: LaneTab[];
   isEditChangesLane: boolean;
   hasUnsavedChanges: boolean;
 }) {
   const { activeViewLane } = editorState;
   const { setActiveViewLane, setActiveEditLane } = editorState.actions;
   useEffect(() => {
-    if (mode === 'view' && editingDraft && activeViewLane === 'monitor') {
+    if (mode === 'view' && lanes.length > 0 && !lanes.some((lane) => lane.value === activeViewLane)) {
       setActiveViewLane('configuration');
     }
-  }, [mode, editingDraft, activeViewLane, setActiveViewLane]);
+  }, [mode, lanes, activeViewLane, setActiveViewLane]);
 
   // The tab is disabled once everything is saved, so leave the lane too.
   useEffect(() => {
@@ -1631,7 +1631,7 @@ function usePipelineLanes({
   useLaneCorrections({
     mode,
     editorState,
-    editingDraft,
+    lanes,
     isEditChangesLane: layout.isEditChangesLane,
     hasUnsavedChanges,
   });
@@ -1864,7 +1864,14 @@ function useOpenStep(setActiveViewLane: (lane: ViewLane) => void) {
 function ErrorsLane({ page }: { page: PipelinePageModel }) {
   const { config, editorState, server } = page;
   const openStep = useOpenStep(editorState.actions.setActiveViewLane);
-  if (!(config.mode === 'view' && server.pipeline && editorState.activeViewLane === 'errors')) {
+  if (
+    !(
+      config.mode === 'view' &&
+      server.pipeline &&
+      editorState.activeViewLane === 'errors' &&
+      page.lanes.lanes.some((lane) => lane.value === 'errors')
+    )
+  ) {
     return null;
   }
   return <PipelineErrorsPanel onOpenStep={openStep} pipeline={server.pipeline} />;
