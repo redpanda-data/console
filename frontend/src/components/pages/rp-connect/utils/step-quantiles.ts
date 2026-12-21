@@ -43,9 +43,12 @@ function tailKnot(xs: number[], ps: number[]): number {
 
 // Below the median, the CDF mirrors its upper half, down to 0 at the latest.
 function lowerKnots(xs: number[], ps: number[]): Cdf {
-  const median = ps[1] === 0.5 ? (xs[1] ?? 0) : undefined;
+  if (ps[1] !== 0.5) {
+    return { xs: [0], ps: [0] };
+  }
+  const median = xs[1] ?? 0;
   const lower: Cdf = { xs: [], ps: [] };
-  for (let i = xs.length - 1; median !== undefined && i > 1; i -= 1) {
+  for (let i = xs.length - 1; i > 1; i -= 1) {
     const x = 2 * median - (xs[i] ?? 0);
     if (x > (lower.xs.at(-1) ?? 0)) {
       lower.xs.push(x);

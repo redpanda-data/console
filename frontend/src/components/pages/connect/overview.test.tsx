@@ -12,11 +12,12 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core';
+import { toast } from 'components/redpanda-ui/components/toast/manager';
 import { config, isEmbedded } from 'config';
 import { ListPipelinesResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/pipeline_pb';
 import { listPipelines } from 'protogen/redpanda/api/console/v1alpha1/pipeline-PipelineService_connectquery';
 import { SecretService } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
-import { toast } from 'sonner';
+import { anyToast, aToast, spyOnToasts } from 'test-toasts';
 import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 rs.mock('config', () => ({
@@ -25,6 +26,7 @@ rs.mock('config', () => ({
 }));
 
 import KafkaConnectOverview from './overview';
+import { appGlobal } from '../../../state/app-global';
 import { useApiStore } from '../../../state/backend-api';
 import type { KafkaConnectors } from '../../../state/rest-interfaces';
 import { useSupportedFeaturesStore } from '../../../state/supported-features';
@@ -74,7 +76,7 @@ describe('connect overview mount', () => {
   });
 
   it('loads connectors without probing unused secret scope permissions', async () => {
-    const toastError = rs.spyOn(toast, 'error');
+    const toasts = spyOnToasts();
     config.rpcnSecretsClient = createClient(
       SecretService,
       createRouterTransport(({ rpc }) => {
@@ -90,6 +92,29 @@ describe('connect overview mount', () => {
     await waitFor(() =>
       expect(useApiStore.getState().connectConnectors).toEqual({ isConfigured: false, clusters: null })
     );
-    expect(toastError).not.toHaveBeenCalled();
+    expect(toasts).not.toHaveBeenCalledWith(anyToast('error'));
+  });
+
+  it('closes the clusters load-error toast once a refresh gets through', async () => {
+    const toasts = spyOnToasts();
+    const closedToasts = rs.spyOn(toast, 'close');
+    const refreshConnectClusters = rs
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValue(undefined);
+    useApiStore.setState({ refreshConnectClusters });
+    useSupportedFeaturesStore.setState({ pipelinesApi: false });
+    renderPage(false);
+
+    await waitFor(() =>
+      expect(toasts).toHaveBeenCalledWith(
+        aToast('error', 'Failed to load Kafka Connect clusters', { id: 'connect-clusters-load-error' })
+      )
+    );
+    expect(closedToasts).not.toHaveBeenCalled();
+
+    appGlobal.onRefresh();
+
+    await waitFor(() => expect(closedToasts).toHaveBeenCalledWith('connect-clusters-load-error'));
   });
 });

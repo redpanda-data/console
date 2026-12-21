@@ -37,6 +37,7 @@ import {
   yamlPathOfMetric,
 } from './step-metrics';
 import { joinQuantiles } from './step-quantiles';
+import { compareCodeUnits } from '../../../../utils/string';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────
 
@@ -228,7 +229,7 @@ describe('bindStepMetrics', () => {
     const { nodes } = parsePipelineFlowTree(PROBE);
     const bindings = bindStepMetrics(PROBE, nodes);
     const paths = new Map([...bindings.values()].map((b) => [b.path + (b.label ? `#${b.label}` : ''), b]));
-    expect([...paths.keys()].sort()).toEqual(
+    expect([...paths.keys()].sort(compareCodeUnits)).toEqual(
       [
         'root.input',
         'root.pipeline.processors.0',
@@ -245,7 +246,7 @@ describe('bindStepMetrics', () => {
         'root.pipeline.processors.3.switch.1.processors.0',
         'root.output',
         'root.cache_resources#probe_cache',
-      ].sort()
+      ].sort(compareCodeUnits)
     );
     expect(paths.get('root.input')?.topLevelInput).toBe(true);
     expect(paths.get('root.pipeline.processors.1#guarded')?.group).toBe(true);

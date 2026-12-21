@@ -2,36 +2,18 @@
 
 // Copyright 2026 Redpanda Data, Inc.
 
-import DOMPurify from 'dompurify';
-import { type ComponentPropsWithoutRef, type RefObject, useEffect, useRef } from 'react';
+import { type ComponentPropsWithoutRef, useEffect, useRef } from 'react';
 
 import { cn, type SharedProps } from '../lib/utils';
+import { replaceWithSanitizedHtml } from './sanitized-html/html';
 
-/** Escapes text before embedding it in a trusted HTML wrapper. */
-export function escapeHtmlText(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-export function replaceWithSanitizedHtml(element: HTMLElement, html: string): void {
-  const fragment = DOMPurify.sanitize(html, {
-    RETURN_DOM_FRAGMENT: true,
-    USE_PROFILES: { html: true, svg: true, svgFilters: true },
-  });
-  element.replaceChildren(fragment);
-}
-
-function useSanitizedHtml<T extends HTMLElement>(html: string): RefObject<T | null> {
+function useSanitizedHtml<T extends HTMLElement>(html: string) {
   const elementRef = useRef<T>(null);
 
   useEffect(
     function syncSanitizedHtml() {
       const element = elementRef.current;
-      if (element) {
+      if (element !== null) {
         replaceWithSanitizedHtml(element, html);
       }
     },
@@ -41,7 +23,7 @@ function useSanitizedHtml<T extends HTMLElement>(html: string): RefObject<T | nu
   return elementRef;
 }
 
-function stripUnsafeHtmlProps<T extends object>(props: T): T {
+function stripUnsafeHtmlProps<T extends object>(props: T) {
   Reflect.deleteProperty(props, 'children');
   Reflect.deleteProperty(props, 'dangerouslySetInnerHTML');
   return props;

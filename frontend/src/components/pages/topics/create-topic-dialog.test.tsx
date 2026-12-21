@@ -57,16 +57,10 @@ rs.mock('../../../config', () => {
   };
 });
 
-rs.mock('sonner', () => ({
-  toast: {
-    success: rs.fn(),
-    error: rs.fn(),
-  },
-}));
-
 // ── Component import (after mocks) ────────────────────────────────────────────
 
 import { CreateTopicDialog } from './create-topic-dialog';
+import { useCreateTopicMutation } from '../../../react-query/api/topic';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -344,6 +338,12 @@ describe('the CreateTopicDialog', () => {
       // Form is still visible — not replaced by the success state
       expect(screen.getByTestId('topic-name')).toBeInTheDocument();
       expect(screen.getByTestId('onOk-button')).toBeInTheDocument();
+    });
+
+    test("turns off the hook's error toast, since the Alert reports the failure", () => {
+      renderDialog();
+
+      expect(useCreateTopicMutation).toHaveBeenCalledWith({ toastErrors: false });
     });
   });
 

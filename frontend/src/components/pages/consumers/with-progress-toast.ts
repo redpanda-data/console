@@ -9,24 +9,29 @@
  * by the Apache License, Version 2.0
  */
 
-import { toast } from 'sonner';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 /**
  * Runs `task` behind a loading toast labelled `<label>...`, which settles to `<label> - done` or, on failure,
- * to `failureMessage(err)` (default `<label> - failed`). The failure is rethrown for the caller to handle.
+ * to `failureMessage(err)` (default `<label> - failed`). Pass `null` when the caller reports the failure
+ * itself: the toast then closes instead. The failure is rethrown for the caller to handle.
  */
 export async function withProgressToast<T>(
   label: string,
   task: () => Promise<T>,
-  failureMessage: (err: unknown) => string = () => `${label} - failed`
+  failureMessage: ((err: unknown) => string) | null = () => `${label} - failed`
 ): Promise<T> {
-  const toastId = toast.loading(`${label}...`);
+  const toastId = showToast({ status: 'loading', title: `${label}...` });
   try {
     const result = await task();
-    toast.success(`${label} - done`, { id: toastId });
+    showToast({ status: 'success', title: `${label} - done`, id: toastId });
     return result;
   } catch (err) {
-    toast.error(failureMessage(err), { id: toastId });
+    if (failureMessage === null) {
+      closeToast(toastId);
+    } else {
+      showToast({ status: 'error', title: failureMessage(err), id: toastId });
+    }
     throw err;
   }
 }

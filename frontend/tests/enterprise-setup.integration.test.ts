@@ -6,10 +6,12 @@ const { cleanup, authenticate, close, storageState } = rs.hoisted(() => ({
   close: rs.fn(),
   storageState: rs.fn(),
 }));
-rs.mock('./shared/global-setup.mjs', () => ({ default: async () => cleanup }));
+rs.mock('./shared/global-setup.mjs', () => ({ default: () => Promise.resolve(cleanup) }));
 rs.mock('./test-variant-console-enterprise/auth.setup', () => ({ authenticate }));
 rs.mock('playwright', () => ({
-  chromium: { launch: async () => ({ newPage: async () => ({ context: () => ({ storageState }) }), close }) },
+  chromium: {
+    launch: () => Promise.resolve({ newPage: () => Promise.resolve({ context: () => ({ storageState }) }), close }),
+  },
 }));
 
 import setup from './test-variant-console-enterprise/rstest-global-setup';

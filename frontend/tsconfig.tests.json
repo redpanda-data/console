@@ -15,6 +15,7 @@
     "tests/retry-assertion.integration.test.ts",
     "tests/merge-coverage.integration.test.ts",
     "tests/runner-policy.integration.test.ts",
+    "tests/lint-policy.integration.test.ts",
     "tests/network-isolation.integration.test.ts",
     "tests/bun-runtime.integration.test.ts",
     "tests/bun-mock-isolation.integration.test.ts",

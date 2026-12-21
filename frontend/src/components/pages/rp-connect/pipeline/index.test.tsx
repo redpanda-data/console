@@ -17,6 +17,7 @@ import type { Monaco } from '@monaco-editor/react';
 import { afterEach, beforeEach, describe, expect, it } from '@rstest/core';
 import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'components/redpanda-ui/components/toast/manager';
 import type { editor } from 'monaco-editor';
 // Console-layer response schemas
 import {
@@ -60,9 +61,10 @@ import {
   listComponents,
 } from 'protogen/redpanda/api/dataplane/v1/pipeline-PipelineService_connectquery';
 import * as React from 'react';
-import { toast } from 'sonner';
 import { rpcnEditorAutosave, useRpcnEditorAutosaveStore } from 'state/rpcn-editor-autosave';
+import { anyToast, aToast, spyOnToasts } from 'test-toasts';
 import { act, fireEvent, render, screen, waitFor } from 'test-utils';
+import type { ToastStatus } from 'utils/toast.utils';
 
 import {
   DRAFT_UNSUPPORTED_MESSAGE,
@@ -231,7 +233,7 @@ const userStep: { submission: unknown; props: Record<string, unknown> } = { subm
 function MockAddUserStep({ ref, ...props }: Record<string, unknown> & { ref?: React.Ref<unknown> }) {
   userStep.props = props;
   React.useImperativeHandle(ref, () => ({
-    triggerSubmit: async () => ({ success: true, data: userStep.submission }),
+    triggerSubmit: () => Promise.resolve({ success: true, data: userStep.submission }),
     isPending: false,
   }));
   return React.createElement('div', { 'data-testid': 'add-user-step' });
@@ -329,16 +331,6 @@ rs.mock('state/rpcn-wizard-store', () => ({
   ),
   getWizardConnectionData: () => ({ input: undefined, output: undefined }),
 }));
-
-// Only the emitters are spied, so the rest of sonner stays real. Copy is covered in save-actions.test.ts;
-// what matters here is which toasts a save fires, because two contradicting each other is the bug.
-rs.mock('sonner', () => {
-  const actual = rs.requireActual<typeof import('sonner')>('sonner');
-  return {
-    ...actual,
-    toast: { ...actual.toast, success: rs.fn(), error: rs.fn(), warning: rs.fn(), info: rs.fn() },
-  };
-});
 
 // Import after all mocks are set up.
 import PipelinePage from '.';
@@ -520,7 +512,9 @@ const createdPipelineResponse = (id: string, state: Pipeline_State = Pipeline_St
     response: create(CreatePipelineResponseSchema, { pipeline: create(PipelineSchema, { id, state }) }),
   });
 
-const pipelineResponse = (overrides: Partial<{ state: Pipeline_State; configYaml: string; updateTime: unknown }>) =>
+const pipelineResponse = (
+  overrides: Partial<{ state: Pipeline_State; configYaml: string; updateTime: unknown; status: { error: string } }>
+) =>
   create(ConsoleGetPipelineResponseSchema, {
     response: create(GetPipelineResponseSchema, {
       pipeline: create(PipelineSchema, {
@@ -615,11 +609,13 @@ const confirmStart = async (user: ReturnType<typeof userEvent.setup>) => {
 
 type UserSession = ReturnType<typeof userEvent.setup>;
 
+// Copy is covered in save-actions.test.ts; what matters here is which toasts a save fires, because two
+// contradicting each other is the bug.
+const toasts = spyOnToasts();
+
 /** Clears the toasts and the router mocks a test may have driven. */
 function resetToastAndRouterMocks() {
-  rs.mocked(toast.success).mockClear();
-  rs.mocked(toast.error).mockClear();
-  rs.mocked(toast.warning).mockClear();
+  toasts.mockClear();
   mockNavigate.mockClear();
   mockBack.mockClear();
   mockSearch.mockReturnValue({});
@@ -683,9 +679,9 @@ const chooseSaveAndStart = async (user: UserSession) => {
 };
 
 /** The save reported `expected` through `emit`, and never claimed success. */
-const expectToastInsteadOfSuccess = async (emit: typeof toast.error, expected: unknown) => {
-  await waitFor(() => expect(emit).toHaveBeenCalledWith(expected));
-  expect(toast.success).not.toHaveBeenCalled();
+const expectToastInsteadOfSuccess = async (status: ToastStatus, expected: unknown) => {
+  await waitFor(() => expect(toasts).toHaveBeenCalledWith(aToast(status, expected)));
+  expect(toasts).not.toHaveBeenCalledWith(anyToast('success'));
 };
 
 /** A CreatePipeline that comes back already starting, and the StopPipeline the editor may follow it with. */
@@ -1227,6 +1223,21 @@ describe('the PipelinePage', () => {
       });
     });
 
+    it('shows why a starting pipeline is not running yet, not just that it is starting', async () => {
+      mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
+      const getPipelineMock = rs
+        .fn()
+        .mockReturnValue(
+          pipelineResponse({ state: Pipeline_State.STARTING, status: { error: 'egress gateway gw-1 does not exist' } })
+        );
+
+      render(<PipelinePage />, { transport: createTransport({ getPipelineMock }) });
+
+      expect(await screen.findByTestId('pipeline-status-error')).toHaveTextContent(
+        'egress gateway gw-1 does not exist'
+      );
+    });
+
     it('confirms before stopping a running pipeline', async () => {
       const user = userEvent.setup();
       mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
@@ -1591,7 +1602,7 @@ describe('the PipelinePage', () => {
         await screen.findByTestId('flow-canvas');
         await user.click(screen.getByTestId('save-pipeline'));
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MISSING_SERVICE_ACCOUNT_MESSAGE));
+        await waitFor(() => expect(toasts).toHaveBeenCalledWith(aToast('error', MISSING_SERVICE_ACCOUNT_MESSAGE)));
         expect(updatePipelineMock).not.toHaveBeenCalled();
       });
 
@@ -1775,7 +1786,7 @@ describe('pipelinePage saving and recovering work', () => {
         await nameAndConfigure(user, 'my-pipeline', SERVICE_ACCOUNT_LOGIN_YAML);
 
         await chooseSaveAndStart(user);
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MISSING_SERVICE_ACCOUNT_MESSAGE));
+        await waitFor(() => expect(toasts).toHaveBeenCalledWith(aToast('error', MISSING_SERVICE_ACCOUNT_MESSAGE)));
         expect(createPipelineMock).not.toHaveBeenCalled();
 
         const sent = await saveAndCapturePipeline(user, createPipelineMock);
@@ -1854,7 +1865,7 @@ describe('pipelinePage saving and recovering work', () => {
         // The crux: the pipeline the user asked to park does not stay running.
         await waitFor(() => expect(stopPipelineMock).toHaveBeenCalled());
         expect(stopPipelineMock.mock.calls[0][0].request.id).toBe('new-pipeline');
-        await expectToastInsteadOfSuccess(toast.error, DRAFT_UNSUPPORTED_STOPPED_MESSAGE);
+        await expectToastInsteadOfSuccess('error', DRAFT_UNSUPPORTED_STOPPED_MESSAGE);
         // Sent to the pipeline's page, not the draft editor: it is a deployed pipeline now.
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ to: '/rp-connect/new-pipeline' }));
         expect(mockNavigate).not.toHaveBeenCalledWith({ to: '/rp-connect/new-pipeline/edit' });
@@ -1872,7 +1883,7 @@ describe('pipelinePage saving and recovering work', () => {
         await user.click(screen.getByTestId('save-pipeline'));
 
         await waitFor(() => expect(stopPipelineMock).toHaveBeenCalled());
-        await expectToastInsteadOfSuccess(toast.error, DRAFT_UNSUPPORTED_MESSAGE);
+        await expectToastInsteadOfSuccess('error', DRAFT_UNSUPPORTED_MESSAGE);
       });
 
       // No id to aim the stop at, so it never runs — the copy must not claim the deployment was parked.
@@ -1885,7 +1896,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         await waitFor(() => expect(createPipelineMock).toHaveBeenCalled());
         expect(stopPipelineMock).not.toHaveBeenCalled();
-        await expectToastInsteadOfSuccess(toast.error, DRAFT_UNSUPPORTED_MESSAGE);
+        await expectToastInsteadOfSuccess('error', DRAFT_UNSUPPORTED_MESSAGE);
       });
     });
 
@@ -1915,7 +1926,7 @@ describe('pipelinePage saving and recovering work', () => {
         const { sent, title } = await renameWhileSaveInFlight(Pipeline_State.DRAFT);
         expect(sent.displayName).toBe('submitted-name');
 
-        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        await waitFor(() => expect(toasts).toHaveBeenCalledWith(anyToast('success')));
         expect(title).toHaveValue('newer-unsaved-name');
         await waitFor(() => expect(lastShouldBlockFn()()).toBe(true));
         expect(autosaveEntry('test-pipeline')?.name).toBe('newer-unsaved-name');
@@ -1965,9 +1976,13 @@ describe('pipelinePage saving and recovering work', () => {
         fireEvent.change(await screen.findByTestId('yaml-editor'), { target: { value: '' } });
         await user.click(screen.getByTestId('save-pipeline'));
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/nothing to save yet/i)));
+        await waitFor(() =>
+          expect(toasts).toHaveBeenCalledWith(aToast('error', expect.stringMatching(/nothing to save yet/i)))
+        );
         // Names the way out, rather than only refusing.
-        expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/add a name or some configuration/i));
+        expect(toasts).toHaveBeenCalledWith(
+          aToast('error', expect.stringMatching(/add a name or some configuration/i))
+        );
         expect(createPipelineMock).not.toHaveBeenCalled();
       });
 
@@ -2159,9 +2174,11 @@ describe('pipelinePage saving and recovering work', () => {
         await nameAndConfigure(user, 'my-pipeline', 'input:\n  stdin: {}');
         await user.click(screen.getByTestId('save-pipeline'));
 
-        await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/may be running/i)));
+        await waitFor(() =>
+          expect(toasts).toHaveBeenCalledWith(aToast('warning', expect.stringMatching(/may be running/i)))
+        );
         expect(stopPipelineMock).not.toHaveBeenCalled();
-        expect(toast.success).not.toHaveBeenCalled();
+        expect(toasts).not.toHaveBeenCalledWith(anyToast('success'));
       });
 
       // Create first, stop second, so the stop can fail on its own.
@@ -2177,7 +2194,7 @@ describe('pipelinePage saving and recovering work', () => {
         await user.click(screen.getByTestId('save-pipeline'));
 
         await waitFor(() => expect(stopPipelineMock).toHaveBeenCalled());
-        await expectToastInsteadOfSuccess(toast.warning, expect.stringMatching(/may be running/i));
+        await expectToastInsteadOfSuccess('warning', expect.stringMatching(/may be running/i));
         // Still routed to the pipeline's page, which is where it can be stopped by hand.
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ to: '/rp-connect/new-pipeline' }));
       });
@@ -2226,7 +2243,7 @@ describe('pipelinePage saving and recovering work', () => {
         typeConfig('input:\n  edited: {}');
         await user.click(saveButton);
 
-        await expectToastInsteadOfSuccess(toast.error, DRAFT_UPDATE_UNSUPPORTED_MESSAGE);
+        await expectToastInsteadOfSuccess('error', DRAFT_UPDATE_UNSUPPORTED_MESSAGE);
         // Not a draft any more, so the editor's next save would deploy too.
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ to: '/rp-connect/test-pipeline' }));
       });
@@ -2274,7 +2291,7 @@ describe('pipelinePage saving and recovering work', () => {
 
         // The rejection lands in the issues panel, and nothing was deployed.
         expect(await screen.findByText(/not a draft/i)).toBeInTheDocument();
-        expect(toast.error).toHaveBeenCalledWith(NO_LONGER_DRAFT_MESSAGE);
+        expect(toasts).toHaveBeenCalledWith(aToast('error', NO_LONGER_DRAFT_MESSAGE));
         expect(mockNavigate).not.toHaveBeenCalledWith(expect.objectContaining({ to: '/rp-connect/test-pipeline' }));
       });
 
@@ -2297,9 +2314,48 @@ describe('pipelinePage saving and recovering work', () => {
 
         // Only a draft save asserts `draft`, so only a draft save can be refused for that reason. Saying
         // otherwise would send the user looking for a teammate who started something.
-        await waitFor(() => expect(toast.error).toHaveBeenCalled());
-        expect(toast.error).not.toHaveBeenCalledWith(NO_LONGER_DRAFT_MESSAGE);
-        expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/suspended/i));
+        await waitFor(() => expect(toasts).toHaveBeenCalledWith(anyToast('error')));
+        expect(toasts).not.toHaveBeenCalledWith(aToast('error', NO_LONGER_DRAFT_MESSAGE));
+        expect(toasts).toHaveBeenCalledWith(aToast('error', expect.stringMatching(/suspended/i)));
+      });
+
+      const SAVE_ERROR_TOAST_ID = 'pipeline-save-error-test-pipeline';
+
+      // Opens a stopped pipeline that saves through `updatePipelineMock`, with an unsaved edit.
+      const renderEditedPipeline = async (updatePipelineMock: ReturnType<typeof rs.fn>) => {
+        mockUsePipelineMode.mockReturnValue({ mode: 'edit', pipelineId: 'test-pipeline' });
+        render(<PipelinePage />, {
+          transport: createTransport({
+            getPipelineMock: rs.fn().mockReturnValue(pipelineResponse({ state: Pipeline_State.STOPPED })),
+            updatePipelineMock,
+          }),
+        });
+        fireEvent.change(await screen.findByTestId('yaml-editor'), { target: { value: 'input:\n  edited: {}' } });
+      };
+
+      it('keeps one toast for failed saves and closes it once a save goes through', async () => {
+        const closedToasts = rs.spyOn(toast, 'close');
+        const user = userEvent.setup();
+        const updatePipelineMock = rs
+          .fn()
+          .mockImplementationOnce(() => {
+            throw new ConnectError('pipeline is suspended', Code.FailedPrecondition);
+          })
+          .mockReturnValue(create(ConsoleUpdatePipelineResponseSchema, {}));
+
+        await renderEditedPipeline(updatePipelineMock);
+        await user.click(await screen.findByTestId('save-pipeline'));
+        await waitFor(() =>
+          expect(toasts).toHaveBeenCalledWith(
+            aToast('error', expect.stringContaining('pipeline is suspended'), { id: SAVE_ERROR_TOAST_ID })
+          )
+        );
+        expect(closedToasts).not.toHaveBeenCalledWith(SAVE_ERROR_TOAST_ID);
+
+        await user.click(screen.getByTestId('save-pipeline'));
+
+        await waitFor(() => expect(closedToasts).toHaveBeenCalledWith(SAVE_ERROR_TOAST_ID));
+        closedToasts.mockRestore();
       });
 
       it('a refused start keeps the saved draft and shows the issues on their lines', async () => {
