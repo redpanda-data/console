@@ -22,7 +22,7 @@ import {
   DialogTitle,
 } from 'components/redpanda-ui/components/dialog';
 import { useEffect } from 'react';
-import { Controller, type UseFormReturn, useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import {
   isStaleRevisionError,
   useClusterFenceStatusQuery,
@@ -57,8 +57,16 @@ export const ClusterFenceSettingsDialog = ({
   </Dialog>
 );
 
-/** Added as an edit, not a default, so the dialog opens ready to save it. */
-const useAddedPrincipal = (form: UseFormReturn<FormValues>, addPrincipal: string | undefined) => {
+const toFormValues = (summary: FenceSummary): FormValues => ({
+  settings: { exemptPrincipals: summary.exemptPrincipals, allowAllReads: summary.allowAllReads },
+});
+
+/** The settings form, with `addPrincipal` added as an edit, not a default, so the dialog opens ready to save it. */
+const useSettingsForm = (opened: FenceSummary, addPrincipal: string | undefined) => {
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: toFormValues(opened),
+  });
   useEffect(() => {
     const name = addPrincipal === undefined ? '' : toExemptName(addPrincipal);
     const settings = form.getValues('settings');
@@ -71,11 +79,8 @@ const useAddedPrincipal = (form: UseFormReturn<FormValues>, addPrincipal: string
       );
     }
   }, [addPrincipal, form]);
+  return form;
 };
-
-const toFormValues = (summary: FenceSummary): FormValues => ({
-  settings: { exemptPrincipals: summary.exemptPrincipals, allowAllReads: summary.allowAllReads },
-});
 
 const ClusterFenceSettingsForm = ({ onClose, addPrincipal }: { onClose: () => void; addPrincipal?: string }) => {
   const { summary } = useClusterFenceStatusQuery();
@@ -86,11 +91,7 @@ const ClusterFenceSettingsForm = ({ onClose, addPrincipal }: { onClose: () => vo
   const refences = isBlockingPhase(opened.phase);
   const suggestions = useReaderSuggestions();
 
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: toFormValues(opened),
-  });
-  useAddedPrincipal(form, addPrincipal);
+  const form = useSettingsForm(opened, addPrincipal);
 
   const handleRefresh = () => {
     refresh();
