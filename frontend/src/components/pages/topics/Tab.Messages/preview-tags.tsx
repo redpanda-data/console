@@ -63,12 +63,17 @@ export function getPreviewTags(
   const results = tags.flatMap((t) => findTagMatches(targetObject, t, caseSensitive));
   results.sort(compareTagMatches(tags));
 
-  // found some properties, create JSX for them
-  return results.map((r, index) => {
+  // found some properties, create JSX for them. A `**` pattern can reach one path twice, so only
+  // a repeat of the same tag and path gets a counter; the other chips keep their keys.
+  const seen = new Map<string, number>();
+  return results.map((r) => {
     const tag = r.tag;
     const displayName = tag.customName && tag.customName.length > 0 ? tag.customName : r.fullPath;
+    const id = `${tag.id}-${r.fullPath}`;
+    const repeat = seen.get(id) ?? 0;
+    seen.set(id, repeat + 1);
     return (
-      <span className="previewTag" key={`${tag.id}-${r.fullPath}-${index}`}>
+      <span className="previewTag" key={repeat === 0 ? id : `${id}-${repeat}`}>
         <span className="path">{displayName}</span>
         <span>{toSafeString(r.prop.value)}</span>
       </span>
