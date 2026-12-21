@@ -10,7 +10,7 @@
  */
 
 import { create } from '@bufbuild/protobuf';
-import { beforeEach, describe, expect, rs, test } from '@rstest/core';
+import { beforeEach, describe, expect, type Mock, rs, test } from '@rstest/core';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ShadowLink, ShadowLinkSchema } from 'protogen/redpanda/api/dataplane/v1/shadowlink_pb';
@@ -284,8 +284,10 @@ const testCases: TestCase[] = [
   },
 ];
 
+type UpdateShadowLink = ReturnType<typeof useEditShadowLink>['updateShadowLink'];
+
 const mockEditHook = (
-  mockUpdateShadowLink: ReturnType<typeof rs.fn>,
+  mockUpdateShadowLink: Mock<UpdateShadowLink>,
   mockShadowLink: ShadowLink,
   dataplaneUpdate: { isSuccess?: boolean; isError?: boolean; error?: Error | null } = {}
 ) => {
@@ -317,7 +319,7 @@ const mockEditHook = (
 /**
  * Mock the edit hook with this shadow link and render the page
  */
-const renderEditPageFor = (mockUpdateShadowLink: ReturnType<typeof rs.fn>, mockShadowLink: ShadowLink) => {
+const renderEditPageFor = (mockUpdateShadowLink: Mock<UpdateShadowLink>, mockShadowLink: ShadowLink) => {
   mockEditHook(mockUpdateShadowLink, mockShadowLink);
   renderEditPage(mockShadowLink);
 };
@@ -327,7 +329,7 @@ const renderEditPageFor = (mockUpdateShadowLink: ReturnType<typeof rs.fn>, mockS
  */
 const saveAndBuildUpdateRequest = async (
   user: ReturnType<typeof userEvent.setup>,
-  mockUpdateShadowLink: ReturnType<typeof rs.fn>,
+  mockUpdateShadowLink: Mock<UpdateShadowLink>,
   mockShadowLink: ShadowLink
 ) => {
   await user.click(screen.getByText('Save'));
@@ -354,7 +356,7 @@ const replaceInputValue = async (user: ReturnType<typeof userEvent.setup>, input
 const toasts = spyOnToasts();
 
 describe('the ShadowLinkEditPage', () => {
-  const mockUpdateShadowLink = rs.fn();
+  const mockUpdateShadowLink = rs.fn<UpdateShadowLink>();
 
   beforeEach(() => {
     rs.clearAllMocks();

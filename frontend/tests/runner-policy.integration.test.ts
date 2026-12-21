@@ -3,6 +3,7 @@ import { expect, test } from '@rstest/core';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseJson } from '../src/utils/json-utils';
 
 type LintReport = { summary: { errors: number }; diagnostics: { category: string; severity: string }[] };
 
@@ -66,7 +67,7 @@ test.each([
     expect(result.error).toBeUndefined();
     expect(result.status, result.stdout + result.stderr).toBe(violations ? 1 : 0);
     expect(result.stdout, result.stderr).not.toBe('');
-    expectRuleViolations(JSON.parse(result.stdout), rule, violations);
+    expectRuleViolations(parseJson<LintReport>(result.stdout), rule, violations);
   } finally {
     rmSync(directory, { recursive: true });
   }

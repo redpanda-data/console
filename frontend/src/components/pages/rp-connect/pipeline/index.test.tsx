@@ -14,13 +14,14 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, createRouterTransport } from '@connectrpc/connect';
 import type { Monaco } from '@monaco-editor/react';
-import { afterEach, beforeEach, describe, expect, it } from '@rstest/core';
+import { afterEach, beforeEach, describe, expect, it, type Mock } from '@rstest/core';
 import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'components/redpanda-ui/components/toast/manager';
 import type { editor } from 'monaco-editor';
 // Console-layer response schemas
 import {
+  type CreatePipelineRequest as ConsoleCreatePipelineRequest,
   CreatePipelineResponseSchema as ConsoleCreatePipelineResponseSchema,
   DeletePipelineResponseSchema as ConsoleDeletePipelineResponseSchema,
   GetPipelineResponseSchema as ConsoleGetPipelineResponseSchema,
@@ -28,6 +29,7 @@ import {
   ListPipelinesResponseSchema as ConsoleListPipelinesResponseSchema,
   StartPipelineResponseSchema as ConsoleStartPipelineResponseSchema,
   StopPipelineResponseSchema as ConsoleStopPipelineResponseSchema,
+  type UpdatePipelineRequest as ConsoleUpdatePipelineRequest,
   UpdatePipelineResponseSchema as ConsoleUpdatePipelineResponseSchema,
 } from 'protogen/redpanda/api/console/v1alpha1/pipeline_pb';
 // Console-layer RPC methods (used by mutation/query hooks in react-query/api/pipeline)
@@ -652,11 +654,18 @@ const replaceLoadedConfig = async (next: string, loaded = DEPLOYED_YAML) => {
   typeConfig(next);
 };
 
+type SavePipelineRpc = (request: ConsoleCreatePipelineRequest | ConsoleUpdatePipelineRequest) => unknown;
+
 /** Saves, and returns the pipeline carried by the first request `rpcMock` received. */
-const saveAndCapturePipeline = async (user: UserSession, rpcMock: ReturnType<typeof rs.fn>) => {
+const saveAndCapturePipeline = async (user: UserSession, rpcMock: Mock<SavePipelineRpc>) => {
   await user.click(await screen.findByTestId('save-pipeline'));
   await waitFor(() => expect(rpcMock).toHaveBeenCalled());
-  return rpcMock.mock.calls[0][0].request.pipeline;
+  const [[sent]] = rpcMock.mock.calls;
+  const pipeline = sent.request?.pipeline;
+  if (!pipeline) {
+    throw new Error('The save request carried no pipeline.');
+  }
+  return pipeline;
 };
 
 /** Picks "Save and start" from the save button's options. */

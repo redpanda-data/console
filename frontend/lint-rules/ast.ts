@@ -165,7 +165,7 @@ export function globalPath(sourceCode: SourceCode, node: Node | null | undefined
 }
 
 function children(node: Node): unknown[] {
-  return Object.entries(node).flatMap(([key, value]) => (key === 'parent' ? [] : [value]));
+  return Object.entries(node).flatMap(([key, value]: [string, unknown]) => (key === 'parent' ? [] : [value]));
 }
 
 /** Depth-first search that does not enter nested functions, which run on their own schedule. */

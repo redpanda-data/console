@@ -12,16 +12,16 @@
 import { toast } from 'components/redpanda-ui/components/toast/manager';
 
 import { withProgressToast } from './with-progress-toast';
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from 'bun:test';
 
 const TOAST_ID = 'progress-toast';
 
-const aToast = (type: string, title: string, rest: Record<string, unknown> = {}) =>
+const aToast = (type: string, title: string, rest: Record<string, unknown> = {}): unknown =>
   expect.objectContaining({ type, title, ...rest });
 
 describe('withProgressToast', () => {
-  let add: ReturnType<typeof spyOn>;
-  let close: ReturnType<typeof spyOn>;
+  let add: Mock<typeof toast.add>;
+  let close: Mock<typeof toast.close>;
 
   beforeEach(() => {
     add = spyOn(toast, 'add').mockReturnValue(TOAST_ID);

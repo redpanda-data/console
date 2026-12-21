@@ -10,6 +10,7 @@
  */
 
 import { removeNamespace } from '../../components/pages/connect/helper';
+import { parseJson } from '../../utils/json-utils';
 import { encodeBase64, retrier } from '../../utils/utils';
 import { api } from '../backend-api';
 import {
@@ -863,7 +864,7 @@ function withSecretValues(
 
 function parseConfigJson(jsonText: string): Record<string, unknown> {
   try {
-    return JSON.parse(jsonText);
+    return parseJson<Record<string, unknown>>(jsonText);
   } catch {
     // no op - JSON may be invalid during editing
     return {};

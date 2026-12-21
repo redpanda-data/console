@@ -433,17 +433,15 @@ describe('getUpdateValuesForConnection', () => {
 
       const result = getUpdateValuesForConnection(updated, original);
 
-      expect(result.fieldMaskPaths).toEqual(
-        expect.arrayContaining([
-          'configurations.client_options.metadata_max_age_ms',
-          'configurations.client_options.connection_timeout_ms',
-          'configurations.client_options.retry_backoff_ms',
-          'configurations.client_options.fetch_wait_max_ms',
-          'configurations.client_options.fetch_min_bytes',
-          'configurations.client_options.fetch_max_bytes',
-          'configurations.client_options.fetch_partition_max_bytes',
-        ])
-      );
+      expect(result.fieldMaskPaths).toContainValues([
+        'configurations.client_options.metadata_max_age_ms',
+        'configurations.client_options.connection_timeout_ms',
+        'configurations.client_options.retry_backoff_ms',
+        'configurations.client_options.fetch_wait_max_ms',
+        'configurations.client_options.fetch_min_bytes',
+        'configurations.client_options.fetch_max_bytes',
+        'configurations.client_options.fetch_partition_max_bytes',
+      ]);
       expect(result.fieldMaskPaths).toHaveLength(7);
     });
   });

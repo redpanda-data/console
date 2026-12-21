@@ -34,7 +34,7 @@ rs.mock('config', () => {
       ...actual.config,
       jwt: 'test-jwt',
       restBasePath: '/api',
-      fetch: (...args: unknown[]) => mockFetch(...args),
+      fetch: (...args: unknown[]): unknown => mockFetch(...args),
     },
   };
 });

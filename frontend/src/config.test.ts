@@ -12,6 +12,8 @@
 import { config, createAuthInjectingFetch } from './config';
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
+type BaseFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
 describe('createAuthInjectingFetch', () => {
   const ok = new Response(null, { status: 200 });
   let originalJwt: string | undefined;
@@ -26,7 +28,7 @@ describe('createAuthInjectingFetch', () => {
 
   test('attaches the Bearer token from config.jwt when no Authorization header is present', async () => {
     config.jwt = 'token-123';
-    const baseFetch = mock().mockResolvedValue(ok);
+    const baseFetch = mock<BaseFetch>().mockResolvedValue(ok);
 
     await createAuthInjectingFetch(baseFetch)('/api/schema-registry/subjects/x/versions/latest/validate', {
       method: 'POST',
@@ -36,7 +38,7 @@ describe('createAuthInjectingFetch', () => {
 
     expect(baseFetch).toHaveBeenCalledTimes(1);
     const [input, init] = baseFetch.mock.calls[0];
-    const headers = new Headers(init.headers);
+    const headers = new Headers(init?.headers);
     expect(input).toBe('/api/schema-registry/subjects/x/versions/latest/validate');
     expect(headers.get('Authorization')).toBe('Bearer token-123');
     // existing init is preserved
@@ -46,40 +48,40 @@ describe('createAuthInjectingFetch', () => {
 
   test('does not overwrite an Authorization header a host-provided (V1) fetch already set', async () => {
     config.jwt = 'token-123';
-    const baseFetch = mock().mockResolvedValue(ok);
+    const baseFetch = mock<BaseFetch>().mockResolvedValue(ok);
 
     await createAuthInjectingFetch(baseFetch)('/api/topics', {
       headers: { Authorization: 'Bearer host-token' },
     });
 
-    const headers = new Headers(baseFetch.mock.calls[0][1].headers);
+    const headers = new Headers(baseFetch.mock.calls[0][1]?.headers);
     expect(headers.get('Authorization')).toBe('Bearer host-token');
   });
 
   test('adds no Authorization header when config.jwt is unset (standalone OSS)', async () => {
     config.jwt = undefined;
-    const baseFetch = mock().mockResolvedValue(ok);
+    const baseFetch = mock<BaseFetch>().mockResolvedValue(ok);
 
     await createAuthInjectingFetch(baseFetch)('/api/topics');
 
-    const headers = new Headers(baseFetch.mock.calls[0][1].headers);
+    const headers = new Headers(baseFetch.mock.calls[0][1]?.headers);
     expect(headers.has('Authorization')).toBe(false);
   });
 
   test('reads config.jwt lazily at call time so token refreshes are picked up', async () => {
     config.jwt = 'old-token';
-    const baseFetch = mock().mockResolvedValue(ok);
+    const baseFetch = mock<BaseFetch>().mockResolvedValue(ok);
     const authFetch = createAuthInjectingFetch(baseFetch);
 
     config.jwt = 'refreshed-token';
     await authFetch('/api/topics');
 
-    const headers = new Headers(baseFetch.mock.calls[0][1].headers);
+    const headers = new Headers(baseFetch.mock.calls[0][1]?.headers);
     expect(headers.get('Authorization')).toBe('Bearer refreshed-token');
   });
 });
 
-function expectJsonPostBody(init: RequestInit) {
-  expect(init.method).toBe('POST');
-  expect(init.body).toBe('{}');
+function expectJsonPostBody(init: RequestInit | undefined) {
+  expect(init?.method).toBe('POST');
+  expect(init?.body).toBe('{}');
 }

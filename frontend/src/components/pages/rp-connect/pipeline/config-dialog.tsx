@@ -42,6 +42,8 @@ import { EgressGatewayField } from './egress-gateway-field';
 import { MAX_TASKS, MIN_TASKS } from '../tasks';
 import { toBadgeGroupItems } from '../utils/badge-group-items';
 
+type TagPair = { key: string; value: string };
+
 function TagsField({ readonly }: { readonly?: boolean }) {
   const { control, formState } = useFormContext();
   const tagFields = useFieldArray({ control, name: 'tags' });
@@ -54,7 +56,7 @@ function TagsField({ readonly }: { readonly?: boolean }) {
       control={control}
       name="tags"
       render={({ field }) => {
-        const tags = (field.value ?? []) as Array<{ key: string; value: string }>;
+        const tags = (field.value ?? []) as TagPair[];
         const filtered = tags.filter((t) => t.key);
 
         if (readonly) {
@@ -98,13 +100,13 @@ function TagsField({ readonly }: { readonly?: boolean }) {
         const fieldErrors = rows.map(({ pair }) => {
           const hasKey = pair.key.length > 0;
           const hasValue = pair.value.length > 0;
-          if (!(hasKey || hasValue)) {
-            return;
-          }
-          return {
-            key: !hasKey && hasValue ? 'Key is required' : undefined,
-            value: hasKey && !hasValue ? 'Value is required' : undefined,
-          };
+          // An empty row is not an error; the save drops it.
+          return hasKey || hasValue
+            ? {
+                key: !hasKey && hasValue ? 'Key is required' : undefined,
+                value: hasKey && !hasValue ? 'Value is required' : undefined,
+              }
+            : undefined;
         });
 
         return (
@@ -229,7 +231,7 @@ export function ConfigDialog({ open, onOpenChange, form, mode }: ConfigDialogPro
 
   const onSaveClick = () => {
     // Strip empty tag rows before validation
-    const tags = form.getValues('tags').filter((t: { key: string; value: string }) => t.key !== '' || t.value !== '');
+    const tags = (form.getValues('tags') as TagPair[]).filter((t) => t.key !== '' || t.value !== '');
     form.setValue('tags', tags);
     // Invalid fields report through FormMessage; this catches a resolver or close handler that throws.
     handleSave().catch((error: unknown) => {

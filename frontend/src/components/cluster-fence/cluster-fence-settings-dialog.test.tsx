@@ -16,7 +16,8 @@ import { useState } from 'react';
 import { useClusterFenceStore } from 'stores/cluster-fence-store';
 import { renderWithFileRoutes } from 'test-utils';
 
-const mutate = rs.fn();
+// The dialog calls `mutate(settings, { onSuccess })`; a test runs `onSuccess` to stand in for the save landing.
+const mutate = rs.fn<(variables: unknown, options?: { onSuccess?: () => void }) => void>();
 const mutation = { mutate, reset: rs.fn(), isPending: false, isSuccess: false, error: null as unknown };
 
 rs.mock('react-query/api/cluster-fence', () => {

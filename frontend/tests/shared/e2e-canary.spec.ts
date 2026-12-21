@@ -75,7 +75,7 @@ flaggedTest(
   'sets feature flags before application scripts and retains artifact metadata',
   async ({ page, testInfo, task }) => {
     await page.goto('data:text/html,<script>window.bootFlag=window.__E2E_FEATURE_FLAGS__.TEST_BOOT_FLAG</script>');
-    expect(await page.evaluate(() => Reflect.get(window, 'bootFlag'))).toBe(true);
+    expect(await page.evaluate((): unknown => Reflect.get(window, 'bootFlag'))).toBe(true);
     await testInfo.attach('boot.json', { body: '{"ready":true}', contentType: 'application/json' });
     expect(task.meta.attachments).toEqual([
       { name: 'boot.json', path: testInfo.outputPath('boot.json'), contentType: 'application/json' },

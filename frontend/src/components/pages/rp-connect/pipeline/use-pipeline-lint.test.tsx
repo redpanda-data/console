@@ -22,7 +22,7 @@ rs.mock('hooks/use-debounced-value', () => ({ useDebouncedValue: (v: string) => 
 
 const mockUseLintQuery = rs.fn();
 rs.mock('react-query/api/connect', () => ({
-  useLintPipelineConfigQuery: (...args: unknown[]) => mockUseLintQuery(...args),
+  useLintPipelineConfigQuery: (...args: unknown[]): unknown => mockUseLintQuery(...args),
 }));
 
 const VALID_YAML = 'input:\n  generate: {}\noutput:\n  drop: {}';

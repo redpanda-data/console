@@ -16,9 +16,12 @@ import { renderWithFileRoutes, screen } from 'test-utils';
 
 // Real navigate() resolves once the route commits.
 const mockNavigate = rs.fn(() => Promise.resolve());
-const mockMutateGlobal = rs.fn();
-const mockMutateSubject = rs.fn();
-const mockMutateContext = rs.fn();
+// The page calls `mutate(variables, { onSuccess, onError })`; tests drive those callbacks by hand.
+type MutateCallbacks = { onSuccess: () => void; onError: (error: Error) => void };
+type MockMutate = (variables: unknown, callbacks: MutateCallbacks) => void;
+const mockMutateGlobal = rs.fn<MockMutate>();
+const mockMutateSubject = rs.fn<MockMutate>();
+const mockMutateContext = rs.fn<MockMutate>();
 rs.mock('@tanstack/react-router', () => {
   const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
   return {
@@ -351,8 +354,7 @@ describe('the EditSchemaModePage', () => {
       await user.click(screen.getByTestId('edit-mode-save-btn'));
 
       // Get the onSuccess callback from the mutation call
-      const mutateCall = mockMutateGlobal.mock.calls[0];
-      const callbacks = mutateCall[1];
+      const [, callbacks] = mockMutateGlobal.mock.calls[0];
       callbacks.onSuccess();
 
       expect(toasts).toHaveBeenCalledWith(aToast('success', 'Mode updated to READWRITE'));
@@ -365,8 +367,7 @@ describe('the EditSchemaModePage', () => {
 
       await user.click(screen.getByTestId('edit-mode-save-btn'));
 
-      const mutateCall = mockMutateGlobal.mock.calls[0];
-      const callbacks = mutateCall[1];
+      const [, callbacks] = mockMutateGlobal.mock.calls[0];
       callbacks.onError(new Error('Server error'));
 
       expect(toasts).toHaveBeenCalledWith(

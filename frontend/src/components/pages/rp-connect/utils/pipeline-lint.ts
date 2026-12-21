@@ -263,8 +263,8 @@ function groupHintsByNode(hints: LintHint[], ranges: NodeRange[]): Map<string, L
 
 export function mapLintHintsToNodes(yaml: string, hints: LintHint[]): Map<string, LintHint[]> {
   if (!yaml || hints.length === 0) {
-    return new Map();
+    return new Map<string, LintHint[]>();
   }
   const ranges = nodeLineRangesOrUndefined(yaml);
-  return ranges ? groupHintsByNode(hints, ranges) : new Map();
+  return ranges ? groupHintsByNode(hints, ranges) : new Map<string, LintHint[]>();
 }

@@ -1221,7 +1221,7 @@ output:
       const conditions = layout.rfNodes
         .map((n) => (n.data as { condition?: string }).condition)
         .filter((c): c is string => Boolean(c));
-      expect(conditions).toEqual(expect.arrayContaining(['a == 1', 'a == 2', 'a == 3']));
+      expect(conditions).toContainValues(['a == 1', 'a == 2', 'a == 3']);
     });
   });
 

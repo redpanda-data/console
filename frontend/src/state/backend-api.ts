@@ -163,7 +163,7 @@ import {
 import { appendWithSlackCap, boundedAppend, pruneMapToKeys } from '../utils/bounded-array';
 import { getBuildDate } from '../utils/env';
 import fetchWithTimeout from '../utils/fetch-with-timeout';
-import { toJson } from '../utils/json-utils';
+import { readJson, toJson } from '../utils/json-utils';
 import { LazyMap } from '../utils/lazy-map';
 import { convertListMessageData } from '../utils/message-converters';
 import { compareCodeUnits } from '../utils/string';
@@ -357,8 +357,8 @@ function cachedApiRequest<T>(url: string, force = false): Promise<T> {
 }
 
 export async function handleExpiredLicenseError(r: Response) {
-  const data = await r.json();
-  if (data.message.includes('license expired')) {
+  const data = await readJson<{ message?: unknown }>(r);
+  if (typeof data.message === 'string' && data.message.includes('license expired')) {
     uiState.isUsingDebugUserLogin = true;
     api.userData = {
       canViewConsoleUsers: false,
@@ -2196,7 +2196,7 @@ const _rolesCreator = (set: SetRolesState, get: GetRolesState) => ({
 const useRolesStore = zustandCreate(_rolesCreator);
 
 export const rolesApi = new Proxy<RolesState>({} as RolesState, {
-  get(_, prop: string | symbol) {
+  get(_, prop: string | symbol): unknown {
     return Reflect.get(useRolesStore.getState(), prop);
   },
   set(_, prop: string | symbol, value: unknown) {
@@ -2279,7 +2279,7 @@ const _pipelinesCreator = (set: SetPipelinesState) => ({
 const usePipelinesStore = zustandCreate(_pipelinesCreator);
 
 export const pipelinesApi = new Proxy<PipelinesState>({} as PipelinesState, {
-  get(_, prop: string | symbol) {
+  get(_, prop: string | symbol): unknown {
     return Reflect.get(usePipelinesStore.getState(), prop);
   },
   set(_, prop: string | symbol, value: unknown) {
@@ -2381,7 +2381,7 @@ const _rpcnSecretManagerCreator = (set: SetRpcnSecretManagerState, get: GetRpcnS
 const useRpcnSecretManagerStore = zustandCreate(_rpcnSecretManagerCreator);
 
 export const rpcnSecretManagerApi = new Proxy<RpcnSecretManagerState>({} as RpcnSecretManagerState, {
-  get(_, prop: string | symbol) {
+  get(_, prop: string | symbol): unknown {
     return Reflect.get(useRpcnSecretManagerStore.getState(), prop);
   },
   set(_, prop: string | symbol, value: unknown) {
@@ -2461,7 +2461,7 @@ const _transformsCreator = (set: SetTransformsState) => ({
 const useTransformsStore = zustandCreate(_transformsCreator);
 
 export const transformsApi = new Proxy<TransformsState>({} as TransformsState, {
-  get(_, prop: string | symbol) {
+  get(_, prop: string | symbol): unknown {
     return Reflect.get(useTransformsStore.getState(), prop);
   },
   set(_, prop: string | symbol, value: unknown) {
@@ -2976,7 +2976,7 @@ export {
 };
 
 export const api = new Proxy<apiStoreType>({} as apiStoreType, {
-  get(_, prop: string | symbol) {
+  get(_, prop: string | symbol): unknown {
     const s = useApiStore.getState();
     switch (prop as string) {
       case 'activeRequests':

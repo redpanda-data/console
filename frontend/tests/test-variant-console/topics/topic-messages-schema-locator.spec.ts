@@ -1,3 +1,4 @@
+import { parseJson } from '../../../src/utils/json-utils';
 import type { Locator, Page } from '../../shared/e2e';
 import { expect, test } from '../../shared/e2e';
 import { execRpk, execRpkWithStdin, type HexRecord, produceHexRecord } from '../../shared/rpk.utils';
@@ -75,7 +76,7 @@ async function registerSchema(subject: string, schema: string, context: string):
     `registry schema create ${subject} --schema /dev/stdin --type avro --format json --schema-context ${context}`,
     schema
   );
-  return JSON.parse(output);
+  return parseJson<RegisteredSchema>(output);
 }
 
 function registeredSchema(name: 'order' | 'shipment'): RegisteredSchema {

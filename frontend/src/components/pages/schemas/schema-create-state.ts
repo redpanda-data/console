@@ -4,6 +4,7 @@ import {
   type SchemaRegistryVersionedSchema,
   SchemaType,
 } from '../../../state/rest-interfaces';
+import { parseJson } from '../../../utils/json-utils';
 
 // Regex for extracting record names from schema text
 const JSON_NAME_REGEX = /"name"\s*:\s*"(.*)"/;
@@ -49,7 +50,7 @@ function matchRecordName(schemaText: string, regex: RegExp): string {
 // Avro and JSON schemas carry the record name in a top-level `name` field.
 function jsonRecordName(schemaText: string): string {
   try {
-    const { name } = JSON.parse(schemaText) as { name?: unknown };
+    const { name } = parseJson<{ name?: unknown }>(schemaText);
     if (typeof name === 'string') {
       return name;
     }

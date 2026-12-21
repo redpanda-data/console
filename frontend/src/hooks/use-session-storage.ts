@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react';
+import { parseJson } from 'utils/json-utils';
 
 /**
  * Custom hook for managing session storage state
  */
 
 export const useSessionStorage = <T>(key: string, initialValue?: T) => {
-  const [storedValue, setStoredValue] = useState<T>(() => {
+  // Without a stored value or `initialValue`, the state starts undefined.
+  const [storedValue, setStoredValue] = useState<T | undefined>(() => {
     try {
       const item = sessionStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
+      return item ? parseJson<T>(item) : initialValue;
     } catch (error) {
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.warn(`Error reading from sessionStorage key "${key}":`, error);
@@ -17,7 +19,7 @@ export const useSessionStorage = <T>(key: string, initialValue?: T) => {
   });
 
   const setValue = useCallback(
-    (value: T | ((val: T) => T)) => {
+    (value: T | ((val: T | undefined) => T)) => {
       try {
         const valueToStore = value instanceof Function ? value(storedValue) : value;
         setStoredValue(valueToStore);
