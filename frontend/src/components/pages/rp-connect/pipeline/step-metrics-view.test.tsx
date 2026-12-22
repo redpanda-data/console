@@ -34,7 +34,6 @@ import {
   listQueries,
 } from 'protogen/redpanda/api/dataplane/v1alpha3/observability-ObservabilityService_connectquery';
 import { type ReactNode, useState } from 'react';
-import type { TopicMessage } from 'state/rest-interfaces';
 import { render, screen, waitFor, within } from 'test-utils';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
@@ -47,6 +46,7 @@ import { VisualEditorPanel } from './visual-editor-panel';
 import type { StepBinding } from '../utils/step-metrics';
 
 const DETAILS_RE = /Details/;
+const ERRORS_TAB_RE = /^Errors/;
 
 // React Flow can't measure under Happy DOM: list each card's metrics footer and offer node selection.
 function MockPipelineFlowCanvas(props: {
@@ -89,18 +89,6 @@ rs.mock('components/ui/yaml/yaml-editor', () => ({
 
 rs.mock('react-query/api/secret', () => ({
   useListSecretsQuery: () => ({ data: { secrets: [] } }),
-}));
-
-// The pipeline's latest log lines, as the logs topic serves them.
-let mockLogLines: TopicMessage[] = [];
-rs.mock('react-query/api/logs', () => ({
-  useLogSearch: () => ({
-    messages: mockLogLines,
-    phase: null,
-    error: null,
-    progress: { bytesConsumed: 0, messagesConsumed: 0 },
-    refresh: () => undefined,
-  }),
 }));
 
 // recharts ResponsiveContainer needs measured dimensions.
@@ -229,12 +217,17 @@ function renderView({
   return { instant, range, onNavigateToYaml };
 }
 
+async function openMetrics() {
+  await userEvent.setup().click(await screen.findByRole('tab', { name: 'Metrics' }));
+  return screen.findByTestId('step-metrics-detail');
+}
+
 // Selects proc-1 and returns its metrics section.
 async function selectEnrich(user: ReturnType<typeof userEvent.setup>) {
   renderView();
   await screen.findByText('900 µs end to end | 50/s');
   await user.click(screen.getByText('select-proc1'));
-  return screen.findByTestId('step-metrics-detail');
+  return openMetrics();
 }
 
 describe('per-step metrics on the Visual tab', () => {
@@ -293,13 +286,26 @@ describe('per-step metrics on the Visual tab', () => {
         )
       ).toBeInTheDocument();
     });
+
+    test('opens configuration first without an empty log tab or a trend request', async () => {
+      const user = userEvent.setup();
+      const { range } = renderView();
+      await screen.findByText('900 µs end to end | 50/s');
+      await user.click(screen.getByText('select-proc1'));
+      expect(await screen.findByTestId('node-config-view')).toBeInTheDocument();
+      const tabs = within(screen.getByRole('tablist', { name: 'Node details' }));
+      expect(tabs.getByRole('tab', { name: 'Configuration' })).toHaveAttribute('aria-selected', 'true');
+      expect(tabs.getAllByRole('tab')).toHaveLength(2);
+      expect(range).not.toHaveBeenCalled();
+    });
   });
 
   test('charts the selected step by its own path and label, and opens it in YAML', async () => {
     const user = userEvent.setup();
-    const { onNavigateToYaml, range } = renderView();
-    await screen.findByText('900 µs end to end | 50/s');
-    await user.click(screen.getByText('select-proc1'));
+    const { onNavigateToYaml, range } = renderView({
+      source: { pipeline: deployed(), initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' } },
+    });
+    await openMetrics();
     await waitFor(() => expect(range).toHaveBeenCalled());
     expect(range.mock.calls[0]?.[0]).toMatchObject({
       params: { filters: { path: 'root.pipeline.processors.1', label: 'enrich' } },
@@ -326,6 +332,7 @@ describe('per-step metrics on the Visual tab', () => {
     renderView({
       source: { pipeline: deployed(), initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' } },
     });
+    await openMetrics();
     expect(await screen.findByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
   });
 
@@ -345,12 +352,13 @@ describe('per-step metrics on the Visual tab', () => {
   });
 });
 
-// The poll clock runs on fake timers that still advance by themselves, so a poll passes on demand.
-const enrichLine = (message: string) =>
-  ({
-    timestamp: NOW - 60_000,
-    value: { payload: { level: 'ERROR', message, path: 'root.pipeline.processors.1', label: 'enrich' } },
-  }) as unknown as TopicMessage;
+const enrichLine = (message: string, level = 'ERROR') => ({
+  time: NOW - 60_000,
+  level,
+  message,
+  path: 'root.pipeline.processors.1',
+  label: 'enrich',
+});
 
 const LINKED_PIPELINE = deployed();
 
@@ -382,26 +390,75 @@ describe('logged errors and links on the Visual tab', () => {
     rs.setSystemTime(NOW);
     useCanvasViewPrefs.setState({ metricsDetailsOpen: false });
     return () => {
-      mockLogLines = [];
       rs.useRealTimers();
     };
   });
 
-  test('marks a step that logged errors, and lists them when it is selected', async () => {
-    mockLogLines = [enrichLine('cannot multiply types null'), enrichLine('cannot multiply types null')];
-    await selectEnrich(userEvent.setup());
+  test('opens grouped logs only on request and keeps configuration in reach', async () => {
+    const line = enrichLine('cannot multiply types null');
+    const { range } = renderView({
+      source: {
+        pipeline: deployed(),
+        records: [line, line],
+        initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' },
+      },
+    });
+    const tab = await screen.findByRole('tab', { name: 'Errors 2' });
+    expect(screen.queryByTestId('step-logs-section')).not.toBeInTheDocument();
+    await userEvent.setup().click(tab);
+    expect(range).not.toHaveBeenCalled();
     expect(screen.getByTestId('logs-proc-1')).toHaveTextContent('2');
     expect(screen.queryByTestId('logs-proc-0')).not.toBeInTheDocument();
-    const section = screen.getByTestId('step-logs-section');
-    expect(section).toHaveTextContent('2 errors');
-    expect(section).toHaveTextContent('cannot multiply types null');
+    expect(screen.getByTestId('step-logs-section')).toHaveTextContent('cannot multiply types null');
+    expect(screen.getAllByTestId('step-error-message')).toHaveLength(1);
+  });
+
+  test('shows warnings without labeling them as errors', async () => {
+    renderView({
+      source: {
+        pipeline: deployed(),
+        records: [enrichLine('retrying', 'WARN')],
+        initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' },
+      },
+    });
+    const tabs = within(await screen.findByRole('tablist', { name: 'Node details' }));
+    expect(tabs.queryByRole('tab', { name: ERRORS_TAB_RE })).not.toBeInTheDocument();
+    await userEvent.setup().click(tabs.getByRole('tab', { name: 'Warnings 1' }));
+    expect(screen.getByTestId('step-logs-section')).toHaveTextContent('retrying');
+  });
+
+  test('returns to configuration if a refresh removes the selected log tab', async () => {
+    const source = { pipeline: LINKED_PIPELINE, initialStep: { path: 'root.pipeline.processors.1', label: 'enrich' } };
+    const panel = (records: ReturnType<typeof enrichLine>[]) => (
+      <PipelineEditorProvider>
+        <VisualEditorPanel
+          componentList={{} as ComponentList}
+          components={[]}
+          mode="view"
+          onYamlChange={rs.fn()}
+          stepMetrics={{ ...source, records }}
+          yamlContent={YAML}
+        />
+      </PipelineEditorProvider>
+    );
+    const { rerender } = render(panel([enrichLine('retry failed')]), {
+      transport: buildTransport(STEP_QUERIES).transport,
+    });
+    await userEvent.setup().click(await screen.findByRole('tab', { name: 'Errors 1' }));
+    expect(screen.getByTestId('step-logs-section')).toBeInTheDocument();
+    rerender(panel([]));
+    expect(await screen.findByTestId('node-config-view')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Configuration' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('selects a step linked later too', async () => {
     const user = userEvent.setup();
     render(<Relinking />, { transport: buildTransport(STEP_QUERIES).transport });
+    await openMetrics();
     expect(await screen.findByTestId('step-metrics-share')).toHaveTextContent('≈ 42%');
     await user.click(screen.getByRole('button', { name: 'relink' }));
+    await screen.findByTestId('node-config-view');
+    await openMetrics();
     await waitFor(() => expect(screen.getByTestId('step-metrics-share')).toHaveTextContent('≈ 2%'));
   });
 });
@@ -439,6 +496,7 @@ describe('per-step metrics as the clock moves', () => {
     });
     const startOf = (call?: [ExecuteRangeQueryRequest]) =>
       call?.[0].params?.start ? timestampMs(call[0].params.start) : 0;
+    await openMetrics();
     await waitFor(() => expect(range).toHaveBeenCalled());
     const first = startOf(range.mock.calls[0]);
     expect(first).toBe(NOW - 15 * 60_000);
@@ -463,6 +521,7 @@ describe('the selected step’s trend', () => {
       queryNames: ['connect_step_rates', 'connect_step_latency'],
       source: { pipeline: deployed(), initialStep: enrich },
     });
+    await openMetrics();
     expect(await screen.findByTestId('step-metrics-share')).toBeInTheDocument();
     expect(screen.queryByTestId('step-metrics-trend')).not.toBeInTheDocument();
     expect(range).not.toHaveBeenCalled();
@@ -471,6 +530,7 @@ describe('the selected step’s trend', () => {
   test('keeps the trend start after a mid-minute config update', async () => {
     const age = 5 * 60_000 + 40_000;
     const { range } = renderView({ source: { pipeline: deployed(age), initialStep: enrich } });
+    await openMetrics();
     await waitFor(() => expect(range).toHaveBeenCalled());
     const start = range.mock.calls[0]?.[0].params?.start;
     expect(start && timestampMs(start)).toBe(NOW - age);
@@ -478,6 +538,7 @@ describe('the selected step’s trend', () => {
 
   test('gives its peak for scale', async () => {
     renderView({ source: { pipeline: deployed(), initialStep: enrich } });
+    await openMetrics();
     expect(await screen.findByTestId('step-metrics-trend-peak')).toHaveTextContent('Peak 300 µs');
   });
 
@@ -486,6 +547,7 @@ describe('the selected step’s trend', () => {
       source: { pipeline: deployed(), initialStep: enrich },
       series: [...P99_SERIES, seriesOf({ metric: 'received' }, [0, 0, 0])],
     });
+    await openMetrics();
     expect(await screen.findByText('No messages in the last 15 min.')).toBeInTheDocument();
     expect(screen.queryByTestId('step-metrics-trend-peak')).not.toBeInTheDocument();
   });

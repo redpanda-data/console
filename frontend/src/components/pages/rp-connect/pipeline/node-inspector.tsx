@@ -25,6 +25,7 @@ import {
 } from 'components/redpanda-ui/components/dropdown-menu';
 import { Input } from 'components/redpanda-ui/components/input';
 import { Label } from 'components/redpanda-ui/components/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { YamlEditor } from 'components/ui/yaml/yaml-editor';
 import {
@@ -51,6 +52,7 @@ import { type FieldLintErrors, mapLintHintsToFields, type UnmappedLintHint } fro
 import { formFieldKeys, isCommitShortcut } from './node-config-fields';
 import { ChildItemsList, type InspectorChildItem, NodeConfigForm, PendingEditsBar } from './node-config-form';
 import { ReadOnlyConfig, type ResourceLinks } from './node-config-view';
+import { StepLogsSection } from './pipeline-errors-panel';
 import { StopConditionSection } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema';
@@ -59,6 +61,7 @@ import type { InputEndBehavior } from '../utils/input-end-behavior';
 import type { StopSlot } from '../utils/pipeline-flow-parser';
 import type { StopConditionDraft } from '../utils/read-until';
 import { findConnectComponent } from '../utils/schema';
+import type { StepErrorGroup } from '../utils/step-errors';
 import {
   appendResource,
   buildInsertableComponent,
@@ -135,8 +138,9 @@ type NodeInspectorProps = {
   stop?: { slot: StopSlot; effective: InputEndBehavior; isGroup?: boolean };
   /** Set or clear that stop condition; absent in read-only mode. */
   onSetStopCondition?: (draft: StopConditionDraft | null) => boolean;
-  /** Live metrics of the step (view mode), under the header. */
+  /** Optional views for a deployed step. */
   metricsSection?: ReactNode;
+  stepLogs?: StepErrorGroup;
   /** The resource the node uses, or the nodes using it; selected through `onSelectChild`. */
   resourceLinks?: ResourceLinks;
 };
@@ -530,6 +534,7 @@ function ComponentInspector(props: ComponentInspectorProps) {
         {...props}
         conditionSection={conditionSection}
         header={header}
+        key={nodeIdentity(target, props.nodeId)}
         spec={spec}
         unmappedLint={lintMapping.unmapped}
       />
@@ -585,7 +590,55 @@ function ComponentInspector(props: ComponentInspectorProps) {
   );
 }
 
-// The view lane: header fixed, then one scroll of where messages come in, its metrics and its config.
+// Keep navigation in reach while long configs scroll. Inactive panels unmount, so
+// opening a node doesn't start a trend query or mount the YAML editor in the background.
+function InspectorViews({ config, metrics, logs }: { config: ReactNode; metrics?: ReactNode; logs?: StepErrorGroup }) {
+  if (!(metrics || logs)) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="node-inspector-scroll">
+        {config}
+      </div>
+    );
+  }
+  return (
+    <Tabs className="min-h-0 flex-1" defaultValue="configuration" size="sm">
+      <TabsList aria-label="Node details" className="shrink-0" variant="underline">
+        <TabsTrigger value="configuration" variant="underline">
+          Configuration
+        </TabsTrigger>
+        {metrics ? (
+          <TabsTrigger value="metrics" variant="underline">
+            Metrics
+          </TabsTrigger>
+        ) : null}
+        {logs ? (
+          <TabsTrigger value="logs" variant="underline">
+            <span className="inline-flex items-center gap-1.5">
+              {logs.errors ? 'Errors' : 'Warnings'}
+              <Badge size="sm" tone={logs.errors ? 'destructive' : 'warning'} variant="subtle">
+                {logs.errors || logs.warnings}
+              </Badge>
+            </span>
+          </TabsTrigger>
+        ) : null}
+      </TabsList>
+      <TabsContent className="min-h-0 overflow-y-auto" testId="node-inspector-scroll" value="configuration">
+        {config}
+      </TabsContent>
+      {metrics ? (
+        <TabsContent className="min-h-0 overflow-y-auto" value="metrics">
+          {metrics}
+        </TabsContent>
+      ) : null}
+      {logs ? (
+        <TabsContent className="min-h-0 overflow-y-auto" value="logs">
+          <StepLogsSection group={logs} />
+        </TabsContent>
+      ) : null}
+    </Tabs>
+  );
+}
+
 function ReadOnlyInspector({
   header,
   conditionSection,
@@ -599,32 +652,29 @@ function ReadOnlyInspector({
   spec?: ConnectComponentSpec;
 }) {
   const { stop, componentName } = props;
+  const config = (
+    <div>
+      {unmappedLint.length > 0 ? <InspectorLintErrors hints={unmappedLint} /> : null}
+      {props.deprecations?.length ? <DeprecatedComponentBanner messages={props.deprecations} /> : null}
+      {conditionSection}
+      {stop ? (
+        <StopConditionSection effective={stop.effective} isGroup={stop.isGroup} name={componentName} slot={stop.slot} />
+      ) : null}
+      <ReadOnlyConfig
+        childItems={props.childItems}
+        component={props.component}
+        componentName={componentName}
+        kind={targetComponentType(props.target)}
+        onSelectChild={props.onSelectChild}
+        resourceLinks={props.resourceLinks}
+        spec={spec}
+      />
+    </div>
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="node-inspector-scroll">
-        {unmappedLint.length > 0 ? <InspectorLintErrors hints={unmappedLint} /> : null}
-        {props.deprecations?.length ? <DeprecatedComponentBanner messages={props.deprecations} /> : null}
-        {conditionSection}
-        {props.metricsSection}
-        {stop ? (
-          <StopConditionSection
-            effective={stop.effective}
-            isGroup={stop.isGroup}
-            name={componentName}
-            slot={stop.slot}
-          />
-        ) : null}
-        <ReadOnlyConfig
-          childItems={props.childItems}
-          component={props.component}
-          componentName={componentName}
-          kind={targetComponentType(props.target)}
-          onSelectChild={props.onSelectChild}
-          resourceLinks={props.resourceLinks}
-          spec={spec}
-        />
-      </div>
+      <InspectorViews config={config} logs={props.stepLogs} metrics={props.metricsSection} />
     </div>
   );
 }
@@ -1069,21 +1119,17 @@ const InspectorHeader = ({
   label?: string;
 }) => (
   <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
-    <ConnectorLogo className="size-6 shrink-0" fallback={Box} name={componentName as ComponentName} />
-    <div className="flex min-w-0 flex-col">
-      <span className="text-body-sm font-medium tracking-wide text-muted-foreground uppercase">
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border">
+      <ConnectorLogo className="size-5" fallback={Box} name={componentName as ComponentName} />
+    </span>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <ElementTooltip content={label || componentName}>
+        <span className="truncate text-base font-semibold">{label || componentName}</span>
+      </ElementTooltip>
+      <span className="truncate text-body-sm text-muted-foreground">
+        {label ? `${componentName} · ` : ''}
         {kindLabel}
         {typeof usedByCount === 'number' ? ` · used by ${pluralizeWithNumber(usedByCount, 'node')}` : ''}
-      </span>
-      <span className="flex min-w-0 items-center gap-2">
-        <ElementTooltip content={componentName}>
-          <span className="min-w-0 truncate text-body font-semibold">{componentName}</span>
-        </ElementTooltip>
-        {label ? (
-          <Badge className="max-w-[50%] min-w-0 shrink" size="sm" tone="informative" variant="subtle">
-            <span className="truncate">{label}</span>
-          </Badge>
-        ) : null}
       </span>
     </div>
     {/* Muted actions: the `current-ghost` buttons take this group's ink. */}

@@ -62,6 +62,10 @@ function levelOf(level: string | undefined): StepLogLevel | undefined {
   return upper === 'WARN' || upper === 'WARNING' ? 'warn' : undefined;
 }
 
+export function isErrorRecord(record: StepLogRecord): boolean {
+  return levelOf(record.level) === 'error' && Boolean(record.message?.trim());
+}
+
 // Lines that differ only in numbers or ids ("offset 12", "offset 13") say the same thing.
 const VARYING = /\b(?:[0-9a-f]{8}-[0-9a-f-]{27,}|0x[0-9a-f]+|\d+(?:\.\d+)?)\b/gi;
 const messageKey = (level: StepLogLevel, text: string): string => `${level}\u0000${text.replace(VARYING, '#')}`;

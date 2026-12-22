@@ -13,11 +13,12 @@ import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from 'components/redpanda-ui/components/tooltip';
+import type { ComponentProps } from 'react';
 import type { TopicMessage } from 'state/rest-interfaces';
 import { render, screen, within } from 'test-utils';
 
 import { PipelineErrorsPanel } from './pipeline-errors-panel';
-import { STEP_ERRORS_POLL_MS } from './use-step-errors';
+import { STEP_ERRORS_POLL_MS, useStepLogHistory } from './use-step-errors';
 
 type LogSearch = {
   messages: TopicMessage[];
@@ -64,9 +65,14 @@ const LINES = [
   logLine({ level: 'INFO', message: 'started', path: 'root.input' }),
 ];
 
+function TestPanel(props: Omit<ComponentProps<typeof PipelineErrorsPanel>, 'logs'>) {
+  const logs = useStepLogHistory(props.pipeline.id, true);
+  return <PipelineErrorsPanel {...props} logs={logs} />;
+}
+
 const panel = (onOpenStep?: () => void) => (
   <TooltipProvider delayDuration={0}>
-    <PipelineErrorsPanel onOpenStep={onOpenStep} pipeline={{ id: 'p1', configYaml: YAML }} />
+    <TestPanel onOpenStep={onOpenStep} pipeline={{ id: 'p1', configYaml: YAML }} />
   </TooltipProvider>
 );
 
@@ -105,10 +111,7 @@ describe('the Errors tab', () => {
     mockLogs.messages = [logLine(payload, NOW - 1), logLine(payload, NOW)];
     render(
       <TooltipProvider>
-        <PipelineErrorsPanel
-          onOpenStep={rs.fn()}
-          pipeline={{ id: 'p1', configYaml: YAML, updateTime: timestampFromMs(NOW) }}
-        />
+        <TestPanel onOpenStep={rs.fn()} pipeline={{ id: 'p1', configYaml: YAML, updateTime: timestampFromMs(NOW) }} />
       </TooltipProvider>
     );
     const groups = screen.getAllByTestId('step-error-group');

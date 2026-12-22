@@ -1392,6 +1392,17 @@ type InspectorRailProps = Pick<VisualEditorPanelProps, 'yamlContent' | 'onYamlCh
   metrics: StepMetricsView;
 };
 
+function stepInspectorViews(view: StepMetricsView, nodeId: string) {
+  if (!view.shown) {
+    return {};
+  }
+  const binding = view.state.bindings.get(nodeId);
+  return {
+    metricsSection: binding ? <StepMetricsInspectorSection binding={binding} view={view} /> : undefined,
+    stepLogs: view.errors.byNode.get(nodeId),
+  };
+}
+
 // Inspector rail. Animate its width (not a transform) so the canvas and its right-anchored
 // minimap/zoom controls glide in lockstep instead of snapping.
 function InspectorRail({
@@ -1430,13 +1441,13 @@ function InspectorRail({
           {/* min-width clips the content instead of reflowing it while the rail width animates. */}
           <div className="absolute inset-0 flex min-w-[24rem] flex-col overflow-hidden border-l border-border bg-background">
             <NodeInspector
+              {...stepInspectorViews(metrics, selected.id)}
               caseTarget={selected.caseTarget}
               childItems={overview.childItems}
               commitRef={isEditing ? commitRef : undefined}
               components={components}
               deprecations={overview.deprecationsByNode.get(selected.id)}
               lintHints={overview.lintByNode.get(selected.id)}
-              metricsSection={<StepMetricsInspectorSection nodeId={selected.id} view={metrics} />}
               nodeId={selected.id}
               onAddTopic={isEditing ? onAddTopic : undefined}
               onApply={onYamlChange}

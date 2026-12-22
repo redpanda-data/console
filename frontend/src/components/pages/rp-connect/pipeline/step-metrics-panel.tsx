@@ -34,7 +34,6 @@ import { Area, AreaChart, XAxis, YAxis } from 'recharts';
 import type { TimeRange } from 'utils/time-range';
 
 import { useCanvasViewPrefs } from './canvas-view-prefs';
-import { StepLogsSection } from './pipeline-errors-panel';
 import type { CanvasStepMetrics } from './pipeline-flow-canvas';
 import { stepLink } from './step-link';
 import type { CardStepMetrics } from './step-metrics-card';
@@ -48,6 +47,7 @@ import {
   useStepSeries,
 } from './use-step-metrics';
 import type { PipelineFlowNode } from '../utils/pipeline-flow-parser';
+import type { StepLogRecord } from '../utils/step-errors';
 import {
   edgeRate,
   edgeWidth,
@@ -498,13 +498,23 @@ function splitCells(
   return { headline: cells.filter(leads), detail: cells.filter((cell) => !leads(cell)) };
 }
 
-const StatGrid = ({ cells, columns = 3 }: { cells: StatCell[]; columns?: number }) => (
-  <dl className="grid gap-x-3 gap-y-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+const StatGrid = ({ cells, headline }: { cells: StatCell[]; headline?: boolean }) => (
+  <dl
+    className={cn(
+      'grid gap-x-3',
+      headline ? 'gap-y-4' : 'gap-y-2',
+      headline && cells.length !== 3 ? 'grid-cols-2' : 'grid-cols-3'
+    )}
+  >
     {cells.map((cell) => (
       <div className="flex min-w-0 flex-col gap-0.5" key={cell.label}>
-        <dt className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{cell.label}</dt>
+        <dt className="text-body-sm text-muted-foreground">{cell.label}</dt>
         <dd
-          className={cn('truncate text-body font-semibold tabular-nums', cell.tone === 'error' && 'text-destructive')}
+          className={cn(
+            'font-semibold tabular-nums',
+            headline ? 'text-lg' : 'text-body',
+            cell.tone === 'error' && 'text-destructive'
+          )}
         >
           {cell.value}
         </dd>
@@ -563,7 +573,7 @@ function Sparkline({
   const id = useId().replaceAll(':', '');
   const color = tone === 'error' ? 'var(--color-destructive)' : 'var(--color-primary)';
   return (
-    <ChartContainer className="aspect-auto h-12 w-full" config={sparkConfig}>
+    <ChartContainer className="aspect-auto h-24 w-full" config={sparkConfig}>
       <AreaChart data={withGaps(points)} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id={`spark-${id}`} x1="0" x2="0" y1="0" y2="1">
@@ -616,11 +626,11 @@ function trendPoints(
   return { points: series.pick(FLOW_SERIES[kindOf(m.binding)] ?? 'received'), format: formatRate };
 }
 
-function trendTitle(settings: StepMetricsSettings, seconds: number, m: StepMetrics): string {
+function trendTitle(settings: StepMetricsSettings, m: StepMetrics): string {
   const prefix = settings.mode === 'latency' ? `${percentileLabel(settings.percentile)} ` : '';
   const label =
     settings.mode === 'throughput' && kindOf(m.binding) === 'cache' ? 'calls per second' : SERIES_LABEL[settings.mode];
-  return `${prefix}${label}, last ${formatWindow(seconds)}`;
+  return `${prefix}${label}`;
 }
 
 type Trend = ReturnType<typeof trendPoints> & { peak?: string; empty?: string };
@@ -681,12 +691,21 @@ function TrendBody({
     return <p className="text-body-sm text-destructive">Could not load the trend.</p>;
   }
   if (!trend) {
-    return <div className="h-12 rounded bg-surface-subtle motion-safe:animate-pulse" />;
+    return <div className="h-24 rounded bg-surface-subtle motion-safe:animate-pulse" />;
   }
   if (trend.empty || trend.points.length < 2) {
     return <p className="text-body-sm text-muted-foreground">{trend.empty ?? 'Not enough data in the window yet.'}</p>;
   }
-  return <Sparkline format={trend.format} points={trend.points} range={series.range} tone={tone} />;
+  return (
+    <>
+      <Sparkline format={trend.format} points={trend.points} range={series.range} tone={tone} />
+      <div className="flex justify-between text-body-sm text-muted-foreground tabular-nums">
+        {series.range.map((time) => (
+          <span key={time}>{new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        ))}
+      </div>
+    </>
+  );
 }
 
 function StepTrend({
@@ -712,7 +731,7 @@ function StepTrend({
   return (
     <div className="flex flex-col gap-1" data-testid="step-metrics-trend">
       <div className="flex items-baseline justify-between gap-2 text-body-sm text-muted-foreground">
-        <span className="first-letter:uppercase">{trendTitle(settings, state.window.seconds, m)}</span>
+        <span className="font-medium text-foreground first-letter:uppercase">{trendTitle(settings, m)}</span>
         {trend?.peak ? (
           <span className="shrink-0 tabular-nums" data-testid="step-metrics-trend-peak">
             Peak <span className="text-foreground">{trend.peak}</span>
@@ -838,10 +857,12 @@ function detailNotes(m: StepMetrics, model: StepMetricsModel, settings: StepMetr
 function DetailHeader({ seconds, link }: { seconds: number; link?: string }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
-        Metrics · last {formatWindow(seconds)}
-      </h3>
-      {link ? <CopyButton aria-label="Copy link to this step" content={link} size="icon-xs" variant="ghost" /> : null}
+      <h3 className="text-body font-medium">Last {formatWindow(seconds)}</h3>
+      {link ? (
+        <CopyButton content={link} size="sm" variant="ghost">
+          Copy step link
+        </CopyButton>
+      ) : null}
     </div>
   );
 }
@@ -970,15 +991,11 @@ export function StepMetricsDetail({
       ? splitCells(statCells(metrics, model.replicas), settings.percentile, metrics.binding.role)
       : undefined;
   return (
-    <section
-      aria-label="Step metrics"
-      className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3"
-      data-testid="step-metrics-detail"
-    >
+    <section aria-label="Step metrics" className="flex flex-col gap-5 p-4" data-testid="step-metrics-detail">
       <DetailHeader link={link} seconds={state.window.seconds} />
       {metrics && model && cells ? (
         <>
-          <StatGrid cells={cells.headline} columns={Math.max(3, cells.headline.length)} />
+          <StatGrid cells={cells.headline} headline />
           <ShareBar m={metrics} model={model} percentile={settings.percentile} />
           {routes ? <SwitchRoutes routes={routes} /> : null}
           {state.hasSeries ? (
@@ -1011,6 +1028,7 @@ export function StepMetricsDetail({
 /** A deployed pipeline whose Visual tab shows per-step metrics. */
 export type StepMetricsSource = {
   pipeline: Pick<Pipeline, 'id' | 'updateTime'>;
+  records?: StepLogRecord[];
   /** The step a shared link points at, selected once its node is known. */
   initialStep?: { path: string; label?: string };
 };
@@ -1035,11 +1053,10 @@ export function useStepMetricsView({
   const canvas = useCanvasStepMetrics(state, settings);
   const shown = active && state.available === true;
   const errors = useStepErrors({
-    pipelineId: source?.pipeline.id ?? '',
+    records: shown ? source?.records : undefined,
     bindings: state.bindings,
     sinceMs: state.sinceMs,
     nodes,
-    enabled: shown,
   });
   const withLogs = useMemo(() => (canvas ? { ...canvas, logs: errors.byNode } : undefined), [canvas, errors.byNode]);
   return {
@@ -1058,24 +1075,17 @@ export function useStepMetricsView({
 export type StepMetricsView = ReturnType<typeof useStepMetricsView>;
 
 /** The inspector section for the selected node, when it has metrics. */
-export function StepMetricsInspectorSection({ view, nodeId }: { view: StepMetricsView; nodeId: string }) {
-  const binding = view.state.bindings.get(nodeId);
-  if (!(view.shown && binding)) {
-    return null;
-  }
+export function StepMetricsInspectorSection({ view, binding }: { view: StepMetricsView; binding: StepBinding }) {
+  const { nodeId } = binding;
   const { model } = view.state;
-  const logged = view.errors.byNode.get(nodeId);
   return (
-    <>
-      {logged ? <StepLogsSection group={logged} /> : null}
-      <StepMetricsDetail
-        link={stepLink(binding, window.location.href)}
-        metrics={model?.byNode.get(nodeId)}
-        pipelineId={view.pipelineId}
-        routes={model ? switchRoutes(nodeId, view.nodes, model) : undefined}
-        settings={view.settings}
-        state={view.state}
-      />
-    </>
+    <StepMetricsDetail
+      link={stepLink(binding, window.location.href)}
+      metrics={model?.byNode.get(nodeId)}
+      pipelineId={view.pipelineId}
+      routes={model ? switchRoutes(nodeId, view.nodes, model) : undefined}
+      settings={view.settings}
+      state={view.state}
+    />
   );
 }

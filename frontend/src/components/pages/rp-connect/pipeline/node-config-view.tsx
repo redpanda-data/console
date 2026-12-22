@@ -10,13 +10,13 @@
  */
 
 import { ElementTooltip } from 'components/misc/element-tooltip';
-import { Tabs, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
+import { Button } from 'components/redpanda-ui/components/button';
 import { cn } from 'components/redpanda-ui/lib/utils';
 import { YamlEditor } from 'components/ui/yaml/yaml-editor';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, CodeXml, List } from 'lucide-react';
 import { useId, useMemo } from 'react';
 
-import { type ConfigViewMode, useCanvasViewPrefs } from './canvas-view-prefs';
+import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { ChildItemsList, type InspectorChildItem } from './node-config-form';
 import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema';
 import {
@@ -30,7 +30,7 @@ import {
 import { resourceKindForFieldName } from '../utils/yaml';
 
 const CODE_BLOCK =
-  'max-h-48 overflow-auto rounded-md border border-border bg-surface-subtle px-2 py-1.5 font-mono text-2xs leading-relaxed break-words whitespace-pre-wrap';
+  'max-h-48 overflow-auto rounded-md border border-border bg-surface-subtle/30 px-3 py-2 font-mono text-body-sm leading-relaxed break-words whitespace-pre-wrap';
 
 // Monaco's line at the editor's 12px font, plus its top padding and a little room below.
 const YAML_LINE_PX = 18;
@@ -166,9 +166,9 @@ const ConfigRowView = ({ row, muted, link }: { row: ConfigRow; muted?: boolean; 
   );
 };
 
-const CONFIG_GRID = 'grid grid-cols-[fit-content(45%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5';
+const CONFIG_GRID = 'grid grid-cols-[fit-content(45%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3';
 // Spans a CONFIG_GRID, so its sections share one pair of columns.
-const CONFIG_SUBGRID = 'col-span-2 grid grid-cols-subgrid items-baseline gap-y-1.5';
+const CONFIG_SUBGRID = 'col-span-2 grid grid-cols-subgrid items-baseline gap-y-3';
 
 // The defaults shown in a group: advanced ones only on request.
 function useShownDefaults(defaults: ConfigDefault[]): ConfigDefault[] {
@@ -216,11 +216,10 @@ function ConfigDefaults({ defaults }: { defaults: ConfigDefault[] }) {
   const advanced = defaults.filter((field) => field.advanced);
   const basic = defaults.filter((field) => !field.advanced);
   if (defaults.length === 0) {
-    return <p className="col-span-2 text-2xs text-muted-foreground">Fields not listed use their defaults.</p>;
+    return null;
   }
   return (
-    <div className={cn(CONFIG_SUBGRID, 'gap-y-2 border-t border-border pt-3')} data-testid="config-defaults">
-      <h4 className="col-span-2 text-2xs font-medium text-muted-foreground">Defaults</h4>
+    <div className={CONFIG_SUBGRID} data-testid="config-defaults">
       {basic.length > 0 ? <DefaultRows rows={basic} /> : null}
       {advanced.length > 0 ? (
         <button
@@ -261,13 +260,24 @@ function ConfigFields({ view, hasChildList, link }: { view: ConfigView; hasChild
     return hasChildList ? null : <p className="text-body-sm text-muted-foreground">{NOTHING_SET}</p>;
   }
   return (
-    <div className={cn(CONFIG_GRID, 'gap-y-3')}>
+    <div className={CONFIG_GRID}>
       {rows.length > 0 ? (
         <ConfigRows link={link} rows={rows} subgrid />
       ) : (
         <p className="col-span-2 text-body-sm text-muted-foreground">Nothing set: it runs with these defaults.</p>
       )}
-      <ConfigDefaults defaults={defaults} />
+      {rows.length > 0 && defaults.length > 0 ? (
+        <details className="col-span-2 border-t border-border pt-3">
+          <summary className="cursor-pointer text-body-sm font-medium text-muted-foreground hover:text-foreground">
+            Defaults · {defaults.length}
+          </summary>
+          <div className={cn(CONFIG_GRID, 'pt-3')}>
+            <ConfigDefaults defaults={defaults} />
+          </div>
+        </details>
+      ) : (
+        <ConfigDefaults defaults={defaults} />
+      )}
     </div>
   );
 }
@@ -325,13 +335,18 @@ export function ReadOnlyConfig({
   return (
     <section aria-label="Configuration" className="flex flex-col gap-3 px-4 py-3" data-testid="node-config-view">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">Configuration</h3>
-        <Tabs onValueChange={(next) => setMode(next as ConfigViewMode)} value={mode}>
-          <TabsList aria-label="Show configuration as" className="h-8">
-            <TabsTrigger value="fields">Fields</TabsTrigger>
-            <TabsTrigger value="yaml">YAML</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <h3 className="text-body font-medium">{mode === 'fields' ? 'Fields' : 'YAML'}</h3>
+        <Button onClick={() => setMode(mode === 'fields' ? 'yaml' : 'fields')} size="sm" variant="ghost">
+          {mode === 'fields' ? (
+            <>
+              <CodeXml /> YAML
+            </>
+          ) : (
+            <>
+              <List /> Fields
+            </>
+          )}
+        </Button>
       </div>
       {mode === 'yaml' ? (
         <ConfigYaml text={componentConfigYaml(component, componentName, spec)} />

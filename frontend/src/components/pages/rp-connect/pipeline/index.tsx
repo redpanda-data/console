@@ -105,6 +105,7 @@ import { usePipelineSave } from './use-pipeline-save';
 import { useSaveHotkey } from './use-save-hotkey';
 import { useSlashCommand } from './use-slash-command';
 import { takeStartLintHints } from './use-start-draft';
+import { useStepLogHistory } from './use-step-errors';
 import { VisualEditorPanel } from './visual-editor-panel';
 import { AddConnectorDialog } from '../onboarding/add-connector-dialog';
 import { AddConnectorsCard } from '../onboarding/add-connectors-card';
@@ -1556,6 +1557,15 @@ function useLaneCorrections({
   }, [isEditChangesLane, hasUnsavedChanges, setActiveEditLane]);
 }
 
+function useLaneLogs(config: PipelinePageConfig, { pipeline, editingDraft }: PipelineServerData, lane: ViewLane) {
+  const enabled =
+    config.mode === 'view' && config.isVisualEditorEnabled && config.isStepMetricsEnabled && !editingDraft;
+  // The Monitor already reads the same history. Only poll while looking at step health.
+  const logs = useStepLogHistory(enabled ? pipeline?.id : undefined, lane === 'visual' || lane === 'errors');
+  // Keep an open error list stable when a refresh clears it.
+  return { logs, showErrors: enabled && (logs.hasErrors || lane === 'errors') };
+}
+
 /** The editor surface's lanes: the tab strip, which one is showing, and moving between them. */
 function usePipelineLanes({
   config,
@@ -1595,13 +1605,14 @@ function usePipelineLanes({
   );
 
   const { pipeline, editingDraft } = server;
+  const { logs, showErrors } = useLaneLogs(config, server, editorState.activeViewLane);
   const lanes = useMemo<LaneTab[]>(() => {
     if (mode === 'view') {
       return pipeline
         ? viewLaneTabs({
             editingDraft,
             isVisualEditorEnabled,
-            isErrorsLaneEnabled: config.isStepMetricsEnabled,
+            isErrorsLaneEnabled: showErrors,
             goToYamlNode,
             setActiveViewLane,
           })
@@ -1620,7 +1631,7 @@ function usePipelineLanes({
     pipeline,
     editingDraft,
     isVisualEditorEnabled,
-    config.isStepMetricsEnabled,
+    showErrors,
     goToYamlNode,
     setActiveViewLane,
     setActiveEditLane,
@@ -1637,6 +1648,7 @@ function usePipelineLanes({
   });
   return {
     ...layout,
+    logs,
     lanes,
     goToYamlNode,
     tipsContext: tipsContextForLane(mode === 'view', editorState.activeViewLane, editorState.activeEditLane),
@@ -1829,9 +1841,9 @@ function PipelineLaneTabs({
 }
 
 // Per-step metrics for a deployed pipeline's Visual tab; a draft has never run, so it has none.
-function stepMetricsSourceOf({ config, server }: PipelinePageModel): StepMetricsSource | undefined {
+function stepMetricsSourceOf({ config, server, lanes }: PipelinePageModel): StepMetricsSource | undefined {
   return config.isStepMetricsEnabled && server.pipeline && !server.editingDraft
-    ? { pipeline: server.pipeline, initialStep: config.linkedStep }
+    ? { pipeline: server.pipeline, initialStep: config.linkedStep, records: lanes.logs.records }
     : undefined;
 }
 
@@ -1874,7 +1886,7 @@ function ErrorsLane({ page }: { page: PipelinePageModel }) {
   ) {
     return null;
   }
-  return <PipelineErrorsPanel onOpenStep={openStep} pipeline={server.pipeline} />;
+  return <PipelineErrorsPanel logs={page.lanes.logs} onOpenStep={openStep} pipeline={server.pipeline} />;
 }
 
 function PipelineLaneContent({ page }: { page: PipelinePageModel }) {

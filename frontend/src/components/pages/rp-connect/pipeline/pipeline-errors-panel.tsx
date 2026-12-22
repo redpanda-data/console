@@ -31,7 +31,7 @@ import type { Pipeline } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { useMemo } from 'react';
 
 import { relativeAgeLabel } from './draft-copy';
-import { type StepErrors, useStepErrors } from './use-step-errors';
+import { type StepLogHistory, useStepErrors } from './use-step-errors';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import { type PipelineFlowNode, parsePipelineFlowTree } from '../utils/pipeline-flow-parser';
 import { errorCountText, type StepErrorGroup, type StepLogMessage } from '../utils/step-errors';
@@ -126,34 +126,37 @@ function StepErrorItem({
   );
 }
 
-/** How many of a step's distinct messages its inspector shows. */
-const INSPECTOR_MESSAGES_SHOWN = 3;
-
-/** The inspector's view of a step's latest error and warning log lines. */
+/** The inspector has room for all distinct messages, including warnings. */
 export function StepLogsSection({ group }: { group: StepErrorGroup }) {
-  const hidden = group.messages.length - INSPECTOR_MESSAGES_SHOWN;
   return (
-    <section
-      aria-label="Recent log errors"
-      className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-3"
-      data-testid="step-logs-section"
-    >
-      <div className="flex items-center gap-2">
-        <h4 className="text-body-sm font-medium">Recent log errors</h4>
-        <Badge size="sm" tone={group.errors > 0 ? 'destructive' : 'warning'} variant="subtle">
-          {errorCountText(group)}
-        </Badge>
-      </div>
+    <section aria-label="Recent logs" className="p-4" data-testid="step-logs-section">
+      <h3 className="text-body font-medium">
+        Recent logs <span className="font-normal text-muted-foreground">· {errorCountText(group)}</span>
+      </h3>
       <ul className="divide-y divide-border/60">
-        {group.messages.slice(0, INSPECTOR_MESSAGES_SHOWN).map((message) => (
-          <MessageRow key={`${message.level}-${message.text}`} message={message} />
+        {group.messages.map((message) => (
+          <li
+            className="flex flex-col gap-2 py-4"
+            data-testid="step-error-message"
+            key={`${message.level}-${message.text}`}
+          >
+            <div className="flex items-center gap-2 text-body-sm">
+              <Badge size="sm" tone={LEVEL_TONE[message.level]} variant="subtle">
+                {LEVEL_LABEL[message.level]}
+              </Badge>
+              {message.count > 1 ? <span className="text-muted-foreground">×{message.count}</span> : null}
+              <time
+                aria-label={new Date(message.lastTime).toLocaleString()}
+                className="ml-auto text-muted-foreground tabular-nums"
+                dateTime={new Date(message.lastTime).toISOString()}
+              >
+                {relativeAgeLabel(message.lastTime)}
+              </time>
+            </div>
+            <p className="font-mono text-body-sm wrap-anywhere whitespace-pre-wrap">{message.text}</p>
+          </li>
         ))}
       </ul>
-      {hidden > 0 ? (
-        <p className="text-body-sm text-muted-foreground">
-          {hidden} more {hidden === 1 ? 'message' : 'messages'} in the Errors tab
-        </p>
-      ) : null}
     </section>
   );
 }
@@ -163,7 +166,7 @@ function ErrorsBody({
   nodes,
   onOpenStep,
 }: {
-  errors: StepErrors;
+  errors: ReturnType<typeof useStepErrors> & StepLogHistory;
   nodes: PipelineFlowNode[];
   onOpenStep?: (binding: StepBinding) => void;
 }) {
@@ -210,9 +213,11 @@ function ErrorsBody({
 
 /** The Errors tab: the pipeline's latest error and warning logs, by the step they came from. */
 export function PipelineErrorsPanel({
+  logs,
   pipeline,
   onOpenStep,
 }: {
+  logs: StepLogHistory;
   pipeline: Pick<Pipeline, 'id' | 'configYaml' | 'updateTime'>;
   /** Opens the Visual tab with the step selected. */
   onOpenStep?: (binding: StepBinding) => void;
@@ -220,11 +225,10 @@ export function PipelineErrorsPanel({
   const { nodes } = useMemo(() => parsePipelineFlowTree(pipeline.configYaml), [pipeline.configYaml]);
   const bindings = useMemo(() => bindStepMetrics(pipeline.configYaml, nodes), [pipeline.configYaml, nodes]);
   const errors = useStepErrors({
-    pipelineId: pipeline.id,
+    records: logs.records,
     sinceMs: pipeline.updateTime && timestampMs(pipeline.updateTime),
     bindings,
     nodes,
-    enabled: true,
   });
   return (
     <div className="flex flex-col gap-4 p-6" data-testid="pipeline-errors-panel">
@@ -234,10 +238,10 @@ export function PipelineErrorsPanel({
           From the latest log lines, by the step that logged them
         </span>
         <span className="ml-auto flex">
-          <RefreshButton loading={errors.searching} onClick={errors.refresh} size="icon-sm" />
+          <RefreshButton loading={logs.searching} onClick={logs.refresh} size="icon-sm" />
         </span>
       </div>
-      <ErrorsBody errors={errors} nodes={nodes} onOpenStep={onOpenStep} />
+      <ErrorsBody errors={{ ...errors, ...logs }} nodes={nodes} onOpenStep={onOpenStep} />
     </div>
   );
 }

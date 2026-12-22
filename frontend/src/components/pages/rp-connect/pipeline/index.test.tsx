@@ -1184,7 +1184,7 @@ describe('the PipelinePage', () => {
 
     describe('the Errors lane', () => {
       // A view page with per-step metrics on, whose logs hold one error from the output.
-      const renderWithLoggedError = () => {
+      const renderWithLoggedError = (level = 'ERROR') => {
         mockUsePipelineMode.mockReturnValue({ mode: 'view', pipelineId: 'test-pipeline' });
         mockIsFeatureFlagEnabled.mockImplementation(
           (flag: string) =>
@@ -1193,7 +1193,7 @@ describe('the PipelinePage', () => {
         mockIsEmbedded.mockReturnValue(true);
         mockNavigate.mockImplementation(() => Promise.resolve());
         mockLogLines = [
-          { timestamp: 1000, value: { payload: { level: 'ERROR', message: 'write failed', path: 'root.output' } } },
+          { timestamp: 1000, value: { payload: { level, message: 'write failed', path: 'root.output' } } },
         ];
         render(<PipelinePage />, { transport: createTransport() });
       };
@@ -1201,6 +1201,12 @@ describe('the PipelinePage', () => {
       afterEach(() => {
         mockLogLines = [];
         mockNavigate.mockReset();
+      });
+
+      it('omits Errors when the latest logs contain only warnings', async () => {
+        renderWithLoggedError('WARN');
+        await screen.findByRole('tab', { name: 'Visual' });
+        expect(screen.queryByRole('tab', { name: 'Errors' })).not.toBeInTheDocument();
       });
 
       it('lists logged errors by step, and opens one on the Visual lane', async () => {

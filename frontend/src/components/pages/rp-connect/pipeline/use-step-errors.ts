@@ -15,7 +15,13 @@ import { useLogSearch } from 'react-query/api/logs';
 import type { TopicMessage } from 'state/rest-interfaces';
 
 import type { PipelineFlowNode } from '../utils/pipeline-flow-parser';
-import { groupStepErrors, logNodeIndex, type StepErrorGroup, type StepLogRecord } from '../utils/step-errors';
+import {
+  groupStepErrors,
+  isErrorRecord,
+  logNodeIndex,
+  type StepErrorGroup,
+  type StepLogRecord,
+} from '../utils/step-errors';
 import type { StepBinding } from '../utils/step-metrics';
 
 /** How often the latest logs are read again while they show. */
@@ -35,19 +41,6 @@ function logRecordOf(message: TopicMessage): StepLogRecord {
   };
 }
 
-export type StepErrors = {
-  /** Steps with errors first. */
-  groups: StepErrorGroup[];
-  byNode: ReadonlyMap<string, StepErrorGroup>;
-  bindings: ReadonlyMap<string, StepBinding>;
-  /** Reading the logs. */
-  searching: boolean;
-  /** No read has finished yet, so an empty list means nothing yet. */
-  loading: boolean;
-  error: string | null;
-  refresh: () => void;
-};
-
 // Reads again every STEP_ERRORS_POLL_MS while enabled.
 function usePoll(enabled: boolean, refresh: () => void) {
   useEffect(() => {
@@ -59,40 +52,48 @@ function usePoll(enabled: boolean, refresh: () => void) {
   }, [enabled, refresh]);
 }
 
-/** The pipeline's latest error and warning log lines, by the canvas node they came from. */
-export function useStepErrors({
-  pipelineId,
-  sinceMs,
-  bindings,
-  nodes,
-  enabled,
-}: {
-  pipelineId: string;
-  sinceMs?: number;
-  bindings: ReadonlyMap<string, StepBinding>;
-  nodes: PipelineFlowNode[];
-  enabled: boolean;
-}): StepErrors {
+/** The page, canvas and error list share one log read and one poll timer. */
+export function useStepLogHistory(pipelineId: string | undefined, poll: boolean) {
+  const enabled = Boolean(pipelineId);
   const { messages, historyPending, historyFetching, error, refresh } = useLogSearch({
-    pipelineId,
+    pipelineId: pipelineId ?? '',
     live: false,
     enabled,
     serverless: isServerless(),
   });
-  usePoll(enabled && !historyFetching, refresh);
+  usePoll(enabled && poll && !historyFetching, refresh);
+  const records = useMemo(() => messages.map(logRecordOf), [messages]);
+  const hasErrors = useMemo(() => records.some(isErrorRecord), [records]);
+  return { records, hasErrors, searching: historyFetching, loading: historyPending, error, refresh };
+}
+
+export type StepLogHistory = ReturnType<typeof useStepLogHistory>;
+
+/** Only parse and match paths while the canvas or error list needs them. */
+export function useStepErrors({
+  records,
+  sinceMs,
+  bindings,
+  nodes,
+}: {
+  records?: StepLogRecord[];
+  sinceMs?: number;
+  bindings: ReadonlyMap<string, StepBinding>;
+  nodes: PipelineFlowNode[];
+}) {
   const groups = useMemo(
     () =>
       groupStepErrors(
-        messages.map(logRecordOf),
+        records ?? [],
         logNodeIndex(bindings),
         nodes.map((node) => node.id),
         sinceMs
       ),
-    [messages, bindings, nodes, sinceMs]
+    [records, bindings, nodes, sinceMs]
   );
   const byNode = useMemo(
     () => new Map(groups.flatMap((group): [string, StepErrorGroup][] => (group.nodeId ? [[group.nodeId, group]] : []))),
     [groups]
   );
-  return { groups, byNode, bindings, searching: historyFetching, loading: historyPending, error, refresh };
+  return { groups, byNode, bindings };
 }
