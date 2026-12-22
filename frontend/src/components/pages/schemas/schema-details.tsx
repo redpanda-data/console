@@ -382,7 +382,10 @@ function useMissingVersionRedirect({
         title: `Version ${versionNumber} not found`,
         description: fallbackVersion === undefined ? undefined : `Showing version ${fallbackVersion} instead`,
       });
-      navigate({ search: { version: String(fallbackVersion) }, replace: true }).catch(reportNavigationError);
+      navigate({
+        search: { version: fallbackVersion === undefined ? undefined : String(fallbackVersion) },
+        replace: true,
+      }).catch(reportNavigationError);
     }
   }, [versionNumber, requestedVersionExists, fallbackVersion, navigate]);
 }

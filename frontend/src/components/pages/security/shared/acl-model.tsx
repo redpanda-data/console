@@ -180,12 +180,10 @@ export const getResourceNameValue = (rule: Rule): string => {
 // from ACL model to gRPC types
 export function getGRPCPermissionType(operation: OperationType): ACL_PermissionType {
   switch (operation) {
-    case OperationTypeAllow:
-      return ACL_PermissionType.ALLOW;
-    case OperationTypeDeny:
-      return ACL_PermissionType.DENY;
     case 'allow':
+      return ACL_PermissionType.ALLOW;
     case 'deny':
+      return ACL_PermissionType.DENY;
     case 'not-set':
     default:
       return ACL_PermissionType.UNSPECIFIED;
@@ -194,24 +192,18 @@ export function getGRPCPermissionType(operation: OperationType): ACL_PermissionT
 
 export function getGRPCResourceType(operation: ResourceType): ACL_ResourceType {
   switch (operation) {
-    case ResourceTypeCluster:
-      return ACL_ResourceType.CLUSTER;
-    case ResourceTypeTopic:
-      return ACL_ResourceType.TOPIC;
-    case ResourceTypeConsumerGroup:
-      return ACL_ResourceType.GROUP;
-    case ResourceTypeTransactionalId:
-      return ACL_ResourceType.TRANSACTIONAL_ID;
-    case ResourceTypeSubject:
-      return ACL_ResourceType.SUBJECT;
-    case ResourceTypeSchemaRegistry:
-      return ACL_ResourceType.REGISTRY;
     case 'cluster':
-    case 'consumerGroup':
-    case 'schemaRegistry':
-    case 'subject':
+      return ACL_ResourceType.CLUSTER;
     case 'topic':
+      return ACL_ResourceType.TOPIC;
+    case 'consumerGroup':
+      return ACL_ResourceType.GROUP;
     case 'transactionalId':
+      return ACL_ResourceType.TRANSACTIONAL_ID;
+    case 'subject':
+      return ACL_ResourceType.SUBJECT;
+    case 'schemaRegistry':
+      return ACL_ResourceType.REGISTRY;
     default:
       return ACL_ResourceType.UNSPECIFIED;
   }
@@ -219,15 +211,12 @@ export function getGRPCResourceType(operation: ResourceType): ACL_ResourceType {
 
 export function getGRPCResourcePatternType(pattern: ResourcePatternType): ACL_ResourcePatternType {
   switch (pattern) {
-    case ResourcePatternTypeAny:
-      return ACL_ResourcePatternType.ANY;
-    case ResourcePatternTypeLiteral:
-      return ACL_ResourcePatternType.LITERAL;
-    case ResourcePatternTypePrefix:
-      return ACL_ResourcePatternType.PREFIXED;
     case 'any':
+      return ACL_ResourcePatternType.ANY;
     case 'literal':
+      return ACL_ResourcePatternType.LITERAL;
     case 'prefix':
+      return ACL_ResourcePatternType.PREFIXED;
     default:
       return ACL_ResourcePatternType.UNSPECIFIED;
   }
