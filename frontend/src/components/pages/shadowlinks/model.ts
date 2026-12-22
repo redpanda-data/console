@@ -267,24 +267,18 @@ export type UnifiedShadowLink = {
  * Map console API state (3 states) to unified state
  */
 export function mapConsoleStateToUnified(state: CoreShadowLinkState): UnifiedShadowLinkState {
-  // CoreShadowLinkState: UNSPECIFIED=0, ACTIVE=1, PAUSED=2, FAILING_OVER=3, FAILED_OVER=4, FAILOVER_FAULTED=5
   switch (state) {
-    case 1: // ACTIVE
+    case ShadowLinkState.ACTIVE:
       return UnifiedShadowLinkState.ACTIVE;
-    case 2: // PAUSED
+    case ShadowLinkState.PAUSED:
       return UnifiedShadowLinkState.PAUSED;
-    case 3: // FAILING_OVER
+    case ShadowLinkState.FAILING_OVER:
       return UnifiedShadowLinkState.FAILING_OVER;
-    case 4: // FAILED_OVER
+    case ShadowLinkState.FAILED_OVER:
       return UnifiedShadowLinkState.FAILED_OVER;
-    case 5: // FAILOVER_FAULTED
+    case ShadowLinkState.FAILOVER_FAULTED:
       return UnifiedShadowLinkState.FAILOVER_FAULTED;
     case ShadowLinkState.UNSPECIFIED:
-    case ShadowLinkState.ACTIVE:
-    case ShadowLinkState.PAUSED:
-    case ShadowLinkState.FAILING_OVER:
-    case ShadowLinkState.FAILED_OVER:
-    case ShadowLinkState.FAILOVER_FAULTED:
     default:
       return UnifiedShadowLinkState.UNSPECIFIED;
   }
