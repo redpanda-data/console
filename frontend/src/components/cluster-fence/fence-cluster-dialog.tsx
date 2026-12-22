@@ -196,7 +196,7 @@ const FenceClusterForm = ({ onClose }: { onClose: () => void }) => {
     blocked,
   } = useFenceClusterForm();
   // Pinned when the dialog opens and again on Refresh: the name can still be loading, and the word
-  // to type mustn't change mid-way.
+  // to type mustn't change mid-way. A Refresh that can't read the name keeps the last one.
   const [clusterName, setClusterName] = useState(topology?.clusterName);
   const confirmationTarget = clusterName ?? FALLBACK_CONFIRMATION;
   const confirmed = confirmation.trim() === confirmationTarget;
@@ -204,7 +204,7 @@ const FenceClusterForm = ({ onClose }: { onClose: () => void }) => {
 
   const handleRefresh = () => {
     refresh();
-    setClusterName(topology?.clusterName);
+    setClusterName((pinned) => topology?.clusterName ?? pinned);
     form.resetField('settings', { defaultValue: seedSettings(summary, suggestions) });
     fenceCluster.reset();
   };

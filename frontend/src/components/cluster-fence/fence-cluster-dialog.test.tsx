@@ -215,6 +215,16 @@ describe('the FenceClusterDialog', () => {
       expect(screen.getByTestId('confirm-fence-cluster')).toBeEnabled();
     });
 
+    test('still asks for the cluster’s name when Refresh can’t read it', async () => {
+      const user = await renderConfirmed();
+      act(() => useClusterFenceStore.setState({ topology: null }));
+      live.set({ value: { summary: summaryAt(5), brokers: [] } });
+      await user.click(await screen.findByTestId('cluster-fence-changed-refresh'));
+
+      expect(screen.getByTestId('fence-cluster-confirmation')).toHaveAttribute('placeholder', 'prod-us-east-1');
+      expect(screen.getByTestId('confirm-fence-cluster')).toBeEnabled();
+    });
+
     test('a cluster with shadow links of its own can’t be fenced', async () => {
       const user = userEvent.setup();
       mockOwnLinks(['inbound-dr']);
