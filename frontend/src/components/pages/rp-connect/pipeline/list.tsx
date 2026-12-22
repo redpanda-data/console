@@ -9,8 +9,10 @@
  * by the Apache License, Version 2.0
  */
 
+import { ConnectError } from '@connectrpc/connect';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { functionalUpdate } from '@tanstack/react-table';
+import ErrorResult from 'components/misc/error-result';
 import { TonedIcon } from 'components/pages/shared/toned-icon';
 import { Button } from 'components/redpanda-ui/components/button';
 import {
@@ -511,12 +513,7 @@ const PipelineListPageContent = () => {
   }
 
   if (list.error && list.pipelines.length === 0) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-8 text-destructive">
-        <AlertCircle className="h-4 w-4" />
-        Error loading pipelines: {list.error.message}
-      </div>
-    );
+    return <ErrorResult error={ConnectError.from(list.error)} title="Error loading pipelines" />;
   }
 
   return (
