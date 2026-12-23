@@ -46,6 +46,7 @@ const getBadgeStyle = (status: ShadowingStatus): { tone?: BadgeTone; variant: Ba
       return { tone: 'default', variant: 'subtle' };
     case 'never':
       return { tone: 'destructive', variant: 'subtle' };
+    case 'optional':
     default:
       return { variant: 'outline' };
   }

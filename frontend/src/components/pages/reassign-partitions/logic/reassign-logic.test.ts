@@ -10,7 +10,7 @@
  */
 
 import { type ApiData, computeReassignments, type TopicAssignments, type TopicPartitions } from './reassign-logic';
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from 'bun:test';
 import type { Broker, Partition, Topic } from '../../../../state/rest-interfaces';
 
 const makeBroker = (brokerId: number, rack: string): Broker => ({
@@ -76,9 +76,9 @@ const replicaIds = (assignments: TopicAssignments) =>
   );
 
 describe('computeReassignments', () => {
-  let debug: ReturnType<typeof spyOn>;
-  let error: ReturnType<typeof spyOn>;
-  let table: ReturnType<typeof spyOn>;
+  let debug: Mock<typeof console.debug>;
+  let error: Mock<typeof console.error>;
+  let table: Mock<typeof console.table>;
 
   beforeEach(() => {
     debug = spyOn(console, 'debug').mockImplementation(() => undefined);

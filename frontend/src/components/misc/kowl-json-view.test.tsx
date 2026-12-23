@@ -159,7 +159,9 @@ describe('the KowlJsonView', () => {
   });
 });
 
-function MockMockKowlEditor(props: any) {
+type MockKowlEditorProps = { value?: string; onMount?: (editor: { layout: () => void }) => void };
+
+function MockMockKowlEditor(props: MockKowlEditorProps) {
   editorPropsSpy(props);
   React.useEffect(() => {
     props.onMount?.({

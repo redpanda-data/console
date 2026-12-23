@@ -61,6 +61,9 @@
     "rules": {
       "preset": "recommended",
       "complexity": {
+        // Oxlint's switch-exhaustiveness-check requires naming every union member, including
+        // those that fall through to `default`, which this rule calls useless. Same as ADP UI.
+        "noUselessSwitchCase": "off",
         "useMathMinMax": "error"
       },
       "correctness": {

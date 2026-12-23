@@ -19,53 +19,54 @@ import {
   schemaToConfig,
 } from './schema';
 import { enrichComponentsWithConfigSchema } from './schema-enrichment';
+import { asRecord } from './yaml';
 import type { ConnectComponentSpec, RawFieldSpec } from '../types/schema';
 
 rs.mock('zustand');
 
 // The kafka output's fields the wizard fills in: required ones and the SASL credentials.
-function expectKafkaWizardFields(outputConfig: Record<string, any>) {
+function expectKafkaWizardFields(outputConfig: Record<string, unknown> | undefined) {
   // Required fields: topic populated by wizard, addresses is required array → sentinel
-  expect(outputConfig.topic).toBe('example');
-  expect(outputConfig.addresses).toBe(SENTINEL_REQUIRED_FIELD);
+  expect(outputConfig?.topic).toBe('example');
+  expect(outputConfig?.addresses).toBe(SENTINEL_REQUIRED_FIELD);
 
   // SASL shown with wizard data
-  expect(outputConfig.sasl).toBeDefined();
+  expect(outputConfig?.sasl).toBeDefined();
   // biome-ignore lint/suspicious/noTemplateCurlyInString: literal config template string
-  expect(outputConfig.sasl.user).toBe('${secrets.KAFKA_USER_ADMIN}');
+  expect(asRecord(outputConfig?.sasl)?.user).toBe('${secrets.KAFKA_USER_ADMIN}');
   // biome-ignore lint/suspicious/noTemplateCurlyInString: literal config template string
-  expect(outputConfig.sasl.password).toBe('${secrets.KAFKA_PASSWORD_ADMIN}');
+  expect(asRecord(outputConfig?.sasl)?.password).toBe('${secrets.KAFKA_PASSWORD_ADMIN}');
 }
 
 // The kafka output's fields left to their defaults: emitted, omitted, or hidden as advanced.
-function expectKafkaDefaultedFields(outputConfig: Record<string, any>) {
+function expectKafkaDefaultedFields(outputConfig: Record<string, unknown> | undefined) {
   // Optional fields with real (string-serialized) defaults are emitted with those defaults.
-  expect(outputConfig.partitioner).toBe('fnv1a_hash');
-  expect(outputConfig.compression).toBe('none');
-  expect(outputConfig.batching).toEqual({ count: 0 });
-  expect(outputConfig.backoff).toEqual({ initial_interval: '1s' });
+  expect(outputConfig?.partitioner).toBe('fnv1a_hash');
+  expect(outputConfig?.compression).toBe('none');
+  expect(outputConfig?.batching).toEqual({ count: 0 });
+  expect(outputConfig?.backoff).toEqual({ initial_interval: '1s' });
 
   // Optional fields whose default didn't survive serialization are omitted, not zero-filled.
-  expect(outputConfig.key).toBeUndefined();
+  expect(outputConfig?.key).toBeUndefined();
   // metadata's only child is a collection under an optional parent → nothing to emit.
-  expect(outputConfig.metadata).toBeUndefined();
+  expect(outputConfig?.metadata).toBeUndefined();
 
   // TLS returns { enabled: true } for Redpanda component
-  expect(outputConfig.tls).toEqual({ enabled: true });
+  expect(outputConfig?.tls).toEqual({ enabled: true });
 
   // Advanced fields hidden
-  expect(outputConfig.client_id).toBeUndefined();
-  expect(outputConfig.rack_id).toBeUndefined();
-  expect(outputConfig.sasl.access_token).toBeUndefined();
+  expect(outputConfig?.client_id).toBeUndefined();
+  expect(outputConfig?.rack_id).toBeUndefined();
+  expect(asRecord(outputConfig?.sasl)?.access_token).toBeUndefined();
 }
 
 // Fields with an empty-string or non-string default are neither required nor zero-filled.
-function expectKafkaInputLostDefaultsOmitted(inputConfig: Record<string, any>) {
-  expect(inputConfig.consumer_group).toBeUndefined();
-  expect(inputConfig.rack_id).toBeUndefined();
-  expect(inputConfig.checkpoint_limit).toBeUndefined();
-  expect(inputConfig.auto_replay_nacks).toBeUndefined();
-  expect(inputConfig.target_version).toBeUndefined();
+function expectKafkaInputLostDefaultsOmitted(inputConfig: Record<string, unknown> | undefined) {
+  expect(inputConfig?.consumer_group).toBeUndefined();
+  expect(inputConfig?.rack_id).toBeUndefined();
+  expect(inputConfig?.checkpoint_limit).toBeUndefined();
+  expect(inputConfig?.auto_replay_nacks).toBeUndefined();
+  expect(inputConfig?.target_version).toBeUndefined();
 }
 
 describe('generateDefaultValue', () => {
@@ -693,8 +694,8 @@ describe('generateDefaultValue', () => {
         const outputConfig = config?.output?.kafka;
 
         expect(outputConfig).toBeDefined();
-        expectKafkaWizardFields(outputConfig);
-        expectKafkaDefaultedFields(outputConfig);
+        expectKafkaWizardFields(asRecord(outputConfig));
+        expectKafkaDefaultedFields(asRecord(outputConfig));
       });
 
       test('redpanda input with wizard data populates topics and SASL', () => {
@@ -1343,7 +1344,7 @@ describe('generateDefaultValue with enriched ground-truth specs', () => {
       expect(inputConfig.addresses).toBe(SENTINEL_REQUIRED_FIELD);
       expect(inputConfig.topics).toBe(SENTINEL_REQUIRED_FIELD);
 
-      expectKafkaInputLostDefaultsOmitted(inputConfig);
+      expectKafkaInputLostDefaultsOmitted(asRecord(inputConfig));
 
       // Advanced fields stay hidden; Redpanda connection default keeps TLS on.
       expect(inputConfig.client_id).toBeUndefined();

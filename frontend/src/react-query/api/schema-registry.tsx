@@ -11,12 +11,17 @@ import type {
   SchemaRegistryCompatibilityMode,
   SchemaRegistryCompatibilityModeWithDefault,
   SchemaRegistryConfigResponse,
+  SchemaRegistryCreateSchemaResponse,
   SchemaRegistryMode,
+  SchemaRegistryModeResponse,
   SchemaRegistryModeWithDefault,
+  SchemaRegistrySchemaTypesResponse,
   SchemaRegistrySubject,
   SchemaRegistrySubjectDetails,
+  SchemaRegistryValidateSchemaResponse,
   SchemaVersion,
 } from 'state/rest-interfaces';
+import { readJson } from 'utils/json-utils';
 import { formatToastErrorMessageGRPC } from 'utils/toast.utils';
 
 // Stale time constants for consistent cache behavior
@@ -67,13 +72,9 @@ export const useListSchemasQuery = () => {
         throw new Error('Failed to fetch schema subjects');
       }
 
-      const data = await response.json();
+      const data: unknown = await response.json();
       // could also be a "not configured" response
-      if (!Array.isArray(data)) {
-        return [];
-      }
-
-      return data;
+      return Array.isArray(data) ? (data as SchemaRegistrySubject[]) : [];
     },
     refetchOnMount: true,
   });
@@ -95,7 +96,7 @@ export const useSchemaModeQuery = () =>
         throw new Error('Failed to fetch schema mode');
       }
 
-      const data = await response.json();
+      const data = await readJson<SchemaRegistryModeResponse>(response);
       if (data.isConfigured === false) {
         return null;
       }
@@ -121,7 +122,7 @@ export const useSchemaCompatibilityQuery = () =>
         throw new Error('Failed to fetch schema compatibility');
       }
 
-      const data = await response.json();
+      const data = await readJson<SchemaRegistryConfigResponse>(response);
       if (data.isConfigured === false) {
         return null;
       }
@@ -146,7 +147,7 @@ const fetchSchemaDetails = async (subjectName: string): Promise<SchemaRegistrySu
     throw new Error(`Failed to fetch schema details for ${subjectName}`);
   }
 
-  return response.json();
+  return readJson<SchemaRegistrySubjectDetails>(response);
 };
 
 export const useSchemaDetailsQuery = (subjectName?: string, options?: { enabled?: boolean }) =>
@@ -211,7 +212,7 @@ export const useUpdateGlobalModeMutation = () => {
         throw new Error(errorText || 'Failed to update global mode');
       }
 
-      return response.json();
+      return readJson<{ mode: string }>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['schemaRegistry', 'mode'], exact: false });
@@ -246,7 +247,7 @@ export const useUpdateGlobalCompatibilityMutation = () => {
         throw new Error(errorText || 'Failed to update global compatibility mode');
       }
 
-      return response.json();
+      return readJson<SchemaRegistryConfigResponse>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['schemaRegistry', 'compatibility'], exact: false });
@@ -268,7 +269,7 @@ async function readSchemaRegistryResponse<T>(response: Response, failureMessage:
     throw new Error(errorText || failureMessage);
   }
 
-  return response.json();
+  return readJson<T>(response);
 }
 
 // Deleting a subject's or context's own setting makes it inherit the global one again (`DEFAULT`).
@@ -443,7 +444,7 @@ export const useSchemaTypesQuery = () =>
         throw new Error('Failed to fetch schema types');
       }
 
-      const data = await response.json();
+      const data = await readJson<SchemaRegistrySchemaTypesResponse>(response);
       if (data.schemaTypes) {
         return data.schemaTypes;
       }
@@ -488,7 +489,7 @@ export const useCreateSchemaMutation = () => {
         throw new Error(errorText || 'Failed to create schema');
       }
 
-      return response.json();
+      return readJson<SchemaRegistryCreateSchemaResponse>(response);
     },
     onSuccess: async (_, { subjectName }) => {
       await queryClient.invalidateQueries({ queryKey: ['schemaRegistry', 'subjects'], exact: false });
@@ -550,7 +551,7 @@ export const useValidateSchemaMutation = () =>
         };
       }
 
-      return response.json();
+      return readJson<SchemaRegistryValidateSchemaResponse>(response);
     },
     onError: (error) => {
       const connectError = ConnectError.from(error);
@@ -562,8 +563,10 @@ export const useValidateSchemaMutation = () =>
     },
   });
 
+type SchemaReferencedBy = { schemaId: number; error?: string; usages: { subject: string; version: number }[] };
+
 export const useSchemaReferencedByQuery = (subjectName: string, version: number, options?: { enabled?: boolean }) => {
-  return useTanstackQuery<{ schemaId: number; error?: string; usages: { subject: string; version: number }[] }[]>({
+  return useTanstackQuery<SchemaReferencedBy[]>({
     queryKey: ['schemaRegistry', 'subjects', subjectName, 'versions', version, 'referencedby'],
     queryFn: async () => {
       const response = await fetch(
@@ -580,10 +583,10 @@ export const useSchemaReferencedByQuery = (subjectName: string, version: number,
         throw new Error(`Failed to fetch schema references for ${subjectName} version ${version}`);
       }
 
-      const data = await response.json();
+      const data = await readJson<SchemaReferencedBy[]>(response);
 
       // Filter out entries with errors
-      return data.filter((ref: { error?: string }) => !ref.error);
+      return data.filter((ref) => !ref.error);
     },
     staleTime: STALE_TIME_MEDIUM,
     refetchOnMount: true,
@@ -646,14 +649,10 @@ async function fetchSchemaUsagesById(schemaId: number): Promise<SchemaVersion[]>
     throw new Error(`Failed to fetch schema usages for schema ID ${schemaId}`);
   }
 
-  const data = await response.json();
+  const data: unknown = await response.json();
 
   // Handle "not configured" response
-  if (!Array.isArray(data)) {
-    return [];
-  }
-
-  return data;
+  return Array.isArray(data) ? (data as SchemaVersion[]) : [];
 }
 
 async function fetchSchemaUsagesByGuid(guid: string): Promise<SchemaVersion[]> {
@@ -672,14 +671,10 @@ async function fetchSchemaUsagesByGuid(guid: string): Promise<SchemaVersion[]> {
     throw new Error(`Failed to fetch schema usages for schema GUID ${guid}`);
   }
 
-  const data = await response.json();
+  const data: unknown = await response.json();
 
   // Handle "not configured" response
-  if (!Array.isArray(data)) {
-    return [];
-  }
-
-  return data;
+  return Array.isArray(data) ? (data as SchemaVersion[]) : [];
 }
 
 export const useSchemaUsagesByGuidQuery = (guid: string | null) =>

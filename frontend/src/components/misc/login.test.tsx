@@ -53,6 +53,17 @@ describe('the LoginPage', () => {
     expect(submit).toBeEnabled();
     expect(screen.getByTestId('auth-password-input')).toBeEnabled();
   });
+
+  test.each([
+    [
+      '/login?error_code=permission_denied&oidc_subject=alice%2Bops%40example.com',
+      'grant user alice+ops@example.com permissions',
+    ],
+    ['/login?error_code=permission_denied', 'grant this user permissions'],
+  ])('names who needs permissions after a denied login (%s)', async (initialLocation, text) => {
+    renderWithFileRoutes(<LoginPage />, { initialLocation });
+    expect(await screen.findByText(text, { exact: false })).toBeInTheDocument();
+  });
 });
 
 function rejectNextLogin(login: ReturnType<typeof rs.fn>) {

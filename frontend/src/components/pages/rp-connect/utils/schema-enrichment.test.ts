@@ -18,7 +18,7 @@ const enriched = enrichComponentsWithConfigSchema(groundTruthComponents, groundT
 
 function getField(componentType: string, componentName: string, path: string): RawFieldSpec {
   const component = enriched.find((c) => c.type === componentType && c.name === componentName);
-  let current: RawFieldSpec | undefined = component?.config as RawFieldSpec | undefined;
+  let current: RawFieldSpec | undefined = component?.config;
   for (const segment of path.split('.')) {
     current = current?.children?.find((c) => c.name === segment);
     if (!current) {
@@ -102,8 +102,9 @@ describe('enrichComponentsWithConfigSchema', () => {
     test('a mid-generation schema (required arrays, no per-field flags) still stamps required-ness', () => {
       // Live dataplanes commonly serve this format: `required` arrays but no is_optional/is_secret.
       // Without stamping, string fields whose "" default was lost in the proto all show as required.
-      const withoutFlags = JSON.stringify(JSON.parse(groundTruthConfigSchema), (key, value) =>
-        key === 'is_optional' || key === 'is_secret' ? undefined : value
+      const withoutFlags = JSON.stringify(
+        JSON.parse(groundTruthConfigSchema),
+        (key: string, value: unknown): unknown => (key === 'is_optional' || key === 'is_secret' ? undefined : value)
       );
       const [result] = enrichComponentsWithConfigSchema([getGroundTruthComponent('input', 'kafka')], withoutFlags);
       const field = (name: string) => result.config?.children?.find((c) => c.name === name) as RawFieldSpec;

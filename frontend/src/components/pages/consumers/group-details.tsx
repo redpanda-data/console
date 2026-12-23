@@ -26,7 +26,8 @@ import { appGlobal } from '../../../state/app-global';
 import { api, useApiStoreHook } from '../../../state/backend-api';
 import type { GroupDescription, GroupMemberAssignment, GroupMemberDescription } from '../../../state/rest-interfaces';
 import { useSupportedFeaturesStore } from '../../../state/supported-features';
-import { DefaultSkeleton, numberToThousandsString } from '../../../utils/tsx-utils';
+import { numberToThousandsString } from '../../../utils/display-utils';
+import { DefaultSkeleton } from '../../../utils/tsx-utils';
 import { useClusterFenceGuard } from '../../cluster-fence/use-cluster-fence-guard';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
 import PageContent from '../../misc/page-content';
@@ -739,8 +740,8 @@ const toPartitionRows = (group: GroupDescription): PartitionRow[] => {
         topicName: topicLag.topic,
         partitionId: partLag.partitionId,
         groupOffset: partLag.groupOffset,
-        highWaterMark: partLag.highWaterMark as number | null,
-        lag: isUnconsumed ? null : (partLag.lag as number | null),
+        highWaterMark: partLag.highWaterMark,
+        lag: isUnconsumed ? null : partLag.lag,
         assignedMember: assignedMember?.member,
         id: assignedMember?.member.id,
         clientId: assignedMember?.member.clientId,

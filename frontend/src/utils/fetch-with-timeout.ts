@@ -30,7 +30,7 @@ export default function fetchWithTimeout(
         hasSettled = true;
         resolve(result);
       },
-      (err) => {
+      (err: unknown) => {
         hasSettled = true;
         reject(err);
       }
@@ -43,7 +43,7 @@ export default function fetchWithTimeout(
       }
 
       const timeStr = timeoutMs < 1000 ? `${timeoutMs} ms` : `${timeoutMs / 1000} sec`;
-      reject(new RestTimeoutError(`Request timed out after ${timeStr}: ${url}`));
+      reject(new RestTimeoutError(`Request timed out after ${timeStr}: ${typeof url === 'string' ? url : url.url}`));
     }, timeoutMs);
   });
 }

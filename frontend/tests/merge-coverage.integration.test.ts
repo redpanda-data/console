@@ -3,6 +3,7 @@ import { afterEach, expect, test } from '@rstest/core';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseJson } from '../src/utils/json-utils';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -79,7 +80,7 @@ function coverageProject(include = ['example.ts', 'untested.ts']) {
 type CoverageRun = ReturnType<typeof coverageProject>['run'];
 
 function readCoverageSummary(directory: string, report: string): CoverageSummary {
-  return JSON.parse(readFileSync(resolve(directory, `${report}/coverage-summary.json`), 'utf8'));
+  return parseJson<CoverageSummary>(readFileSync(resolve(directory, `${report}/coverage-summary.json`), 'utf8'));
 }
 
 // Simulates a Bun lcov report in the project that must not leak into Rstest's denominators.

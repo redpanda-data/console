@@ -47,9 +47,9 @@ import {
   linkCanRead,
   linksThatStopFence,
   SHADOW_CLUSTER_CANT_FENCE,
+  WARNING_VARIANT,
 } from './cluster-fence-model';
 import { ClusterFenceSettingsDialog } from './cluster-fence-settings-dialog';
-import { WARNING_VARIANT } from './cluster-fence-settings-fields';
 import { CanReadBadge, ClusterFenceStateBadge, useNow } from './cluster-fence-ui';
 import { FenceClusterDialog } from './fence-cluster-dialog';
 import type { ShadowLinkReader } from './shadow-link-topology';
@@ -343,18 +343,24 @@ const FenceActions = ({
     </Button>
   );
 
+const ownCopyLabel = (copy: BrokerOwnCopy) => {
+  if (!copy.phase) {
+    return copy.errorMessage || 'no answer';
+  }
+  const phase = FENCE_PHASE_LABEL[copy.phase];
+  return copy.revision === undefined ? phase : `${phase}, revision ${copy.revision.toString()}`;
+};
+
 /** Each broker's own copy, read one by one while there's no controller leader to give the whole status. */
 const OwnCopies = ({ copies }: { copies: BrokerOwnCopy[] }) =>
   copies.length > 0 ? (
     <div className="text-body-sm">
       Each broker’s own copy, read from that broker:
       <ul className="mt-1 flex flex-col gap-0.5" data-testid="cluster-fence-own-copies">
-        {copies.map((copy, index) => (
-          <li key={copy.nodeId ?? `self-${index}`}>
-            {copy.nodeId === undefined ? 'The broker that answered' : `Broker ${copy.nodeId}`}:{' '}
-            {copy.phase
-              ? `${FENCE_PHASE_LABEL[copy.phase]}, revision ${copy.revision?.toString()}`
-              : copy.errorMessage || 'no answer'}
+        {/* Only the single no-broker-list read has no node ID, matching its `'self'` query key. */}
+        {copies.map((copy) => (
+          <li key={copy.nodeId ?? 'self'}>
+            {copy.nodeId === undefined ? 'The broker that answered' : `Broker ${copy.nodeId}`}: {ownCopyLabel(copy)}
           </li>
         ))}
       </ul>

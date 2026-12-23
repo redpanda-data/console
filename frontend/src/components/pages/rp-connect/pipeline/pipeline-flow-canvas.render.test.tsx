@@ -15,7 +15,8 @@ import { ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import { useEffect } from 'react';
 import { render, screen, waitFor } from 'test-utils';
 
-import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { MAX_REGION_PIECE_PX } from './pipeline-flow-canvas-model';
 import { compareCodeUnits } from '../../../../utils/string';
 
 // The merge/join node's tooltip title; matched loosely so wording tweaks don't break the test.
@@ -138,7 +139,7 @@ class MeasureOnceResizeObserver {
       this.seen.add(target);
       const size = [{ inlineSize: 200, blockSize: 80 }];
       const entry = { target, contentRect: target.getBoundingClientRect(), borderBoxSize: size, contentBoxSize: size };
-      queueMicrotask(() => this.callback([entry as unknown as ResizeObserverEntry], this as unknown as ResizeObserver));
+      queueMicrotask(() => this.callback([entry as unknown as ResizeObserverEntry], this));
     }
   }
   unobserve() {}

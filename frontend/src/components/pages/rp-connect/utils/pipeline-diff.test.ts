@@ -75,7 +75,7 @@ output:
   });
 
   it('never throws on malformed YAML', () => {
-    expect(changedNodeIds('{{{', base)).toEqual(expect.any(Array));
+    expect(changedNodeIds('{{{', base)).toBeArray();
     expect(changedNodeIds(base, '{{{')).toEqual([]);
   });
 });

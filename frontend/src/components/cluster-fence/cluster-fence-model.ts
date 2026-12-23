@@ -16,6 +16,7 @@ import {
   type GetClusterFenceStatusResponse,
 } from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
 import { ShadowLinkState } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
+import { z } from 'zod';
 
 export type FencePhase = 'unfenced' | 'fencing' | 'fenced' | 'unfencing';
 
@@ -97,6 +98,8 @@ export const getBrokerProgress = (response: GetClusterFenceStatusResponse | unde
 
 export type ReadPolicy = { exemptPrincipals: string[]; allowAllReads: boolean };
 
+export const readPolicySchema = z.object({ exemptPrincipals: z.array(z.string()), allowAllReads: z.boolean() });
+
 export type FenceSummary = ReadPolicy & {
   phase: FencePhase;
   /** An int64 that grows by uneven steps; compare for equality only. */
@@ -164,7 +167,7 @@ export const brokersPhrase = (nodeIds: readonly number[]) => {
   if (nodeIds.length === 1) {
     return `broker ${nodeIds[0]}`;
   }
-  return `brokers ${nodeIds.slice(0, -1).join(', ')} and ${nodeIds.at(-1)}`;
+  return `brokers ${nodeIds.slice(0, -1).join(', ')} and ${nodeIds.at(-1) ?? ''}`;
 };
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -210,6 +213,7 @@ export const describeFencePhase = (
         : `Each broker rejects writes as soon as the fence reaches it. ${describeFencedReads(summary)}`;
     case 'fenced':
       return `Every broker rejects writes. ${describeFencedReads(summary)}`;
+    case 'unfencing':
     default:
       return 'Brokers accept writes and reads again as the change reaches each of them.';
   }
@@ -291,6 +295,9 @@ type ReadPolicyWarning = {
   /** A one-click correction, such as the bare name for a `User:` entry. */
   fix?: { label: string; principals: (principals: string[]) => string[] };
 };
+
+/** The alert variant that shows each warning severity. */
+export const WARNING_VARIANT = { danger: 'destructive', warning: 'warning', info: 'informative' } as const;
 
 const EMPTY_EXEMPT_WARNING =
   'No one is exempt, so the fence blocks every consumer, including every shadow link’s user, and no link can finish copying. Redpanda only warns about this in the controller leader’s log.';

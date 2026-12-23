@@ -28,7 +28,9 @@ import type { PreviewDisplayMode } from './message-display/preview-tags-text';
 import { PayloadEncoding } from '../../../../protogen/redpanda/api/console/v1alpha1/common_pb';
 import type { Payload, TopicMessage } from '../../../../state/rest-interfaces';
 import type { ColumnList, DataColumnKey, PreviewTagV2, TimestampDisplayFormat } from '../../../../state/ui';
-import { navigatorClipboardErrorHandler, numberToThousandsString, TimestampDisplay } from '../../../../utils/tsx-utils';
+import { navigatorClipboardErrorHandler } from '../../../../utils/clipboard';
+import { numberToThousandsString } from '../../../../utils/display-utils';
+import { TimestampDisplay } from '../../../../utils/tsx-utils';
 import { prettyBytes } from '../../../../utils/utils';
 import { PAYLOAD_ENCODING_LABELS } from '../messages/constants';
 

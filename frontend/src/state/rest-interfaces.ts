@@ -33,7 +33,7 @@ export function isApiError(obj: unknown): obj is ApiError {
     obj !== undefined &&
     typeof obj === 'object' &&
     'statusCode' in obj &&
-    typeof (obj as { statusCode: unknown }).statusCode === 'number' &&
+    typeof obj.statusCode === 'number' &&
     'message' in obj &&
     typeof (obj as { message: unknown }).message === 'string'
   );
@@ -1088,6 +1088,8 @@ export function compressionTypeToNum(type: CompressionTypeType) {
       return CompressionTypeNum.LZ4;
     case CompressionType.ZStd:
       return CompressionTypeNum.ZStd;
+    case 'uncompressed':
+    case 'unknown':
     default:
       return CompressionTypeNum.None;
   }

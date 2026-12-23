@@ -32,7 +32,7 @@ import {
   stopSlotLock,
   unwrapLock,
 } from './read-until';
-import { readStopCondition, unwrapReadUntil } from './yaml';
+import { asRecord, readStopCondition, unwrapReadUntil } from './yaml';
 import { describe, expect, test } from 'bun:test';
 
 describe('message limits', () => {
@@ -264,14 +264,17 @@ describe('stopRowText', () => {
 
 describe('unwrapReadUntil', () => {
   test('sees through a wrapper to the input it reads', () => {
-    const slot = parseYaml(`
+    const slot =
+      asRecord(
+        parseYaml(`
 read_until:
   check: counter() >= 3
   idle_timeout: 10s
   restart_input: true
   input:
     kafka: { topics: [a] }
-`);
+`)
+      ) ?? {};
     expect(unwrapReadUntil(slot)).toEqual({
       component: { kafka: { topics: ['a'] } },
       innerPath: ['read_until', 'input'],

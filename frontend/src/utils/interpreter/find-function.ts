@@ -63,7 +63,7 @@ function findGeneric(self: unknown, arg1: unknown, arg2: unknown, returnFirstRes
   }
   if (typeof arg1 === 'object' && arg1 !== null) {
     // findByPattern
-    return findByPattern(self, arg1 as object, caseSensitive, returnFirstResult);
+    return findByPattern(self, arg1, caseSensitive, returnFirstResult);
   }
   throw new Error('first parameter of find() must be: string, or function, or pattern object');
 }
@@ -104,11 +104,11 @@ type PatternMatchOptions = { caseSensitive: boolean };
 function stringsMatch(currentObjValue: string, patternValue: unknown, options: PatternMatchOptions): boolean {
   if (options.caseSensitive) {
     if (currentObjValue !== patternValue) {
-      logPatternMatch(`  strings don't match (case sensitive): "${currentObjValue}" != "${patternValue}"`);
+      logPatternMatch(`  strings don't match (case sensitive): "${currentObjValue}" != "${String(patternValue)}"`);
       return false;
     }
   } else if (String(currentObjValue).toUpperCase() !== String(patternValue).toUpperCase()) {
-    logPatternMatch(`  strings don't match (ignore case): "${currentObjValue}" != "${patternValue}"`);
+    logPatternMatch(`  strings don't match (ignore case): "${currentObjValue}" != "${String(patternValue)}"`);
     return false;
   }
   return true;
@@ -116,7 +116,7 @@ function stringsMatch(currentObjValue: string, patternValue: unknown, options: P
 
 function primitivesMatch(currentObjValue: unknown, patternValue: unknown): boolean {
   if (currentObjValue !== patternValue) {
-    logPatternMatch(`  primitives not equal: ${currentObjValue} != ${patternValue}`);
+    logPatternMatch(`  primitives not equal: ${String(currentObjValue)} != ${String(patternValue)}`);
     return false;
   }
   return true;
@@ -149,7 +149,7 @@ function patternValueMatches(
   ) {
     // Compare object
     logPatternMatch(`  -> descending into [${key}]`);
-    return isPatternMatch(currentObjValue as object, patternValue as object, options);
+    return isPatternMatch(currentObjValue, patternValue, options);
   }
   return true;
 }
@@ -289,8 +289,8 @@ function findElement(ctx: PropertySearchContext, obj: unknown): boolean {
 }
 
 function findObject(ctx: ObjectSearchContext, obj: unknown): boolean {
-  if (typeof obj === 'object' && obj !== null && ctx.isMatch(obj as object, ctx.pattern)) {
-    ctx.results.push(obj as object);
+  if (typeof obj === 'object' && obj !== null && ctx.isMatch(obj, ctx.pattern)) {
+    ctx.results.push(obj);
     if (ctx.returnFirstResult) {
       return true;
     }

@@ -11,7 +11,7 @@
 
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { createRouterTransport } from '@connectrpc/connect';
+import { createRouterTransport, type Interceptor } from '@connectrpc/connect';
 import {
   DataPointSchema,
   ExecuteRangeQueryResponseSchema,
@@ -53,7 +53,7 @@ rs.mock('config', () => {
       controlplaneUrl: 'http://localhost:9090',
     },
     isFeatureFlagEnabled: rs.fn(() => false),
-    addBearerTokenInterceptor: rs.fn((next) => async (request: unknown) => await next(request)),
+    addBearerTokenInterceptor: rs.fn<Interceptor>((next) => async (request) => await next(request)),
   };
 });
 

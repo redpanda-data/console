@@ -32,7 +32,7 @@ function isObjectKey(key: Payload): boolean {
 function getKeyPreviewText(msg: TopicMessage): ReactNode {
   const key = msg.key;
   if (key.encoding === 'binary') {
-    return cullText(msg.keyBinHexPreview as string, 44);
+    return cullText(msg.keyBinHexPreview, 44);
   }
   if (key.encoding === 'utf8WithControlChars') {
     return highlightControlChars(key.payload as string);

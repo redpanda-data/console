@@ -34,6 +34,7 @@ import { ACLOperation, ACLPattern, ACLPermissionType, ACLResource } from 'protog
 import type React from 'react';
 import { useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
+import { toEnumMember } from 'utils/enum';
 
 import { ACLFilterResume } from './acl-filter-resume';
 import {
@@ -49,15 +50,15 @@ import type { FormValues } from '../model';
 // resolution, which falls back to the raw numeric enum until the popup is
 // first opened.
 const renderResourceTypeLabel = (value: unknown): React.ReactNode =>
-  value === undefined || value === null || value === '' ? null : getResourceTypeLabel(Number(value) as ACLResource);
+  value === undefined || value === null || value === '' ? null : getResourceTypeLabel(toEnumMember(ACLResource, value));
 const renderPatternTypeLabel = (value: unknown): React.ReactNode =>
-  value === undefined || value === null || value === '' ? null : getPatternTypeLabel(Number(value) as ACLPattern);
+  value === undefined || value === null || value === '' ? null : getPatternTypeLabel(toEnumMember(ACLPattern, value));
 const renderOperationLabel = (value: unknown): React.ReactNode =>
-  value === undefined || value === null || value === '' ? null : getOperationLabel(Number(value) as ACLOperation);
+  value === undefined || value === null || value === '' ? null : getOperationLabel(toEnumMember(ACLOperation, value));
 const renderPermissionTypeLabel = (value: unknown): React.ReactNode =>
   value === undefined || value === null || value === ''
     ? null
-    : getPermissionTypeLabel(Number(value) as ACLPermissionType);
+    : getPermissionTypeLabel(toEnumMember(ACLPermissionType, value));
 
 const allAclsFilter = {
   resourceType: ACLResource.ACL_RESOURCE_ANY,

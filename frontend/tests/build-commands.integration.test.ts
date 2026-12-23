@@ -26,7 +26,7 @@ test('local E2E builds compile the app once with fixture metadata and no release
     const commands: unknown[] = (await readFile(log, 'utf8'))
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line));
+      .map((line): unknown => JSON.parse(line));
     expect(commands).toEqual([
       {
         tool: 'rsbuild',

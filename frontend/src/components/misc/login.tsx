@@ -32,11 +32,7 @@ import { useEffect, useState } from 'react';
 import { SingleSelect } from './select';
 import wavingPanda from '../../assets/redpanda/WavingPanda.svg';
 import { config as appConfig } from '../../config';
-import {
-  AuthenticationMethod,
-  type LoginSaslScramRequest,
-  SASLMechanism,
-} from '../../protogen/redpanda/api/console/v1alpha1/authentication_pb';
+import { AuthenticationMethod, SASLMechanism } from '../../protogen/redpanda/api/console/v1alpha1/authentication_pb';
 import { appGlobal } from '../../state/app-global';
 import { useUIStateStore } from '../../state/ui-state';
 
@@ -75,7 +71,7 @@ const authenticationApiClient = {
         username,
         password,
         mechanism,
-      } as LoginSaslScramRequest)
+      })
       .then(() => {
         appGlobal.historyPush('/overview');
       });
@@ -120,8 +116,8 @@ const BasicAuthComponent = () => {
     setIsLoading(true);
     await authenticationApiClient
       .loginWithUsername({ username, password, mechanism })
-      .catch((ex) => {
-        setError(ex.message);
+      .catch((ex: unknown) => {
+        setError(ex instanceof Error ? ex.message : String(ex));
       })
       .finally(() => {
         setIsLoading(false);
@@ -197,6 +193,9 @@ const OidcAuthComponent = () => (
   </div>
 );
 
+// Who the permission-denied message asks an administrator to grant access to.
+const deniedGrantee = (subject: string | null) => (subject ? `user ${subject}` : 'this user');
+
 const LoginPage = () => {
   const { searchStr } = useLocation();
   const searchParams = new URLSearchParams(searchStr);
@@ -259,7 +258,7 @@ const LoginPage = () => {
                     kafka_authentication_failed:
                       'Authenticated through OIDC, but failed to authenticate with the Kafka API.',
                     console_internal: 'An unexpected error occurred. Check backend logs.',
-                    permission_denied: `This user is not authorized to use Console. An administrator should grant user ${searchParams.get('oidc_subject') ?? ''} permissions in the Console configuration to proceed.`,
+                    permission_denied: `This user is not authorized to use Console. An administrator should grant ${deniedGrantee(searchParams.get('oidc_subject'))} permissions in the Console configuration to proceed.`,
                   }[searchParams.get('error_code') as string] || 'An unexpected error occurred. Check backend logs.'}
                 </AlertDescription>
               </Alert>

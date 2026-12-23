@@ -36,7 +36,7 @@ export type MessageDetailPanelProps = {
 };
 
 /** Builds the record download exactly like the design mock: record-p{partition}-o{offset}.json */
-export const downloadRecord = (msg: TopicMessage) => {
+const downloadRecord = (msg: TopicMessage) => {
   const record = {
     partition: msg.partitionID,
     offset: msg.offset,
@@ -126,7 +126,7 @@ const DetailBody = ({
     <Accordion
       className="min-h-0 flex-1 overflow-y-auto"
       multiple
-      onValueChange={(value) => onOpenSectionsChange(value as DetailSectionKey[])}
+      onValueChange={(value) => onOpenSectionsChange(value)}
       value={SECTION_KEYS.filter((key) => sections[key])}
     >
       <MetadataSection msg={msg} />

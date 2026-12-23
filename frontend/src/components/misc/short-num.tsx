@@ -12,7 +12,7 @@
 import { clsx } from 'clsx';
 import type { CSSProperties } from 'react';
 
-import { numberToThousandsString } from '../../utils/tsx-utils';
+import { numberToThousandsString } from '../../utils/display-utils';
 
 export function ShortNum(p: { value: number; tooltip?: boolean; className?: string; style?: CSSProperties }) {
   const { value, tooltip, className, style } = p;

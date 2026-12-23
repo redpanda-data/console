@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import oxlintConfig from '../oxlint.config';
 import { compareCodeUnits } from '../src/utils/string';
 
 // Each fixture is linted through `bun run lint:oxlint` in an OS-temp project whose
@@ -298,13 +299,13 @@ test('waits for the animation event', async () => {
 });
 test('schedules the stream message as tested behavior', () => {
   const onMessage = rs.fn();
-  setTimeout(() => onMessage('tick'), 0);
+  setTimeout(() => { onMessage('tick'); }, 0);
   expect(onMessage).not.toHaveBeenCalled();
 });
 `,
   },
   {
-    file: 'polling-loops.test.tsx',
+    file: 'src/polling-loops.test.tsx',
     reports: [...times(P, 5), ...times(W, 3)],
     source: `
 import { expect, test } from '@rstest/core';
@@ -474,10 +475,14 @@ mock.module('./clock', () => ({ now: () => Date.now() }));
   },
 ];
 
+// Console's rstest-playwright `test` lacks the Playwright Test APIs the skip rule also covers
+// (`describe.configure`, `fixme`, `setTimeout`, `slow`), so calling them is an unsafe call.
+const U = 'no-unsafe-call';
 const skips: Fixture[] = [
   {
     file: 'skip-overrides.test.ts',
-    reports: times(T, 7),
+    // `xit` is not a Bun global.
+    reports: [...times(T, 7), U],
     source: `
 import { beforeAll, describe, jest, setDefaultTimeout, test } from 'bun:test';
 
@@ -494,7 +499,8 @@ xit('legacy', () => undefined);
   },
   {
     file: 'skip-overrides.spec.ts',
-    reports: times(T, 5),
+    // After `base.extend({})`, `page` and `testInfo` are untyped.
+    reports: [...times(T, 5), ...times(U, 6)],
     source: `
 import { rs } from '@rstest/core';
 import { test as base } from '../shared/e2e';
@@ -513,7 +519,7 @@ rs.setConfig({ testTimeout: 60_000 });
   },
   {
     file: 'skip-static.spec.ts',
-    reports: times(T, 8),
+    reports: [...times(T, 8), U],
     source: `
 import { test } from '../shared/e2e';
 
@@ -531,7 +537,7 @@ test.skipIf(true)('static condition', async () => {});
   },
   {
     file: 'skip-tracked.spec.ts',
-    reports: [],
+    reports: [U],
     source: `
 import { test } from '../shared/e2e';
 
@@ -727,6 +733,8 @@ export const negate = (value: number) => -value;
       'no-generated-empty-object-type',
       'related-getter-setter-pairs',
       'restrict-plus-operands',
+      // `number + boolean` has no type, so returning it is unsafe too.
+      'no-unsafe-return',
     ],
     source: `
 class Broker { id = 0; }
@@ -786,6 +794,66 @@ declare function start(): void;
     source: `export const normalize = (text: string) => text.replaceAll(/x/g, 'y');`,
   },
   {
+    file: 'oxc-rules.ts',
+    // `arguments.at` and an untyped `this` also produce values the type-aware rules reject.
+    reports: [
+      'no-unsafe-call',
+      'no-unsafe-return',
+      'no-unsafe-return',
+      'oxc(bad-array-method-on-arguments)',
+      'oxc(bad-char-at-comparison)',
+      'oxc(bad-comparison-sequence)',
+      'oxc(bad-match-all-arg)',
+      'oxc(bad-min-max-func)',
+      'oxc(bad-object-literal-comparison)',
+      'oxc(double-comparisons)',
+      'oxc(erasing-op)',
+      'oxc(misrefactored-assign-op)',
+      'oxc(missing-throw)',
+      'oxc(no-this-in-exported-function)',
+      'oxc(number-arg-out-of-range)',
+      'oxc(only-used-in-recursion)',
+      'oxc(uninvoked-array-callback)',
+      'unicorn(no-new-array)',
+    ],
+    source: `
+export function firstArgument() { return arguments.at(0); }
+export const startsWithAb = (text: string) => text.charAt(0) === 'ab';
+export const allSame = (a: number, b: number, c: number) => a == b == c;
+export const matches = (text: string) => [...text.matchAll(/x/)];
+export const clamp = (value: number) => Math.min(Math.max(value, 10), 0);
+export const isEmpty = (value: object) => value === {};
+export const atMost = (a: number, b: number) => a === b || a < b;
+export const scaled = (value: number) => value * 0;
+export function grow(size: number) { size += size + 1; return size; }
+export function check(valid: boolean) { if (!valid) { new Error('invalid'); } }
+export function label() { return this.name; }
+export const binary = (value: number) => value.toString(1);
+export function depth(label: string, count: number): number { return count === 0 ? 0 : depth(label, count - 1); }
+export const zeros = () => new Array(5).map(() => 0);
+`,
+  },
+  {
+    file: 'oxc-rules-valid.ts',
+    reports: [],
+    source: `
+export function firstArgument(...args: unknown[]) { return args.at(0); }
+export const startsWithAb = (text: string) => text.startsWith('ab');
+export const allSame = (a: number, b: number, c: number) => a === b && b === c;
+export const matches = (text: string) => [...text.matchAll(/x/g)];
+export const clamp = (value: number) => Math.min(Math.max(value, 0), 10);
+export const isEmpty = (value: object) => Object.keys(value).length === 0;
+export const atMost = (a: number, b: number) => a <= b;
+export const scaled = (value: number) => value * 2;
+export function grow(size: number) { size += 1; return size; }
+export function check(valid: boolean) { if (!valid) { throw new Error('invalid'); } }
+export function label(item: { name: string }) { return item.name; }
+export const binary = (value: number) => value.toString(2);
+export function depth(count: number): number { return count === 0 ? 0 : depth(count - 1); }
+export const zeros = () => Array.from({ length: 5 }, () => 0);
+`,
+  },
+  {
     file: 'src/type-aware.ts',
     reports: ['await-thenable'],
     source: 'export async function invalidAwait() { await 42; }',
@@ -810,6 +878,8 @@ const adpRules: Fixture[] = [
     reports: [
       'no-duplicate-type-constituents',
       'no-redundant-type-constituents',
+      // `new Array(count)` is `any[]`.
+      'no-unsafe-return',
       'require-array-sort-compare',
       'require-await',
       'return-await',
@@ -846,6 +916,49 @@ export async function read(load: () => Promise<number>) { try { return await loa
 `,
   },
   {
+    file: 'src/assertions.ts',
+    reports: [
+      'no-unnecessary-type-assertion',
+      'no-unnecessary-type-assertion',
+      'no-unsafe-argument',
+      'no-unsafe-call',
+      'no-unsafe-enum-assignment',
+      'no-unsafe-return',
+      'restrict-template-expressions',
+      'switch-exhaustiveness-check',
+      'use-unknown-in-catch-callback-variable',
+    ],
+    source: `
+export const name = (topic: { name: string }) => topic.name as string;
+export const first = (names: string[]) => names.find((name) => name.length > 0) as string | undefined;
+export const settle = (task: Promise<number>) => task.catch((error) => String(error));
+enum Level { Low = 1, High = 2 }
+export const level: Level = Number('1');
+export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; default: return 'Other'; } }
+export const greet = (name?: string) => \`Hello \${name}\`;
+export const port = (text: string) => Number.parseInt(JSON.parse(text), 10);
+export function notify(text: string) { JSON.parse(text)(); }
+export const tags = (text: string): string[] => JSON.parse(text);
+`,
+  },
+  {
+    file: 'src/assertions-valid.ts',
+    reports: [],
+    source: `
+export const name = (topic: { name: string }) => topic.name;
+export const first = (names: string[]) => names.find((name) => name.length > 0);
+export const input = (root: ParentNode) => root.querySelector<HTMLInputElement>('input');
+export const settle = (task: Promise<number>) => task.catch((error: unknown) => String(error));
+enum Level { Low = 1, High = 2 }
+export const level: Level = Level.Low;
+export function label(mode: 'read' | 'write') { switch (mode) { case 'read': return 'Read'; case 'write': default: return 'Other'; } }
+export const greet = (name = 'there') => \`Hello \${name}\`;
+export const port = (text: string) => Number.parseInt(String(JSON.parse(text)), 10);
+export function notify(callback: () => void) { callback(); }
+export const tags = (text: string): unknown => JSON.parse(text);
+`,
+  },
+  {
     file: 'adp-blanket-directive.ts',
     reports: ['unicorn(no-abusive-eslint-disable)'],
     source: `
@@ -868,13 +981,25 @@ const clusters = {
   adpRules,
 };
 const fixtures = [...Object.values(clusters).flat(), scopeControl];
+// The temp directory to delete afterwards. Set before anything else, so a failed setup is cleaned up too.
+let tempRoot: string | undefined;
 let project = '';
 let mixed: PolicyRun;
 
+// Type-aware rules need the fixtures' imports and matchers to resolve to their real types,
+// so the e2e module is re-exported where the fixtures import it from.
+const reExport = (file: string, module: string) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `export * from ${JSON.stringify(join(frontendRoot, module))};\n`);
+};
+
 function copyConfigs(directory: string) {
-  for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
+  for (const name of ['tsconfig.json', 'tsconfig.base.json', 'src/rstest-matchers.d.ts']) {
+    mkdirSync(dirname(join(directory, name)), { recursive: true });
     copyFileSync(join(frontendRoot, name), join(directory, name));
   }
+  reExport(join(directory, 'tests/shared/e2e.ts'), 'tests/shared/e2e');
+  reExport(join(directory, '../shared/e2e.ts'), 'tests/shared/e2e');
   symlinkSync(join(frontendRoot, 'lint-rules'), join(directory, 'lint-rules'), 'dir');
   writeFileSync(
     join(directory, 'oxlint.config.ts'),
@@ -882,8 +1007,8 @@ function copyConfigs(directory: string) {
   );
 }
 
-function createProject() {
-  const directory = mkdtempSync(join(tmpdir(), 'console-lint-policy-'));
+function createProject(directory: string) {
+  mkdirSync(directory);
   const { scripts } = JSON.parse(readFileSync(join(frontendRoot, 'package.json'), 'utf8'));
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
   writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, scripts }));
@@ -892,7 +1017,6 @@ function createProject() {
     mkdirSync(dirname(join(directory, fixture.file)), { recursive: true });
     writeFileSync(join(directory, fixture.file), fixture.source);
   }
-  return directory;
 }
 
 function runPolicy(files: string[]): PolicyRun {
@@ -920,12 +1044,17 @@ function reportsFor(run: PolicyRun, file: string) {
 }
 
 beforeAll(() => {
-  project = createProject();
+  tempRoot = mkdtempSync(join(tmpdir(), 'console-lint-policy-'));
+  // Nested one level so root fixtures' `../shared/e2e` imports stay inside the temp root.
+  project = join(tempRoot, 'frontend');
+  createProject(project);
   mixed = runPolicy(fixtures.map((fixture) => fixture.file));
 });
 
 afterAll(() => {
-  rmSync(project, { recursive: true, force: true });
+  if (tempRoot) {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
 });
 
 test.each(Object.entries(clusters))('%s fixtures report exactly the expected policy rules', (_name, cases) => {
@@ -935,6 +1064,25 @@ test.each(Object.entries(clusters))('%s fixtures report exactly the expected pol
     reports: fixture.reports.toSorted(compareCodeUnits),
   }));
   expect(actual).toEqual(expected);
+});
+
+// `typescript/x` and `console/x` report as `x`; other plugins keep their prefix, e.g. `oxc(x)`.
+function reportCode(rule: string) {
+  const [plugin, name] = rule.split('/');
+  return plugin === 'typescript' || plugin === 'console' ? name : `${plugin}(${name})`;
+}
+
+function enabledRules() {
+  const rules = [oxlintConfig.rules, ...(oxlintConfig.overrides ?? []).map((override) => override.rules)];
+  return rules
+    .flatMap((ruleSet) => Object.entries(ruleSet ?? {}))
+    .filter(([, setting]) => (Array.isArray(setting) ? setting[0] : setting) !== 'off')
+    .map(([rule]) => reportCode(rule));
+}
+
+test('every rule the config enables has a failing fixture', () => {
+  const covered = new Set(fixtures.flatMap((fixture) => fixture.reports));
+  expect(enabledRules().filter((rule) => !covered.has(rule))).toEqual([]);
 });
 
 test('fails the script with error-severity diagnostics after linting every fixture', () => {

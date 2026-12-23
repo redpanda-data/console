@@ -29,8 +29,7 @@ import { showToast, updateToast } from 'utils/toast.utils';
 
 import { BandwidthSlider } from './bandwidth-slider';
 import { api } from '../../../../state/backend-api';
-import type { ConfigEntry } from '../../../../state/rest-interfaces';
-import { quickTable } from '../../../../utils/tsx-utils';
+import { quickTable } from '../../../../utils/display-utils';
 import { prettyBytesOrNA, prettyMilliseconds } from '../../../../utils/utils';
 import { BrokerList } from '../../../misc/broker-list';
 import type { ReassignmentState } from '../logic/reassignment-tracker';
@@ -58,12 +57,12 @@ export class ActiveReassignments extends Component<{
   render() {
     const leaderThrottle = [...api.brokerConfigs.values()]
       .filter((c) => typeof c !== 'string')
-      .flatMap((c) => c as ConfigEntry[])
+      .flat()
       .filter((c) => c !== undefined)
       .first((e) => e.name === 'leader.replication.throttled.rate');
     const followerThrottle = [...api.brokerConfigs.values()]
       .filter((c) => typeof c !== 'string')
-      .flatMap((c) => c as ConfigEntry[])
+      .flat()
       .filter((c) => c !== undefined)
       .first((e) => e.name === 'follower.replication.throttled.rate');
 
@@ -515,7 +514,7 @@ async function changeThrottleRate(toastId: string, brokerIds: number[], value: n
     });
   } catch (err) {
     // biome-ignore lint/suspicious/noConsole: intentional console usage
-    console.error(`error in applyBandwidthThrottle: ${err}`);
+    console.error(`error in applyBandwidthThrottle: ${String(err)}`);
     updateToast(toastId, {
       status: 'error',
       description: 'Setting throttle rate... error',

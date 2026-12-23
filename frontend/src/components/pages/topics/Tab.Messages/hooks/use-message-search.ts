@@ -207,7 +207,7 @@ function buildMessageSearchRequest(params: SearchRequestParams): MessageSearchRe
     keyDeserializer: params.keyDeserializer,
     valueDeserializer: params.valueDeserializer,
     schemaContext: params.schemaContext,
-  } as MessageSearchRequest;
+  };
 }
 
 type SearchRunContext = Pick<

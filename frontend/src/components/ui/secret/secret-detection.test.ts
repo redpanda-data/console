@@ -88,13 +88,11 @@ describe('extractSecretReferences', () => {
     const result = extractSecretReferences(yaml);
 
     expect(result).toHaveLength(3);
-    expect(result).toEqual(
-      expect.arrayContaining([
+    expect(result).toContainValues([
         expect.objectContaining({ secretName: 'DB_USER' }),
         expect.objectContaining({ secretName: 'DB_PASSWORD' }),
         expect.objectContaining({ secretName: 'API_TOKEN' }),
-      ])
-    );
+      ]);
   });
 
   test('should deduplicate identical secret references', () => {
@@ -133,12 +131,10 @@ describe('extractSecretReferences', () => {
     const result = extractSecretReferences(yaml);
 
     expect(result).toHaveLength(2);
-    expect(result).toEqual(
-      expect.arrayContaining([
+    expect(result).toContainValues([
         expect.objectContaining({ secretName: 'API_CREDS', nestedKey: 'username' }),
         expect.objectContaining({ secretName: 'API_CREDS', nestedKey: 'password' }),
-      ])
-    );
+      ]);
   });
 
   test('should return empty array for content with no secret references', () => {
@@ -175,16 +171,14 @@ data:
     const result = extractSecretReferences(yaml);
 
     expect(result).toHaveLength(6);
-    expect(result).toEqual(
-      expect.arrayContaining([
+    expect(result).toContainValues([
         expect.objectContaining({ secretName: 'DB', nestedKey: 'host', defaultValue: 'localhost' }),
         expect.objectContaining({ secretName: 'DB', nestedKey: 'port', defaultValue: '5432' }),
         expect.objectContaining({ secretName: 'DB', nestedKey: 'username' }),
         expect.objectContaining({ secretName: 'DB', nestedKey: 'password' }),
         expect.objectContaining({ secretName: 'API_KEY' }),
         expect.objectContaining({ secretName: 'API_SECRET' }),
-      ])
-    );
+      ]);
   });
 
   test('should handle default values containing special characters', () => {
@@ -228,12 +222,10 @@ data:
     const result = extractSecretReferences(yaml);
 
     expect(result).toHaveLength(2);
-    expect(result).toEqual(
-      expect.arrayContaining([
+    expect(result).toContainValues([
         expect.objectContaining({ secretName: 'USER' }),
         expect.objectContaining({ secretName: 'PASS' }),
-      ])
-    );
+      ]);
   });
 
   test('should handle default values with colons', () => {

@@ -28,7 +28,7 @@ rs.mock('state/backend-api', () => {
   return {
     ...actual,
     api: new Proxy(actual.api, {
-      get: (target, prop) =>
+      get: (target, prop): unknown =>
         typeof prop === 'string' && prop.startsWith('refresh') ? refresh : Reflect.get(target, prop),
     }),
   };

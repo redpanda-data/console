@@ -8,25 +8,18 @@ import errorBananaSlip from '../../assets/redpanda/ErrorBananaSlip.svg';
 import type { WrappedApiError } from '../../state/rest-interfaces';
 
 type ErrorResultProps = {
-  error?: ConnectError | WrappedApiError | null;
+  error?: ConnectError | WrappedApiError | Error | null;
   title?: string;
   message?: string;
 };
 
 // Type guard for ConnectError
 const isConnectError = (err: unknown): err is ConnectError =>
-  err !== null &&
-  typeof err === 'object' &&
-  'code' in err &&
-  typeof (err as { code: unknown }).code === 'number' &&
-  'details' in err;
+  err !== null && typeof err === 'object' && 'code' in err && typeof err.code === 'number' && 'details' in err;
 
 // Type guard for WrappedApiError
 const isWrappedApiError = (err: unknown): err is WrappedApiError =>
-  err !== null &&
-  typeof err === 'object' &&
-  'statusCode' in err &&
-  typeof (err as { statusCode: unknown }).statusCode === 'number';
+  err !== null && typeof err === 'object' && 'statusCode' in err && typeof err.statusCode === 'number';
 
 // HTTP status codes
 const HTTP_UNAUTHORIZED = 401;
@@ -59,12 +52,19 @@ const getStatusCode = (code: Code): number => {
       return HTTP_SERVICE_UNAVAILABLE;
     case Code.Internal:
       return HTTP_INTERNAL_ERROR;
+    case Code.Canceled:
+    case Code.Unknown:
+    case Code.ResourceExhausted:
+    case Code.Aborted:
+    case Code.OutOfRange:
+    case Code.Unimplemented:
+    case Code.DataLoss:
     default:
       return HTTP_INTERNAL_ERROR;
   }
 };
 
-function getErrorData(error: ConnectError | WrappedApiError) {
+function getErrorData(error: ConnectError | WrappedApiError | Error) {
   const statusCode = isConnectError(error)
     ? getStatusCode(error.code)
     : isWrappedApiError(error)

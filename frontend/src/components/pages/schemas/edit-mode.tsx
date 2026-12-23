@@ -18,7 +18,6 @@ import { ChoiceCard } from 'components/ui/choice-card';
 import { type FC, useMemo, useState } from 'react';
 import { showToast } from 'utils/toast.utils';
 
-import { getFormattedSchemaText, schemaTypeToCodeBlockLanguage } from './schema-details';
 import {
   decodeSchemaEditTarget,
   type SchemaEditPageKind,
@@ -28,6 +27,7 @@ import {
   useSchemaEditPageHeader,
 } from './schema-edit-page';
 import { SchemaEditPageFallback } from './schema-edit-page-fallback';
+import { getFormattedSchemaText, schemaTypeToCodeBlockLanguage } from './schema-text';
 import {
   type SchemaRegistryMode,
   SchemaRegistryModes,

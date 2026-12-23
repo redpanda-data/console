@@ -18,11 +18,12 @@ import { Spinner } from 'components/redpanda-ui/components/spinner';
 import { Link } from 'components/redpanda-ui/components/typography';
 import { useEffect, useState } from 'react';
 import { docsLinks } from 'utils/docs-links';
+import { parseJson } from 'utils/json-utils';
 import { showToast } from 'utils/toast.utils';
 
-import { ConnectorBoxCard, type ConnectorPlugin, getConnectorFriendlyName } from './connector-box-card';
+import { ConnectorBoxCard, type ConnectorPlugin } from './connector-box-card';
+import { type ConnectorMetadata, findConnectorMetadata, getConnectorFriendlyName } from './connector-metadata';
 import { ConfigPage } from './dynamic-ui/components';
-import { type ConnectorMetadata, findConnectorMetadata } from './helper';
 import { appGlobal } from '../../../state/app-global';
 import { api } from '../../../state/backend-api';
 import {
@@ -253,7 +254,7 @@ type WizardControls = ReturnType<typeof useConnectorWizardState>;
 
 function parseConfigText(text: string): ConfigObject | null {
   try {
-    return JSON.parse(text);
+    return parseJson<ConfigObject>(text);
   } catch {
     return null; // keep null
   }
@@ -421,6 +422,7 @@ function reportCreationFailure(e: unknown, wizard: WizardControls) {
     case 'ConnectorCreationError':
       wizard.setCreationFailure(error?.message);
       break;
+    case undefined:
     default:
       wizard.setGenericFailure(new Error(error?.message));
   }

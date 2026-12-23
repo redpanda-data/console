@@ -248,7 +248,7 @@ describe('getAclFromAclListResponse', () => {
       const result = getAclFromAclListResponse(response);
 
       expect(result).toHaveLength(3);
-      expect(result.map((r) => r.sharedConfig.host)).toEqual(expect.arrayContaining(['host-a', 'host-b', 'host-c']));
+      expect(result.map((r) => r.sharedConfig.host)).toContainValues(['host-a', 'host-b', 'host-c']);
 
       const hostA = result.find((r) => r.sharedConfig.host === 'host-a');
       expect(hostA?.rules[0].operations.CREATE).toBe(OperationTypeAllow);

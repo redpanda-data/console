@@ -10,6 +10,7 @@
  */
 
 import { create } from '@bufbuild/protobuf';
+import { ConnectError } from '@connectrpc/connect';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from '@tanstack/react-router';
 import { Plus, X } from 'lucide-react';
@@ -43,6 +44,7 @@ import {
 import { appGlobal } from '../../../state/app-global';
 import { api, useApiStoreHook } from '../../../state/backend-api';
 import { setPageHeader, uiState } from '../../../state/ui-state';
+import { toEnumMember } from '../../../utils/enum';
 import { base64ToUInt8Array, isValidBase64, substringWithEllipsis } from '../../../utils/utils';
 import { FenceGuardedButton } from '../../cluster-fence/fence-guarded-controls';
 import KowlEditor from '../../misc/kowl-editor';
@@ -193,7 +195,7 @@ const compressionTypes = CompressionTypeSchema.values
   .filter((value) => value.number !== CompressionType.UNSPECIFIED)
   .map((value) => ({
     label: value.localName,
-    value: value.number as CompressionType,
+    value: toEnumMember(CompressionType, value.number) ?? CompressionType.UNSPECIFIED,
   }));
 
 const filteredEncodingOptions = encodingOptions
@@ -449,9 +451,9 @@ const PublishTopicForm: FC<{ topicName: string }> = ({ topicName }) => {
       return;
     }
 
-    const result = await api.publishMessage(req).catch((err) => {
+    const result = await api.publishMessage(req).catch((err: unknown) => {
       setError('root.serverError', {
-        message: err.rawMessage,
+        message: ConnectError.from(err).rawMessage,
       });
     });
 

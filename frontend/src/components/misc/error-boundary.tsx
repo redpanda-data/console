@@ -15,11 +15,12 @@ import React, { type FC } from 'react';
 import StackTrace from 'stacktrace-js';
 
 import { NoClipboardPopover } from './no-clipboard-popover';
+import { navigatorClipboardErrorHandler } from '../../utils/clipboard';
+import { objToKv } from '../../utils/display-utils';
 import { envVarDebugAr } from '../../utils/env';
 import { isClipboardAvailable } from '../../utils/feature-detection';
 import { toJson } from '../../utils/json-utils';
 import { showToast } from '../../utils/toast.utils';
-import { navigatorClipboardErrorHandler, objToKv } from '../../utils/tsx-utils';
 
 // background       rgb(35, 35, 35)
 // div              rgba(206, 17, 38, 0.1)
@@ -82,7 +83,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             return { infoItems: newInfoItems, decodingDone: true };
           });
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
           // Decode Error
           this.setState((prevState) => {
             const newInfoItems = [...prevState.infoItems];
@@ -257,7 +258,10 @@ function getLocationInfo(): InfoItem {
       Hash: window?.location?.hash ?? '<null>',
     });
     const padLength = items.max((item) => item.key.length);
-    return { name: 'Location', value: items.map((item) => `${item.key.padEnd(padLength)}: ${item.value}`).join('\n') };
+    return {
+      name: 'Location',
+      value: items.map((item) => `${item.key.padEnd(padLength)}: ${String(item.value)}`).join('\n'),
+    };
   } catch {
     return { name: 'Location', value: '(error printing location, please include the url in your bug report)' };
   }

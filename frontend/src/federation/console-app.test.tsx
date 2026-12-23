@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import type { Interceptor } from '@connectrpc/connect';
 import { useQuery } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -41,8 +42,8 @@ rs.mock('config', () => ({
   },
   setup: rs.fn(),
   getGrpcBasePath: rs.fn(() => 'http://localhost:9090'),
-  addBearerTokenInterceptor: rs.fn((next) => async (request: unknown) => await next(request)),
-  checkExpiredLicenseInterceptor: rs.fn((next) => async (request: unknown) => await next(request)),
+  addBearerTokenInterceptor: rs.fn<Interceptor>((next) => async (request) => await next(request)),
+  checkExpiredLicenseInterceptor: rs.fn<Interceptor>((next) => async (request) => await next(request)),
 }));
 
 rs.mock('protobuf-registry', () => ({

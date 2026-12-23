@@ -20,7 +20,6 @@ import { cn } from 'components/redpanda-ui/lib/utils';
 import { ChevronRightIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useClusterFenceStore } from 'stores/cluster-fence-store';
-import { z } from 'zod';
 
 import {
   exemptNameFor,
@@ -28,9 +27,8 @@ import {
   type ReadPolicy,
   SUPERUSERS_NOT_EXEMPT,
   toExemptName,
+  WARNING_VARIANT,
 } from './cluster-fence-model';
-
-export const readPolicySchema = z.object({ exemptPrincipals: z.array(z.string()), allowAllReads: z.boolean() });
 
 /** A user a link that reads from this cluster authenticates as; `''` for a link with no SASL or mTLS. */
 export type PrincipalSuggestion = { principal: string; linkName: string };
@@ -55,13 +53,12 @@ type ClusterFenceSettingsFieldsProps = {
   suggestions: PrincipalSuggestion[];
 };
 
-export const WARNING_VARIANT = { danger: 'destructive', warning: 'warning', info: 'informative' } as const;
-
 /** Which links each principal lets finish copying, so a pre-added name explains itself. */
 const linkNotesFor = (suggestions: PrincipalSuggestion[]) => {
   const notes = new Map<string, string>();
   for (const { principal, linkName } of suggestions) {
-    notes.set(principal, notes.has(principal) ? `${notes.get(principal)}, ${linkName}` : linkName);
+    const existing = notes.get(principal);
+    notes.set(principal, existing === undefined ? linkName : `${existing}, ${linkName}`);
   }
   return notes;
 };

@@ -24,12 +24,21 @@ const failingTransport = (code: Code, message: string) =>
     });
   });
 
-const runLoader = (code: Code, message: string) => {
+/** The route's loader function; the route declares it inline rather than as a handler object. */
+const shadowLinksLoader = () => {
+  const { loader } = Route.options;
+  if (typeof loader !== 'function') {
+    throw new Error('The shadow links route has no loader function.');
+  }
+  return loader;
+};
+
+const runLoader = (code: Code, message: string): unknown => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  // biome-ignore lint/suspicious/noExplicitAny: the loader only reads queryClient + dataplaneTransport off context.
-  return (Route.options.loader as any)({
+  // The loader only reads queryClient and dataplaneTransport off its context.
+  return shadowLinksLoader()({
     context: { queryClient, dataplaneTransport: failingTransport(code, message) },
-  });
+  } as never);
 };
 
 describe('shadowlinks route loader', () => {
@@ -61,11 +70,11 @@ describe('shadowlinks route loader', () => {
   });
   test('still rethrows non-Connect errors (so the router error boundary is shown)', async () => {
     const queryClient = { ensureQueryData: () => Promise.reject(new TypeError('unexpected programming error')) };
-    // biome-ignore lint/suspicious/noExplicitAny: the loader only reads queryClient + dataplaneTransport off context.
+    // The loader only reads queryClient and dataplaneTransport off its context.
     await expect(
-      (Route.options.loader as any)({
+      shadowLinksLoader()({
         context: { queryClient, dataplaneTransport: failingTransport(Code.Internal, 'unused') },
-      })
+      } as never)
     ).rejects.toThrow('unexpected programming error');
   });
 });

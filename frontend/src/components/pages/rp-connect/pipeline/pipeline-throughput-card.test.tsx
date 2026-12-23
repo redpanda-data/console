@@ -15,6 +15,7 @@ import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import userEvent from '@testing-library/user-event';
 import {
   DataPointSchema,
+  type ExecuteRangeQueryRequest,
   ExecuteRangeQueryResponseSchema,
   ListQueriesResponseSchema,
   QueryMetadataSchema,
@@ -308,7 +309,9 @@ describe('the PipelineThroughputCard', () => {
       expect(executeRangeQueryMock).toHaveBeenCalledTimes(2);
     });
 
-    const queryNames = executeRangeQueryMock.mock.calls.map((call) => call[0].queryName);
+    const queryNames = executeRangeQueryMock.mock.calls.map(
+      ([request]: ExecuteRangeQueryRequest[]) => request.queryName
+    );
     expect(queryNames).toContain('connect_input_received');
     expect(queryNames).toContain('connect_output_sent');
   });

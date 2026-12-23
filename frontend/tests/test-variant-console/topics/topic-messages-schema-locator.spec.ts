@@ -1,3 +1,4 @@
+import { parseJson } from '../../../src/utils/json-utils';
 import type { Locator, Page } from '../../shared/e2e';
 import { expect, test } from '../../shared/e2e';
 import { execRpk, execRpkWithStdin, type HexRecord, produceHexRecord } from '../../shared/rpk.utils';
@@ -75,7 +76,7 @@ async function registerSchema(subject: string, schema: string, context: string):
     `registry schema create ${subject} --schema /dev/stdin --type avro --format json --schema-context ${context}`,
     schema
   );
-  return JSON.parse(output);
+  return parseJson<RegisteredSchema>(output);
 }
 
 function registeredSchema(name: 'order' | 'shipment'): RegisteredSchema {
@@ -101,6 +102,7 @@ function recordFor(name: CaseName): HexRecord {
       return { key, value: ORDER_HEX, headers: { [SCHEMA_ID_HEADER]: idLocator(order.id) } };
     case 'header-guid':
       return { key, value: ORDER_HEX, headers: { [SCHEMA_ID_HEADER]: guidLocator(order.guid) } };
+    case 'payload-guid':
     default:
       return { key, value: `${guidLocator(shipment.guid)}${SHIPMENT_HEX}` };
   }
@@ -120,6 +122,7 @@ function expectationFor(name: CaseName): Expectation {
         carries: 'GUID in header',
         location: 'from the GUID in the record header',
       };
+    case 'payload-guid':
     default:
       return {
         subject: SHIPMENT_SUBJECT_TEXT,

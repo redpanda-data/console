@@ -121,7 +121,7 @@ function formatSettingValue(key: SettingsFieldKey, values: SettingsValues, gatew
   if (key === 'tags') {
     const tags = (values.tags ?? []).filter((tag) => tag?.key);
     return tags.length > 0
-      ? tags.map((tag) => (tag?.value ? `${tag.key}: ${tag.value}` : tag?.key)).join(', ')
+      ? tags.map((tag) => (tag?.value ? `${tag.key ?? ''}: ${tag.value}` : tag?.key)).join(', ')
       : 'none';
   }
   if (key === 'egressGatewayIds') {
