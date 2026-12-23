@@ -9,7 +9,8 @@
  * by the Apache License, Version 2.0
  */
 
-import { Component, type JSX } from 'react';
+import { useHighlightedCodeState } from 'components/redpanda-ui/lib/use-highlighted-code';
+import { Component, type ComponentProps, type JSX } from 'react';
 import { docsLinks } from 'utils/docs-links';
 
 import type { Topic } from '../../../state/rest-interfaces';
@@ -23,9 +24,11 @@ import {
   EmptyTitle,
 } from 'components/redpanda-ui/components/empty';
 import { motion } from 'motion/react';
-import ReactMarkdown, { defaultUrlTransform as baseUriTransformer } from 'react-markdown';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vs } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import ReactMarkdown, {
+  defaultUrlTransform as baseUriTransformer,
+  type Components,
+  type ExtraProps,
+} from 'react-markdown';
 import remarkEmoji from 'remark-emoji';
 import remarkGfm from 'remark-gfm';
 
@@ -35,9 +38,6 @@ import { DefaultSkeleton } from '../../../utils/tsx-utils';
 
 // Regex for extracting language from code blocks
 const CODE_LANGUAGE_REGEX = /language-(\w+)/;
-
-// Regex for removing trailing newlines
-const TRAILING_NEWLINE_REGEX = /\n$/;
 
 // Test for link sanitizer
 /*
@@ -65,33 +65,19 @@ function sanitizeUrl(uri: string): string {
   return ''; // didn't match any allowed protocol, remove the link
 }
 
+function DocumentationCode({ className, children, node: _node, ...props }: ComponentProps<'code'> & ExtraProps) {
+  const match = CODE_LANGUAGE_REGEX.exec(className || '');
+  const { lines, pending } = useHighlightedCodeState(String(children ?? ''), match?.[1] ?? 'text');
+  const content = match ? lines.flatMap((line, index) => (index === 0 ? [line] : ['\n', line])) : children;
+  return (
+    <code className={className} data-highlight-pending={pending || undefined} {...props}>
+      {content}
+    </code>
+  );
+}
+
 export class TopicDocumentation extends Component<{ topic: Topic }> {
-  private readonly components = {
-    // biome-ignore lint/suspicious/noExplicitAny: react-markdown component props are complex and dynamic
-    code({ inline, className, children, ...props }: any) {
-      const match = CODE_LANGUAGE_REGEX.exec(className || '');
-      return !inline && match ? (
-        <SyntaxHighlighter
-          customStyle={{
-            backgroundColor: null,
-            border: null,
-            margin: null,
-            padding: null,
-          }}
-          language={match[1]}
-          PreTag="div"
-          style={vs}
-          {...props}
-        >
-          {String(children).replace(TRAILING_NEWLINE_REGEX, '')}
-        </SyntaxHighlighter>
-      ) : (
-        <code className={className} {...props}>
-          {children}
-        </code>
-      );
-    },
-  };
+  private readonly components: Components = { code: DocumentationCode };
 
   render() {
     const docu = api.topicDocumentation.get(this.props.topic.topicName);
