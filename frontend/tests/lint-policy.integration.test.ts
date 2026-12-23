@@ -981,6 +981,8 @@ const clusters = {
   adpRules,
 };
 const fixtures = [...Object.values(clusters).flat(), scopeControl];
+// The temp directory to delete afterwards. Set before anything else, so a failed setup is cleaned up too.
+let tempRoot: string | undefined;
 let project = '';
 let mixed: PolicyRun;
 
@@ -1005,9 +1007,7 @@ function copyConfigs(directory: string) {
   );
 }
 
-function createProject() {
-  // Nested one level so root fixtures' `../shared/e2e` imports stay inside the temp root.
-  const directory = join(mkdtempSync(join(tmpdir(), 'console-lint-policy-')), 'frontend');
+function createProject(directory: string) {
   mkdirSync(directory);
   const { scripts } = JSON.parse(readFileSync(join(frontendRoot, 'package.json'), 'utf8'));
   symlinkSync(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), 'dir');
@@ -1017,7 +1017,6 @@ function createProject() {
     mkdirSync(dirname(join(directory, fixture.file)), { recursive: true });
     writeFileSync(join(directory, fixture.file), fixture.source);
   }
-  return directory;
 }
 
 function runPolicy(files: string[]): PolicyRun {
@@ -1045,12 +1044,17 @@ function reportsFor(run: PolicyRun, file: string) {
 }
 
 beforeAll(() => {
-  project = createProject();
+  tempRoot = mkdtempSync(join(tmpdir(), 'console-lint-policy-'));
+  // Nested one level so root fixtures' `../shared/e2e` imports stay inside the temp root.
+  project = join(tempRoot, 'frontend');
+  createProject(project);
   mixed = runPolicy(fixtures.map((fixture) => fixture.file));
 });
 
 afterAll(() => {
-  rmSync(dirname(project), { recursive: true, force: true });
+  if (tempRoot) {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
 });
 
 test.each(Object.entries(clusters))('%s fixtures report exactly the expected policy rules', (_name, cases) => {

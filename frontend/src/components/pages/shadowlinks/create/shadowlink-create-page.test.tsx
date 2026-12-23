@@ -647,6 +647,7 @@ describe('the ShadowLinkCreatePage', () => {
     // Not even the default include-all filter may be sent to a cluster
     // that predates role sync
     const createRequest = await submitCreateForm(user, mockMutateAsync);
+    expect(createRequest.shadowLink?.configurations).toBeDefined();
     expect(createRequest.shadowLink?.configurations?.roleSyncOptions).toBeUndefined();
 
     await waitForCreateSuccess();
