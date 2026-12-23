@@ -563,7 +563,9 @@ function startLoadMore({
       if (loadMoreAbortRef.current === abortController) {
         loadMoreAbortRef.current = null;
       }
-    });
+    })
+    // biome-ignore lint/suspicious/noConsole: intentional console usage
+    .catch(console.error);
 }
 
 // Auto-load more messages when user reaches beyond loaded messages (continuous pagination mode only)

@@ -77,10 +77,15 @@
       "nursery": {
         "noAccidentalBitwiseOperators": "error",
         "noArgumentsCallerOrCallee": "error",
+        "noArrayReverse": "error",
         "noDoubleComparison": "error",
+        "noDuplicateLogicalOperands": "error",
         "noExcessiveStatementsPerFunction": "error",
         "noFloatingPromises": { "level": "error", "fix": "none" },
         "noInvalidThis": "error",
+        "noMisleadingLineBreaks": "error",
+        "noMismatchedAccessorTypes": "error",
+        "noMismatchedArraySpreadFallback": "error",
         "noMisusedPromises": { "level": "error", "fix": "none" },
         "noNestedSwitch": "error",
         "noNestedTemplateLiterals": "error",
@@ -103,6 +108,7 @@
         "useMatchingFunctionName": "error",
         "useNamedFunction": "error",
         "useSimplifiedBooleanReturn": "error",
+        "useSvgViewBox": "error",
         "useTailwindStaticClassStrings": "error",
         "useUnaryMinus": "error"
       },

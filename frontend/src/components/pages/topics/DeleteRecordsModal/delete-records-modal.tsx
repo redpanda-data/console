@@ -63,7 +63,7 @@ const createInitialWizardState = () => ({
 
 function TrashIcon() {
   return (
-    <svg className="shrink-0" fill="none" height="67" width="66" xmlns="http://www.w3.org/2000/svg">
+    <svg className="shrink-0" fill="none" height="67" viewBox="0 0 66 67" width="66" xmlns="http://www.w3.org/2000/svg">
       <title>Trash</title>
       <circle cx="33" cy="33.6" fill="var(--color-destructive)" r="33" />
       <path

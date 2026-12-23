@@ -270,6 +270,7 @@ export function PipelineMiniMap({ nodes, translateExtent }: { nodes: Node[]; tra
           e.currentTarget.releasePointerCapture(e.pointerId);
         }}
         role="img"
+        viewBox={`0 0 ${mapW} ${mapH}`}
         width={mapW}
       >
         {nodes.map((node) => {
@@ -822,6 +823,7 @@ const RegionBox = memo(({ region, active }: { region: ScopeRegion; active: boole
         className="pointer-events-none absolute"
         height={bbox.h}
         style={{ transform: `translate(${bbox.x}px, ${bbox.y}px)`, overflow: 'visible', zIndex: 0 }}
+        viewBox={`0 0 ${bbox.w} ${bbox.h}`}
         width={bbox.w}
       >
         <path

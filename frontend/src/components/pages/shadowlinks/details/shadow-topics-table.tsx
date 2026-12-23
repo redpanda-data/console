@@ -169,7 +169,7 @@ const useVirtualTopicRows = ({
 
   // Auto-fetch next page when scrolling near bottom
   useEffect(() => {
-    const [lastItem] = [...virtualRows].reverse();
+    const lastItem = virtualRows.at(-1);
 
     if (!lastItem) {
       return;
