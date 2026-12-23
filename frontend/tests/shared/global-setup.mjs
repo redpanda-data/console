@@ -351,7 +351,7 @@ function startKafkaConnectContainer(network, ports, passwordFile) {
         CONNECT_SASL_USERNAME: 'e2euser',
         CONNECT_SASL_PASSWORD_FILE: 'e2e-password',
         CONNECT_GC_LOG_ENABLED: 'false',
-        CONNECT_HEAP_OPTS: '-Xms512M -Xmx512M',
+        CONNECT_HEAP_OPTS: '-Xms256M -Xmx1G',
         CONNECT_LOG_LEVEL: 'info',
         CONNECT_TOPIC_LOG_ENABLED: 'true',
       })
