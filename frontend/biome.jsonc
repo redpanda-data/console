@@ -345,6 +345,17 @@
           }
         }
       }
+    },
+    // React Doctor checks every export in a changed file, and this one needs splitting first (#2723).
+    {
+      "includes": ["src/components/pages/rp-connect/pipeline/pipeline-flow-canvas.tsx"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "useSvgViewBox": "off"
+          }
+        }
+      }
     }
   ]
 }
