@@ -1,10 +1,11 @@
-import { computeGraphLayout } from './pipeline-flow-layout';
+import { computeGraphLayout, FLOW_KIND_ROW_SAVING, FLOW_METRICS_ROW_H, FLOW_STOP_ROW_H } from './pipeline-flow-layout';
 import { summarizeComponent } from './pipeline-flow-meta';
 import {
   isConfigTextEmpty,
   mainFlowSequence,
   type PipelineFlowNode,
   parsePipelineFlowTree,
+  resourceLinksOf,
   SECTION_LABEL,
   shouldOfferTemplate,
 } from './pipeline-flow-parser';
@@ -1018,6 +1019,112 @@ function expectIndirectionRefsResolved(nodes: PipelineFlowNode[]): void {
   expect(nodes.find((n) => n.id === 'output-0')?.resourceRef).toBe('my_output');
 }
 
+describe('cards with metrics on', () => {
+  const GUARDED = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - try:
+        - mapping: root.a = this.n
+    - catch:
+        - log: { message: failed }
+output:
+  drop: {}
+`;
+  const STOPPED = `
+input:
+  read_until:
+    check: this.done
+    input:
+      generate: { mapping: root = 1 }
+output:
+  drop: {}
+`;
+  const layoutOf = (yaml: string, metricsRows: boolean) =>
+    computeGraphLayout(parsePipelineFlowTree(yaml).nodes, false, metricsRows);
+  const heightOf = (yaml: string, metricsRows: boolean, id: string) =>
+    layoutOf(yaml, metricsRows).rfNodes.find((n) => n.id === id)?.initialHeight ?? 0;
+  const leafId = (yaml: string, section: string) =>
+    parsePipelineFlowTree(yaml).nodes.find((n) => n.kind === 'leaf' && n.section === section)?.id ?? '';
+
+  it('leaves the kind row out of a processor card, and only a processor card', () => {
+    const processor = leafId(GUARDED, 'processor');
+    const output = leafId(GUARDED, 'output');
+    expect(heightOf(GUARDED, true, processor)).toBe(
+      heightOf(GUARDED, false, processor) + FLOW_METRICS_ROW_H - FLOW_KIND_ROW_SAVING
+    );
+    expect(heightOf(GUARDED, true, output)).toBe(heightOf(GUARDED, false, output) + FLOW_METRICS_ROW_H);
+  });
+
+  it('keeps an input card’s stop row only when it has a stop condition', () => {
+    const plain = leafId(GUARDED, 'input');
+    expect(heightOf(GUARDED, true, plain)).toBe(heightOf(GUARDED, false, plain) + FLOW_METRICS_ROW_H - FLOW_STOP_ROW_H);
+    const stopped = leafId(STOPPED, 'input');
+    expect(heightOf(STOPPED, true, stopped)).toBe(heightOf(STOPPED, false, stopped) + FLOW_METRICS_ROW_H);
+  });
+
+  it('leaves the "on error" label to the catch card', () => {
+    const errorEdge = (metricsRows: boolean) =>
+      layoutOf(GUARDED, metricsRows).rfEdges.find((e) => e.id.startsWith('error-'));
+    expect((errorEdge(false)?.data as { label?: string } | undefined)?.label).toBe('on error');
+    expect((errorEdge(true)?.data as { label?: string } | undefined)?.label).toBeUndefined();
+  });
+});
+
+describe('switch bypass edges', () => {
+  const PROCESSOR_SWITCH = `
+input:
+  generate: { mapping: root = 1 }
+pipeline:
+  processors:
+    - switch:
+        - check: this.a
+          fallthrough: true
+          processors:
+            - mapping: root.a = true
+        - processors:
+            - mapping: root.b = true
+output:
+  drop: {}
+`;
+
+  it('routes a hidden bypass from a processor switch, below its cases, into its merge', () => {
+    const { rfNodes, rfEdges } = computeGraphLayout(parsePipelineFlowTree(PROCESSOR_SWITCH).nodes);
+    const bypass = rfEdges.find((e) => e.id.startsWith('bypass-'));
+    expect(bypass).toMatchObject({ hidden: true, sourceHandle: 'b', targetHandle: 'b', data: { tone: 'error' } });
+    expect(bypass?.target).toBe(`${bypass?.source}-merge`);
+    const caseBottom = Math.max(
+      ...rfNodes
+        .filter((n) => n.id.startsWith(`${bypass?.source}-case-`))
+        .map((n) => n.position.y + (n.initialHeight ?? 0))
+    );
+    const points = (bypass?.data as { points?: { y: number }[] } | undefined)?.points ?? [];
+    expect(points[1]?.y).toBeGreaterThan(caseBottom);
+  });
+
+  it('marks a case that falls through', () => {
+    const cases = parsePipelineFlowTree(PROCESSOR_SWITCH).nodes.filter((n) => n.isCase);
+    expect(cases.map((c) => c.fallsThrough)).toEqual([true, undefined]);
+  });
+
+  it('gives an output switch none: it routes writes, not steps', () => {
+    const yaml = `
+input:
+  generate: { mapping: root = 1 }
+output:
+  switch:
+    cases:
+      - check: this.a
+        output:
+          drop: {}
+`;
+    expect(computeGraphLayout(parsePipelineFlowTree(yaml).nodes).rfEdges.some((e) => e.id.startsWith('bypass-'))).toBe(
+      false
+    );
+  });
+});
+
 describe('enhanced flow semantics', () => {
   const ENRICHMENT = `pipeline:
   processors:
@@ -1409,6 +1516,121 @@ output:
     });
   });
 
+  describe('workflow branches and input/output processors', () => {
+    const WORKFLOW = `input:
+  generate: {}
+pipeline:
+  processors:
+    - workflow:
+        branches:
+          a:
+            request_map: root = this
+            processors:
+              - mapping: root = 1
+          b:
+            processors:
+              - mapping: root = 2
+              - log: { message: hi }
+output:
+  drop: {}`;
+
+    it('fans a workflow out into its named branches', () => {
+      const { nodes } = parsePipelineFlowTree(WORKFLOW);
+      expect(nodes.find((n) => n.id === 'proc-0')).toMatchObject({ kind: 'group', childFlow: 'parallel' });
+      const branchA = nodes.find((n) => n.id === 'proc-0-wf-a');
+      expect(branchA).toMatchObject({
+        kind: 'group',
+        label: 'branch',
+        labelText: 'a',
+        parentId: 'proc-0',
+        branch: { request: true, result: false },
+        structuralPath: ['pipeline', 'processors', 0, 'workflow', 'branches', 'a'],
+        insertSlot: { containerPath: ['pipeline', 'processors', 0, 'workflow', 'branches', 'a', 'processors'] },
+      });
+      // A branch is structural: selecting it selects the workflow.
+      expect(branchA?.editTarget).toBeUndefined();
+      const log = nodes.find((n) => n.label === 'log');
+      expect(log).toMatchObject({
+        parentId: 'proc-0-wf-b',
+        editTarget: { kind: 'path', path: ['pipeline', 'processors', 0, 'workflow', 'branches', 'b', 'processors', 1] },
+      });
+    });
+
+    it('draws each workflow branch as a marker and body that rejoin', () => {
+      const layout = computeGraphLayout(parsePipelineFlowTree(WORKFLOW).nodes);
+      const edgeList = layout.rfEdges.map((e) => `${e.source}->${e.target}`);
+      expect(edgeList).toEqual(
+        expect.arrayContaining([
+          'proc-0->proc-0-wf-a',
+          'proc-0-wf-a->proc-0-wf-a-p0',
+          'proc-0-wf-a-p0->proc-0-merge',
+          'proc-0->proc-0-wf-b',
+          'proc-0-wf-b-p1->proc-0-merge',
+          'proc-0-merge->output-0',
+        ])
+      );
+    });
+
+    const SLOTS = `input:
+  read_until:
+    idle_timeout: 5s
+    input:
+      generate: {}
+      processors:
+        - mapping: root.inner = true
+  processors:
+    - mapping: root.outer = true
+pipeline:
+  processors:
+    - mapping: root = this
+output:
+  drop: {}
+  processors:
+    - mapping: root.out = true
+    - log: { message: out }`;
+
+    it('places input and output processors on the spine in the order they run', () => {
+      const { nodes } = parsePipelineFlowTree(SLOTS);
+      expect(mainFlowSequence(nodes).map((n) => n.id)).toEqual([
+        'input-0',
+        'input-inner-proc-0',
+        'input-proc-0',
+        'proc-0',
+        'output-proc-0',
+        'output-proc-1',
+        'output-0',
+      ]);
+      expect(nodes.find((n) => n.id === 'input-inner-proc-0')?.editTarget).toEqual({
+        kind: 'path',
+        path: ['input', 'read_until', 'input', 'processors', 0],
+        componentType: 'processor',
+      });
+      expect(nodes.find((n) => n.id === 'output-proc-1')).toMatchObject({ section: 'processor', label: 'log' });
+    });
+
+    it('inserts beside a slot processor into its own array', () => {
+      const layout = computeGraphLayout(parsePipelineFlowTree(SLOTS).nodes, true);
+      const insert = (source: string, target: string) => {
+        const edgeData = layout.rfEdges.find((e) => e.source === source && e.target === target)?.data as
+          | { insertIndex?: number; slotPayload?: { containerPath: unknown[]; index: number } }
+          | undefined;
+        return edgeData?.slotPayload
+          ? { slot: edgeData.slotPayload.containerPath, at: edgeData.slotPayload.index }
+          : edgeData?.insertIndex;
+      };
+      expect(insert('input-0', 'input-inner-proc-0')).toEqual({
+        slot: ['input', 'read_until', 'input', 'processors'],
+        at: 0,
+      });
+      expect(insert('input-inner-proc-0', 'input-proc-0')).toEqual({ slot: ['input', 'processors'], at: 0 });
+      expect(insert('input-proc-0', 'proc-0')).toBe(0);
+      // After the last pipeline processor, the "+" appends to the pipeline.
+      expect(insert('proc-0', 'output-proc-0')).toBe(1);
+      expect(insert('output-proc-0', 'output-proc-1')).toEqual({ slot: ['output', 'processors'], at: 1 });
+      expect(insert('output-proc-1', 'output-0')).toEqual({ slot: ['output', 'processors'], at: 2 });
+    });
+  });
+
   describe('resource reference edges', () => {
     it('draws dashed reference edges from a component to the resource it uses', () => {
       // Unlabeled — the legend documents the muted dashed line as "uses resource".
@@ -1577,6 +1799,49 @@ cache_resources:
       expect(resource?.usedByCount).toBe(2);
     });
 
+    it('links a container to the resource it names, e.g. `cached` its cache', () => {
+      const yaml = `pipeline:
+  processors:
+    - cached:
+        cache: speeds
+        key: k
+        processors:
+          - mapping: root = this
+cache_resources:
+  - label: speeds
+    memory: {}`;
+      const { nodes } = parsePipelineFlowTree(yaml);
+      const cached = nodes.find((n) => n.label === 'cached');
+      expect(cached).toMatchObject({ kind: 'group', resourceRef: 'speeds' });
+      expect(nodes.find((n) => n.labelText === 'speeds')?.usedByCount).toBe(1);
+      const layout = computeGraphLayout(nodes);
+      expect(layout.rfEdges.some((e) => e.id === `ref-${cached?.id}-resource-cache_resources-0`)).toBe(true);
+    });
+
+    it('links a node to the resource it names, and a resource to the nodes naming it', () => {
+      const yaml = `pipeline:
+  processors:
+    - cache: { resource: dedupe, operator: get }
+    - rate_limit: { resource: dedupe }
+    - cache: { resource: ghost }
+cache_resources:
+  - label: dedupe
+    memory: {}
+rate_limit_resources:
+  - label: dedupe
+    local: {}`;
+      const { nodes } = parsePipelineFlowTree(yaml);
+      // Kind-aware: the cache and the rate limit of the same label stay apart.
+      expect(resourceLinksOf(nodes, 'proc-0').uses).toMatchObject({
+        node: { id: 'resource-cache_resources-0' },
+        label: 'dedupe',
+      });
+      expect(resourceLinksOf(nodes, 'proc-1').uses?.node.id).toBe('resource-rate_limit_resources-0');
+      expect(resourceLinksOf(nodes, 'proc-2').uses).toBeUndefined();
+      expect(resourceLinksOf(nodes, 'resource-cache_resources-0').usedBy.map((n) => n.id)).toEqual(['proc-0']);
+      expect(resourceLinksOf(nodes, 'proc-0').usedBy).toEqual([]);
+    });
+
     it('never promotes an unrelated string field that happens to match a resource label', () => {
       // `client_id` is not a reference field — a coincidental value match must not draw an edge.
       const yaml = `input:
@@ -1742,8 +2007,9 @@ describe('summarizeComponent', () => {
     ]);
   });
 
-  it('handles bare-string configs like mappings', () => {
+  it('handles bare-string configs like mappings, and the resource a `resource:` runs', () => {
     expect(summarizeComponent('mapping', 'root = this.foo')).toEqual([{ label: 'expr', value: 'root = this.foo' }]);
+    expect(summarizeComponent('resource', 'normalize')).toEqual([{ label: 'runs', value: 'normalize' }]);
   });
 
   it('falls back to the first scalar fields for unknown components', () => {

@@ -282,7 +282,9 @@ function preferredFields(componentName: string, record: Record<string, unknown>)
  */
 export function summarizeComponent(componentName: string, config: unknown): NodeMetaEntry[] {
   if (typeof config === 'string') {
-    return config.trim() ? [{ label: 'expr', value: truncate(config.split('\n')[0]) }] : [];
+    // A `resource:` names the resource it runs; any other bare string is a mapping.
+    const label = componentName === 'resource' ? 'runs' : 'expr';
+    return config.trim() ? [{ label, value: truncate(config.split('\n')[0]) }] : [];
   }
   if (!config || typeof config !== 'object' || Array.isArray(config)) {
     return [];

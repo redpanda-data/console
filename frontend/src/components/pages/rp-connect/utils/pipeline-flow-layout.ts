@@ -22,11 +22,12 @@ import {
   buildChildrenMap,
   buildResourceRefResolver,
   CASE_CONTAINER_LABELS,
-  hasStopSlot,
   mainFlowSequence,
   type PipelineFlowNode,
   sectionChildren,
+  showsStopRow,
 } from './pipeline-flow-parser';
+import { hasStepMetrics } from './step-metrics';
 import type { EditTarget } from './yaml';
 
 // ============================================================================
@@ -80,9 +81,23 @@ const FLOW_META_BLOCK_PAD = 12;
 const FLOW_CONDITION_ROW_H = 30;
 // An input's stop-condition row (StopRow), at the foot of its card or its broker/sequence marker.
 export const FLOW_STOP_ROW_H = 30;
+/** The per-step metrics footer (view mode, metrics on); the node components must match this. */
+export const FLOW_METRICS_ROW_H = 30;
+
+/** What a processor card saves with metrics on, where it leaves out its kind row: that row less the name row's added top padding. */
+export const FLOW_KIND_ROW_SAVING = 16;
+
+// The node's card shows metrics: the canvas binds every such node while metrics are on.
+const metricsOn = (node: PipelineFlowNode, metricsRows: boolean): boolean => metricsRows && hasStepMetrics(node);
+
+const metricsRowHeight = (node: PipelineFlowNode, metricsRows: boolean): number =>
+  metricsOn(node, metricsRows) ? FLOW_METRICS_ROW_H : 0;
+
+const stopRowHeight = (node: PipelineFlowNode, metricsRows: boolean): number =>
+  showsStopRow(node, metricsOn(node, metricsRows)) ? FLOW_STOP_ROW_H : 0;
 
 // Label badge and meta block are separately-padded rows; sum individually to track the rendered card.
-function labelAndMetaRowsHeight(node: PipelineFlowNode, dims: FlowDims): number {
+function labelAndMetaRowsHeight(node: PipelineFlowNode, dims: FlowDims, metricsRows: boolean): number {
   const metaRows = Math.min(
     (node.meta?.length ?? 0) +
       (node.topics && node.topics.length > 0 ? 1 : 0) +
@@ -97,18 +112,16 @@ function labelAndMetaRowsHeight(node: PipelineFlowNode, dims: FlowDims): number 
   if (metaRows > 0) {
     h += FLOW_META_BLOCK_PAD + metaRows * dims.metaRowH;
   }
-  if (hasStopSlot(node)) {
-    h += FLOW_STOP_ROW_H;
-  }
-  return h;
+  return h + stopRowHeight(node, metricsRows);
 }
 
-function leafCardHeight(node: PipelineFlowNode, dims: FlowDims): number {
+function leafCardHeight(node: PipelineFlowNode, dims: FlowDims, metricsRows: boolean): number {
   if (node.label === 'none') {
     return FLOW_PLACEHOLDER_LEAF_H;
   }
   const conditionRowH = node.caseEditTarget ? FLOW_CONDITION_ROW_H : 0;
-  return dims.leafBaseH + conditionRowH + labelAndMetaRowsHeight(node, dims);
+  const kindRowSaving = metricsOn(node, metricsRows) && node.section === 'processor' ? FLOW_KIND_ROW_SAVING : 0;
+  return dims.leafBaseH - kindRowSaving + conditionRowH + labelAndMetaRowsHeight(node, dims, metricsRows);
 }
 
 // A parallel processor container's alternatives reconverge, unlike output fans which terminate at sinks.
@@ -235,18 +248,30 @@ type GraphInsertSpec = {
 
 type GraphSegment = { entry: string; exit: string } | null;
 
+// A processor switch's way past its cases, routed after layout below the graph nodes of its lanes.
+type BypassSpec = { ownerId: string; merge: string; laneIds: string[] };
+
 type GraphCtx = {
   gnodes: GraphNodeSpec[];
   gedges: GraphEdgeSpec[];
   inserts: GraphInsertSpec[];
+  bypasses: BypassSpec[];
   childrenOf: (id: string) => PipelineFlowNode[];
   dims: FlowDims;
   // Node-based add affordances are only emitted in edit mode; on-edge "+" slots are view-safe already.
   editable: boolean;
+  // Cards carry a metrics footer.
+  metricsRows: boolean;
 };
 
 function addGraphCard(ctx: GraphCtx, node: PipelineFlowNode): string {
-  ctx.gnodes.push({ id: node.id, kind: 'card', node, w: ctx.dims.cardW, h: leafCardHeight(node, ctx.dims) });
+  ctx.gnodes.push({
+    id: node.id,
+    kind: 'card',
+    node,
+    w: ctx.dims.cardW,
+    h: leafCardHeight(node, ctx.dims, ctx.metricsRows) + metricsRowHeight(node, ctx.metricsRows),
+  });
   return node.id;
 }
 // In-card add affordance: "Add case" for a switch, "Add <input/output>" for a broker/sequence/parallel.
@@ -280,8 +305,9 @@ function addGraphSplit(
     h:
       GRAPH_SPLIT_H +
       (node.caseEditTarget ? FLOW_CONDITION_ROW_H : 0) +
-      (hasStopSlot(node) ? FLOW_STOP_ROW_H : 0) +
-      (footerAdd ? GRAPH_SPLIT_FOOTER_H : 0),
+      stopRowHeight(node, ctx.metricsRows) +
+      (footerAdd ? GRAPH_SPLIT_FOOTER_H : 0) +
+      metricsRowHeight(node, ctx.metricsRows),
     childCount: ctx.childrenOf(node.id).length,
     ...(footerAdd ? { footerAdd } : {}),
   });
@@ -416,8 +442,12 @@ function emitFan(
       : addGraphSplit(ctx, node, footerAdd)
     : undefined;
   const carriesCaseChips = CASE_CONTAINER_LABELS.has(node.label);
+  const laneStart = ctx.gnodes.length;
   for (const lane of fanLaneList(node, kids, ctx)) {
     emitFanLane(lane, { split, merge }, carriesCaseChips, ctx);
+  }
+  if (split && merge && node.label === 'switch' && fanUnwrapsChildren(node)) {
+    ctx.bypasses.push({ ownerId: node.id, merge, laneIds: ctx.gnodes.slice(laneStart).map((gn) => gn.id) });
   }
   return { entry: split ?? merge ?? node.id, exit: merge ?? split ?? node.id };
 }
@@ -486,7 +516,8 @@ function emitTryCatch(tryNode: PipelineFlowNode, catchNode: PipelineFlowNode, ct
     from: tryHead,
     to: catchHead,
     type: 'error',
-    label: 'on error',
+    // With metrics on, the catch card's own "on error" says it.
+    ...(ctx.metricsRows ? {} : { label: 'on error' }),
   });
   emitTryCatchArm({ node: catchNode, head: catchHead, body: catchBody, type: 'error' }, merge, ctx);
   return { entry: tryHead, exit: merge };
@@ -518,6 +549,37 @@ const isCatchStep = (n?: PipelineFlowNode) => n?.kind === 'group' && n.label ===
 const topLevelProcessorIndex = (n?: PipelineFlowNode): number | undefined =>
   n?.editTarget?.kind === 'processor' ? n.editTarget.index : undefined;
 
+// A processor on the input or output itself (`input.processors`), and where it sits in its array.
+function slotPosition(n?: PipelineFlowNode): { containerPath: (string | number)[]; index: number } | undefined {
+  const onSlot = n?.parentId === 'section-input' || n?.parentId === 'section-output';
+  if (!(onSlot && n?.section === 'processor' && n.editTarget?.kind === 'path')) {
+    return;
+  }
+  const index = n.editTarget.path.at(-1);
+  return typeof index === 'number' ? { containerPath: n.editTarget.path.slice(0, -1), index } : undefined;
+}
+
+type SpineInsert = Pick<GraphEdgeSpec, 'insertIndex' | 'slot'>;
+
+// The spine "+" between two top-level steps. Beside a slot processor it inserts into that slot's
+// array; between pipeline processors (or a slot and one) it inserts into `pipeline.processors`.
+function spineInsert(
+  prev: PipelineFlowNode | undefined,
+  next: PipelineFlowNode,
+  lastProcessorIndex: number
+): SpineInsert {
+  const into = slotPosition(next);
+  if (into && topLevelProcessorIndex(prev) === undefined) {
+    return { slot: { kind: 'insert', containerPath: into.containerPath, accepts: 'processor', index: into.index } };
+  }
+  const from = slotPosition(prev);
+  if (from && !into && next.section === 'output') {
+    return { slot: { kind: 'insert', containerPath: from.containerPath, accepts: 'processor', index: from.index + 1 } };
+  }
+  // Insert on the edge into a processor splices before it; into the output, after the last processor.
+  return { insertIndex: topLevelProcessorIndex(next) ?? lastProcessorIndex + 1 };
+}
+
 // A sequence's emission units: one step, or a try immediately followed by its catch.
 type SequenceUnit = [PipelineFlowNode] | [PipelineFlowNode, PipelineFlowNode];
 
@@ -548,7 +610,7 @@ type SequenceChain = { entry?: string; exit?: string };
 function appendToChain(
   chain: SequenceChain,
   seg: NonNullable<GraphSegment>,
-  insertIndex: number | undefined,
+  insert: SpineInsert | undefined,
   ctx: GraphCtx
 ): void {
   if (chain.exit !== undefined) {
@@ -557,7 +619,7 @@ function appendToChain(
       from: chain.exit,
       to: seg.entry,
       type: 'flow',
-      ...(insertIndex === undefined ? {} : { insertIndex }),
+      ...insert,
     });
   }
   chain.entry ??= seg.entry;
@@ -569,27 +631,29 @@ function appendToChain(
 function emitSequence(steps: PipelineFlowNode[], ctx: GraphCtx, topLevel = false): GraphSegment {
   const chain: SequenceChain = {};
   let lastProcessorIndex = -1;
+  let prev: PipelineFlowNode | undefined;
   for (const unit of sequenceUnits(steps)) {
     const seg = emitSequenceUnit(unit, ctx);
-    // Insert on the edge into a processor splices before it; into the output, after the last processor.
-    const insertIndex = topLevelProcessorIndex(unit[0]) ?? lastProcessorIndex + 1;
     if (seg) {
-      appendToChain(chain, seg, topLevel ? insertIndex : undefined, ctx);
+      appendToChain(chain, seg, topLevel ? spineInsert(prev, unit[0], lastProcessorIndex) : undefined, ctx);
     }
     lastProcessorIndex = lastProcessorIndexAfter(unit, lastProcessorIndex);
+    prev = unit.at(-1);
   }
   return chain.entry !== undefined && chain.exit !== undefined ? { entry: chain.entry, exit: chain.exit } : null;
 }
 
-function buildPipelineGraph(nodes: PipelineFlowNode[], editable: boolean): GraphCtx {
+function buildPipelineGraph(nodes: PipelineFlowNode[], editable: boolean, metricsRows: boolean): GraphCtx {
   const childrenMap = buildChildrenMap(nodes);
   const ctx: GraphCtx = {
     gnodes: [],
     gedges: [],
     inserts: [],
+    bypasses: [],
     childrenOf: (id) => childrenMap.get(id) ?? [],
     dims: FULL_DIMS,
     editable,
+    metricsRows,
   };
   emitSequence(mainFlowSequence(nodes), ctx, true);
   // Resources are not in the Dagre graph — they're laid out below the flow (see placeResourceDependencies).
@@ -653,7 +717,8 @@ type ResourcePlacement = { resource: PipelineFlowNode; x: number; h: number };
 function placeResources(
   resources: PipelineFlowNode[],
   desiredX: Map<string, number>,
-  startX: number
+  startX: number,
+  metricsRows: boolean
 ): ResourcePlacement[] {
   const ordered = [
     ...resources
@@ -665,7 +730,11 @@ function placeResources(
   let cursor = startX;
   for (const resource of ordered) {
     const x = Math.max(desiredX.get(resource.id) ?? cursor, cursor);
-    placements.push({ resource, x, h: leafCardHeight(resource, FULL_DIMS) });
+    placements.push({
+      resource,
+      x,
+      h: leafCardHeight(resource, FULL_DIMS, metricsRows) + metricsRowHeight(resource, metricsRows),
+    });
     cursor = x + FULL_DIMS.cardW + RESOURCE_GAP;
   }
   return placements;
@@ -736,7 +805,8 @@ function placeResourceDependencies(
   rfNodes: Node[],
   rfEdges: Edge[],
   boxes: Map<string, NodeBox>,
-  bounds: { minX: number; maxX: number; maxY: number }
+  bounds: { minX: number; maxX: number; maxY: number },
+  metricsRows: boolean
 ): { right: number; bottom: number } {
   const resources = sectionChildren(nodes, buildChildrenMap(nodes), 'resource');
   if (resources.length === 0) {
@@ -744,12 +814,53 @@ function placeResourceDependencies(
   }
   const { refs, desiredX } = collectResourceRefs(nodes, buildResourceRefResolver(resources), boxes);
   const lanes: CableLanes = { busTop: bounds.maxY + RES_BUS_GAP, laneY: bounds.maxY + RES_BUS_GAP + RES_ROW_GAP };
-  const placements = placeResources(resources, desiredX, bounds.minX);
+  const placements = placeResources(resources, desiredX, bounds.minX, metricsRows);
   rfNodes.push(...placements.map((p) => resourceCardNode(p, lanes.laneY)));
   rfEdges.push(...resourceCables(refs, placements, boxes, lanes));
   return {
     right: Math.max(bounds.maxX, ...placements.map((p) => p.x + FULL_DIMS.cardW)),
     bottom: Math.max(bounds.maxY, ...placements.map((p) => lanes.laneY + p.h)),
+  };
+}
+
+// How far below a switch's lowest lane its bypass runs, and how tight its corners turn.
+const BYPASS_DROP = 28;
+const BYPASS_CORNER = 16;
+
+// A switch's bypass, hidden until metrics show messages taking it: down from the switch, along
+// below its lanes, and up into the merge. Not in the Dagre graph, so showing it moves nothing.
+function bypassEdge(spec: BypassSpec, boxes: Map<string, NodeBox>): Edge | undefined {
+  const from = boxes.get(spec.ownerId);
+  const to = boxes.get(spec.merge);
+  if (!(from && to)) {
+    return;
+  }
+  const lanes = spec.laneIds.flatMap((id) => boxes.get(id) ?? []);
+  const y = Math.max(...[from, to, ...lanes].map((b) => b.y + b.h / 2)) + BYPASS_DROP;
+  const startX = from.x - from.w / 2 + HANDLE_X;
+  return {
+    id: `bypass-${spec.ownerId}`,
+    source: spec.ownerId,
+    target: spec.merge,
+    sourceHandle: 'b',
+    targetHandle: 'b',
+    type: 'flowGraphEdge',
+    zIndex: 4,
+    hidden: true,
+    data: {
+      tone: 'error',
+      dashed: true,
+      bypassOf: spec.ownerId,
+      labelT: 0.5,
+      points: [
+        { x: startX, y: from.y + from.h / 2 },
+        { x: startX, y },
+        { x: startX + BYPASS_CORNER, y },
+        { x: to.x - BYPASS_CORNER, y },
+        { x: to.x, y },
+        { x: to.x, y: to.y + to.h / 2 },
+      ],
+    },
   };
 }
 
@@ -962,23 +1073,27 @@ function graphRfEdge(ge: GraphEdgeSpec, g: LaidOutGraph): Edge {
 
 export function computeGraphLayout(
   nodes: PipelineFlowNode[],
-  editable = false
+  editable = false,
+  metricsRows = false
 ): {
   rfNodes: Node[];
   rfEdges: Edge[];
   width: number;
   height: number;
 } {
-  const ctx = buildPipelineGraph(nodes, editable);
+  const ctx = buildPipelineGraph(nodes, editable, metricsRows);
   const g = layoutGraph(ctx);
   const { rfNodes, centerById, extent } = placeFlowNodes(ctx, g);
-  const rfEdges = ctx.gedges.map((ge) => graphRfEdge(ge, g));
+  const rfEdges = [
+    ...ctx.gedges.map((ge) => graphRfEdge(ge, g)),
+    ...ctx.bypasses.flatMap((spec) => bypassEdge(spec, centerById) ?? []),
+  ];
   const inserts = placeGraphInserts(ctx, rfNodes, centerById);
   const bounds = {
     minX: extent.minX,
     maxX: Math.max(extent.maxX, inserts.maxX),
     maxY: Math.max(extent.maxY, inserts.maxY),
   };
-  const { right, bottom } = placeResourceDependencies(nodes, rfNodes, rfEdges, centerById, bounds);
+  const { right, bottom } = placeResourceDependencies(nodes, rfNodes, rfEdges, centerById, bounds, metricsRows);
   return { rfNodes, rfEdges, width: Math.max(right, bounds.maxX) - bounds.minX, height: Math.max(bottom, bounds.maxY) };
 }

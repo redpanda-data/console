@@ -20,7 +20,7 @@ import { type RedpandaSetupResultLike, tryPatchRedpandaYaml } from '../utils/yam
 type CommandMenuFilter = 'all' | 'variables' | 'secrets' | 'topics' | 'users' | null;
 type AddConnectorType = ConnectComponentType | 'resource' | null;
 type ConnectorSection = 'input' | 'output';
-export type ViewLane = 'monitor' | 'configuration' | 'visual';
+export type ViewLane = 'monitor' | 'configuration' | 'visual' | 'errors';
 export type EditLane = 'yaml' | 'visual' | 'changes';
 
 // Canonical config YAML (plus baseline) that all views read/mutate through these actions.
@@ -182,15 +182,19 @@ const PipelineEditorContext = createContext<StoreApi<PipelineEditorStore> | null
 export function PipelineEditorProvider({
   children,
   initialEditLane = 'yaml',
+  initialViewLane = 'monitor',
 }: {
   children: ReactNode;
   // Edit-mode lane to open on first mount (e.g. 'visual' when the visual editor is enabled).
   initialEditLane?: EditLane;
+  // View-mode lane to open on first mount (e.g. 'visual' from a shared step link).
+  initialViewLane?: ViewLane;
 }) {
   const storeRef = useRef<StoreApi<PipelineEditorStore>>(undefined);
   if (!storeRef.current) {
     storeRef.current = createPipelineEditorStore({
       activeEditLane: initialEditLane,
+      activeViewLane: initialViewLane,
     });
   }
   return createElement(PipelineEditorContext.Provider, { value: storeRef.current }, children);

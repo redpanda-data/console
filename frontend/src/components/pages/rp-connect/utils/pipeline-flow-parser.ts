@@ -15,6 +15,7 @@ import { classifyInputSlot, type InputEndBehavior } from './input-end-behavior';
 import { type NodeMetaEntry, summarizeComponent, truncate } from './pipeline-flow-meta';
 import { stopSlotLock, unwrapLock } from './read-until';
 import {
+  asRecord,
   type EditTarget,
   firstKey,
   hasSeedBrokers,
@@ -73,6 +74,8 @@ export type PipelineFlowNode = {
   resourceRefCandidates?: ResourceRefCandidate[];
   // A `switch` case wrapper — structural sub-node (not editable); selecting it picks the parent.
   isCase?: boolean;
+  // A processor `switch` case with `fallthrough: true`: its messages go on into the next case.
+  fallsThrough?: boolean;
   // Edit target for the case's routing condition (`{ check, … }`), forwarded to the case's entry card.
   caseEditTarget?: EditTarget;
   // Id of the (non-rendered) case-wrapper node a processor-switch case entry stands in for, so a
@@ -94,6 +97,8 @@ export type PipelineFlowNode = {
   stopSlot?: StopSlot;
   // How the input ends — a stop condition, once its data runs out, or never (inputs only).
   endBehavior?: InputEndBehavior;
+  // YAML path of a structural node with no edit target of its own (a workflow branch).
+  structuralPath?: (string | number)[];
 };
 
 export type StopSlot = {
@@ -112,6 +117,14 @@ export function hasStopSlot<T extends { section?: string; stopSlot?: StopSlot; e
   node: T
 ): node is T & { stopSlot: StopSlot; endBehavior: InputEndBehavior } {
   return node.section === 'input' && node.stopSlot !== undefined && node.endBehavior !== undefined;
+}
+
+/** Whether a card shows its input's stop row: with metrics on, only when it has a stop condition. */
+export function showsStopRow<T extends { section?: string; stopSlot?: StopSlot; endBehavior?: InputEndBehavior }>(
+  node: T,
+  metricsOn: boolean
+): node is T & { stopSlot: StopSlot; endBehavior: InputEndBehavior } {
+  return hasStopSlot(node) && !(metricsOn && node.stopSlot.condition === undefined);
 }
 
 export type InputEndRow = {
@@ -684,7 +697,7 @@ function makeLeaf(name: string, ctx: BranchContext, componentValue?: unknown): P
 }
 
 // Components whose children are alternatives/parallel branches, not a sequential sub-pipeline.
-const PARALLEL_GROUP_COMPONENTS: ReadonlySet<string> = new Set(['switch', 'parallel', 'group_by']);
+const PARALLEL_GROUP_COMPONENTS: ReadonlySet<string> = new Set(['switch', 'parallel', 'group_by', 'workflow']);
 
 // Processors that are arrays of `{ check, processors }` cases (routing vs grouping) — rendered as
 // a fan of condition-labelled case lanes with an "Add case" affordance.
@@ -721,6 +734,7 @@ function parseSwitchCases(cases: unknown[], ctx: BranchContext): PipelineFlowNod
       childFlow: 'sequential',
       ...caseRouting(caseRecord.check),
       isCase: true,
+      ...(caseRecord.fallthrough === true ? { fallsThrough: true } : {}),
       // The case object is editable for its `check` condition; its processors are their own nodes.
       editTarget: { kind: 'switchCase', path: [...ctx.path, ci] },
       caseEditTarget: { kind: 'switchCase', path: [...ctx.path, ci] },
@@ -857,13 +871,77 @@ function parseComponentWithBranching(
     return parseDirectArrayBranching(componentName, componentValue, ctx);
   }
 
-  const config = componentValue as Record<string, unknown>;
+  return parseObjectComponent(componentName, componentValue as Record<string, unknown>, ctx);
+}
+
+function parseObjectComponent(
+  componentName: string,
+  config: Record<string, unknown>,
+  ctx: BranchContext
+): PipelineFlowNode[] {
+  if (componentName === 'workflow') {
+    return workflowNodes(config, ctx);
+  }
   const childNodes = parseBranchingKeys(config, ctx, componentName);
   if (childNodes.length === 0) {
     return childlessComponentNodes(componentName, config, ctx);
   }
+  return [withResourceRef(withBranchMeta(makeGroup(componentName, ctx), componentName, config), config), ...childNodes];
+}
 
-  return [withBranchMeta(makeGroup(componentName, ctx), componentName, config), ...childNodes];
+// A container names a resource too, e.g. `cached` its `cache`.
+function withResourceRef(group: PipelineFlowNode, config: Record<string, unknown>): PipelineFlowNode {
+  const candidates = extractRefCandidates(config);
+  const ref = extractResourceRef(config);
+  return {
+    ...group,
+    ...(ref ? { resourceRef: ref } : {}),
+    ...(candidates ? { resourceRefCandidates: candidates } : {}),
+  };
+}
+
+// A `workflow`: its branches (keyed by name) fan out, each a `branch`-like sub-pipeline. A branch has
+// no edit target of its own; selecting it selects the workflow.
+function workflowNodes(config: Record<string, unknown>, ctx: BranchContext): PipelineFlowNode[] {
+  const branches = asRecord(config.branches);
+  const branchNodes = branches ? workflowBranchNodes(branches, ctx) : [];
+  if (branchNodes.length === 0) {
+    return [makeLeaf('workflow', ctx, config)];
+  }
+  return [makeGroup('workflow', ctx), ...branchNodes];
+}
+
+function workflowBranchNodes(branches: Record<string, unknown>, ctx: BranchContext): PipelineFlowNode[] {
+  const branchesPath = [...ctx.path, 'workflow', 'branches'];
+  return Object.entries(branches).flatMap(([name, value]): PipelineFlowNode[] => {
+    const branch = asRecord(value);
+    if (!branch) {
+      return [];
+    }
+    const branchId = `${ctx.idPrefix}-wf-${name}`;
+    const processorsPath = [...branchesPath, name, 'processors'];
+    const group: PipelineFlowNode = {
+      id: branchId,
+      kind: 'group',
+      label: 'branch',
+      labelText: name,
+      section: ctx.section,
+      parentId: ctx.idPrefix,
+      collapsible: true,
+      childFlow: 'sequential',
+      branch: {
+        request: typeof branch.request_map === 'string' && branch.request_map !== '',
+        result: typeof branch.result_map === 'string' && branch.result_map !== '',
+      },
+      structuralPath: [...branchesPath, name],
+      insertSlot: { containerPath: processorsPath, accepts: 'processor' },
+    };
+    const procs = extractProcessorEntries(branch.processors) ?? [];
+    return [
+      group,
+      ...processorChildNodes(procs, { ...ctx, parentId: branchId, idPrefix: branchId, path: processorsPath }),
+    ];
+  });
 }
 
 // A component with no branching children. An empty branch/while/parallel still accepts children —
@@ -876,7 +954,7 @@ function childlessComponentNodes(
   if (!NESTED_PROC_CONTAINERS.has(componentName)) {
     return [makeLeaf(componentName, ctx, config)];
   }
-  const group = withBranchMeta(makeGroup(componentName, ctx), componentName, config);
+  const group = withResourceRef(withBranchMeta(makeGroup(componentName, ctx), componentName, config), config);
   group.insertSlot = { containerPath: [...ctx.path, componentName, 'processors'], accepts: 'processor' };
   return [group];
 }
@@ -1154,15 +1232,49 @@ function parseOutputNodes(
   });
 }
 
+// Processors on the input or output itself (`input.processors`): drawn on the spine after the input
+// reads, or before the output writes. Each is a path target into its own array.
+function slotProcessorNodes(
+  value: unknown,
+  arrayPath: (string | number)[],
+  sectionId: string,
+  idPrefix: string
+): PipelineFlowNode[] {
+  return (extractProcessorEntries(value) ?? []).flatMap(([i, proc]): PipelineFlowNode[] => {
+    const name = firstKey(proc);
+    if (!name) {
+      return [];
+    }
+    const nodes = parseComponentWithBranching(name, proc[name], {
+      section: 'processor',
+      parentId: sectionId,
+      idPrefix: `${idPrefix}-${i}`,
+      depth: 0,
+      path: [...arrayPath, i],
+    });
+    const labelText = extractLabel(proc);
+    nodes[0] = { ...nodes[0], ...(labelText ? { labelText } : {}), meta: summarizeComponent(name, proc[name]) };
+    return nodes;
+  });
+}
+
+// The input's processors: a `read_until`'s wrapped input runs its own before the wrapper's.
+function inputSlotProcessorNodes(inputObj: Record<string, unknown>, sectionId: string): PipelineFlowNode[] {
+  const { component, innerPath } = unwrapReadUntil(inputObj);
+  const inner =
+    innerPath.length > 0
+      ? slotProcessorNodes(component.processors, ['input', ...innerPath, 'processors'], sectionId, 'input-inner-proc')
+      : [];
+  return [...inner, ...slotProcessorNodes(inputObj.processors, ['input', 'processors'], sectionId, 'input-proc')];
+}
+
 function buildInputSection(nodes: PipelineFlowNode[], config: ParsedYamlConfig): void {
   const sectionId = 'section-input';
   nodes.push({ id: sectionId, kind: 'section', label: 'input', section: 'input' });
-  const parsed =
-    config.input && typeof config.input === 'object'
-      ? parseInputNodes(config.input as Record<string, unknown>, sectionId, config)
-      : [];
-  if (parsed.length > 0) {
-    nodes.push(...parsed);
+  const inputObj = asRecord(config.input);
+  const parsed = inputObj ? parseInputNodes(inputObj, sectionId, config) : [];
+  if (parsed.length > 0 && inputObj) {
+    nodes.push(...parsed, ...inputSlotProcessorNodes(inputObj, sectionId));
   } else {
     // No parseable component (absent or `input: []`) — keep the placeholder so "Add input" exists.
     nodes.push({ id: 'input-placeholder', kind: 'leaf', label: 'none', section: 'input', parentId: sectionId });
@@ -1191,12 +1303,14 @@ function buildResourceSection(nodes: PipelineFlowNode[], config: ParsedYamlConfi
 function buildOutputSection(nodes: PipelineFlowNode[], config: ParsedYamlConfig): void {
   const sectionId = 'section-output';
   nodes.push({ id: sectionId, kind: 'section', label: 'output', section: 'output' });
-  const parsed =
-    config.output && typeof config.output === 'object'
-      ? parseOutputNodes(config.output as Record<string, unknown>, sectionId, config)
-      : [];
-  if (parsed.length > 0) {
-    nodes.push(...parsed);
+  const outputObj = asRecord(config.output);
+  const parsed = outputObj ? parseOutputNodes(outputObj, sectionId, config) : [];
+  if (parsed.length > 0 && outputObj) {
+    // The output's processors run before it writes, so they precede it on the spine.
+    nodes.push(
+      ...slotProcessorNodes(outputObj.processors, ['output', 'processors'], sectionId, 'output-proc'),
+      ...parsed
+    );
   } else {
     nodes.push({ id: 'output-placeholder', kind: 'leaf', label: 'none', section: 'output', parentId: sectionId });
   }
@@ -1365,6 +1479,21 @@ export function buildResourceRefResolver(resources: PipelineFlowNode[]): Resourc
     const key = expectedResourceKey(node);
     return key ? byKeyAndLabel.get(`${key}\u0000${label}`) : byLabel.get(label);
   };
+}
+
+/** The resource a node uses (by the label it names), and the nodes using it when it is one. */
+export function resourceLinksOf(
+  nodes: PipelineFlowNode[],
+  nodeId: string
+): { uses?: { node: PipelineFlowNode; label: string }; usedBy: PipelineFlowNode[] } {
+  const resolve = buildResourceRefResolver(nodes.filter((n) => n.section === 'resource'));
+  const node = nodes.find((n) => n.id === nodeId);
+  const resource = node?.resourceRef ? resolve(node, node.resourceRef) : undefined;
+  const usedBy =
+    node?.section === 'resource'
+      ? nodes.filter((n) => n.id !== nodeId && n.resourceRef && resolve(n, n.resourceRef)?.id === nodeId)
+      : [];
+  return { uses: resource && node?.resourceRef ? { node: resource, label: node.resourceRef } : undefined, usedBy };
 }
 
 // Promote the first candidate that resolves to a real resource label — catches refs in non-`resource`

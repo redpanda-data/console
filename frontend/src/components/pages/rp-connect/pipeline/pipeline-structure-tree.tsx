@@ -17,7 +17,7 @@ import { BookOpenIcon, Box, ChevronDown, ChevronRight, Plus } from 'lucide-react
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { InvalidConfigNotice } from './invalid-config-notice';
-import { sectionAccent } from './pipeline-flow-canvas-nodes';
+import { sectionAccent } from './pipeline-flow-styles';
 import { StopKindIcon } from './stop-condition';
 import { useResilientParse } from './use-resilient-parse';
 import { ConnectorLogo } from '../onboarding/connector-logo';

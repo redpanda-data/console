@@ -28,6 +28,7 @@ import {
   PIPELINE_STATE_STATUS_VARIANT,
 } from 'components/ui/pipeline/constants';
 import { Box } from 'lucide-react';
+import { Pipeline_State } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { type ComponentType, type SVGProps, useMemo } from 'react';
 
 import { DRAFT_BADGE_TOOLTIP, relativeAgeLabel } from './draft-copy';
@@ -35,6 +36,7 @@ import { ActionsCell, type DeleteMutate, type StartMutate, type StopMutate } fro
 import { type PipelineRow, tagFilterValue } from './list-row';
 import { aggregateConnectors, matchesNameOrId } from './list-utils';
 import { PipelineRunsCell } from './pipeline-end-chip';
+import { PipelineHealthCell } from './pipeline-health-cell';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import { toBadgeGroupItems } from '../utils/badge-group-items';
 
@@ -228,6 +230,18 @@ export const createColumns = ({
         {PIPELINE_STATE_LABELS[row.original.state] ?? 'Unknown'}
       </StatusBadge>
     ),
+  },
+  {
+    id: 'activity',
+    header: 'Activity',
+    enableSorting: false,
+    // A stopped pipeline's samples can linger for the rest of the five-minute window.
+    cell: ({ row }) =>
+      row.original.state === Pipeline_State.RUNNING ? (
+        <PipelineHealthCell id={row.original.id} name={row.original.name} />
+      ) : (
+        <EmptyCell />
+      ),
   },
   {
     id: 'actions',

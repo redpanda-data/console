@@ -14,6 +14,7 @@ import type { ComponentName } from 'assets/connectors/component-logo-map';
 import { ElementTooltip } from 'components/misc/element-tooltip';
 import { TonedIcon } from 'components/pages/shared/toned-icon';
 import { Alert, AlertDescription, AlertTitle } from 'components/redpanda-ui/components/alert';
+import { Badge } from 'components/redpanda-ui/components/badge';
 import { Button } from 'components/redpanda-ui/components/button';
 import {
   DropdownMenu,
@@ -24,6 +25,7 @@ import {
 } from 'components/redpanda-ui/components/dropdown-menu';
 import { Input } from 'components/redpanda-ui/components/input';
 import { Label } from 'components/redpanda-ui/components/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from 'components/redpanda-ui/components/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { YamlEditor } from 'components/ui/yaml/yaml-editor';
 import {
@@ -47,14 +49,10 @@ import { showToast } from 'utils/toast.utils';
 import { LineCounter, parseDocument, parse as parseYaml, stringify as yamlStringify } from 'yaml';
 
 import { type FieldLintErrors, mapLintHintsToFields, type UnmappedLintHint } from './lint-field-mapping';
-import {
-  ChildItemsList,
-  formFieldKeys,
-  type InspectorChildItem,
-  isCommitShortcut,
-  NodeConfigForm,
-  PendingEditsBar,
-} from './node-config-form';
+import { formFieldKeys, isCommitShortcut } from './node-config-fields';
+import { ChildItemsList, type InspectorChildItem, NodeConfigForm, PendingEditsBar } from './node-config-form';
+import { ReadOnlyConfig, type ResourceLinks } from './node-config-view';
+import { StepLogsSection } from './pipeline-errors-panel';
 import { StopConditionSection } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema';
@@ -63,6 +61,7 @@ import type { InputEndBehavior } from '../utils/input-end-behavior';
 import type { StopSlot } from '../utils/pipeline-flow-parser';
 import type { StopConditionDraft } from '../utils/read-until';
 import { findConnectComponent } from '../utils/schema';
+import type { StepErrorGroup } from '../utils/step-errors';
 import {
   appendResource,
   buildInsertableComponent,
@@ -139,6 +138,11 @@ type NodeInspectorProps = {
   stop?: { slot: StopSlot; effective: InputEndBehavior; isGroup?: boolean };
   /** Set or clear that stop condition; absent in read-only mode. */
   onSetStopCondition?: (draft: StopConditionDraft | null) => boolean;
+  /** Optional views for a deployed step. */
+  metricsSection?: ReactNode;
+  stepLogs?: StepErrorGroup;
+  /** The resource the node uses, or the nodes using it; selected through `onSelectChild`. */
+  resourceLinks?: ResourceLinks;
 };
 
 /** The inspector's pending-edit hooks, registered into the panel's `commitRef`. */
@@ -459,6 +463,7 @@ const ComponentInspectorHeader = ({
       componentName={componentName}
       docsUrl={getConnectorDocsUrl(kind, componentName)}
       kindLabel={COMPONENT_TYPE_LABEL[kind] ?? 'Component'}
+      label={typeof component.label === 'string' ? component.label : undefined}
       onClose={onClose}
       onDelete={onDelete}
       onOpenInYaml={onOpenInYaml}
@@ -474,15 +479,35 @@ type ComponentInspectorProps = NodeInspectorProps & {
   drafts: InspectorDrafts;
 };
 
+// A case-entry node's condition is edited at the top of the panel. The form scrolls it with the
+// fields (headerSlot); raw YAML renders it above; read-only shows it as text.
+function useConditionSection({ yaml, caseTarget, lintHints, readOnly, drafts }: ComponentInspectorProps): ReactNode {
+  const { caseObject, conditionError } = useCaseCondition(yaml, caseTarget, lintHints);
+  if (!(caseTarget && caseObject)) {
+    return null;
+  }
+  return readOnly ? (
+    <CaseConditionView caseObject={caseObject} error={conditionError} />
+  ) : (
+    // Key by the case's path so selecting a sibling remounts + resets the draft (see above).
+    <CaseConditionSection
+      caseObject={caseObject}
+      error={conditionError}
+      key={JSON.stringify(editTargetPath(caseTarget))}
+      onConfigChange={drafts.reportConditionDraft}
+    />
+  );
+}
+
 // A component node: header, the problems that didn't anchor to a field, and its editor.
 function ComponentInspector(props: ComponentInspectorProps) {
-  const { target, caseTarget, yaml, components, component, componentName, readOnly, onDelete, drafts, stop } = props;
+  const { target, yaml, components, component, componentName, readOnly, onDelete, drafts, stop } = props;
   const spec = useMemo(
     () => findConnectComponent(components, componentName, targetComponentType(target)),
     [components, target, componentName]
   );
   const lintMapping = useNodeLintMapping({ ...props, spec });
-  const { caseObject, conditionError } = useCaseCondition(yaml, caseTarget, props.lintHints);
+  const conditionSection = useConditionSection(props);
   // Resource labels for the `resource:` dropdowns in this component's form.
   const resourceLabels: Record<ResourceKind, string[]> = {
     cache: listResourceLabels(yaml, 'cache'),
@@ -490,35 +515,38 @@ function ComponentInspector(props: ComponentInspectorProps) {
   };
   const danglingRef = findDanglingResourceRef(component, componentName, resourceLabels);
 
-  // A case-entry node's condition is edited at the top of the panel. The form scrolls it with the
-  // fields (headerSlot); raw/read-only render it above.
-  const conditionSection =
-    caseTarget && caseObject ? (
-      // Key by the case's path so selecting a sibling remounts + resets the draft (see above).
-      <CaseConditionSection
-        caseObject={caseObject}
-        error={conditionError}
-        key={JSON.stringify(editTargetPath(caseTarget))}
-        onConfigChange={readOnly ? undefined : drafts.reportConditionDraft}
-        readOnly={readOnly}
+  const header = (
+    <ComponentInspectorHeader
+      component={component}
+      componentName={componentName}
+      onClose={props.onClose}
+      // Delete lives in the header's 3-dot menu.
+      onDelete={readOnly || !onDelete ? undefined : () => onDelete(target)}
+      onOpenInYaml={props.onOpenInYaml}
+      target={target}
+      yaml={yaml}
+    />
+  );
+
+  if (readOnly) {
+    return (
+      <ReadOnlyInspector
+        {...props}
+        conditionSection={conditionSection}
+        header={header}
+        key={nodeIdentity(target, props.nodeId)}
+        spec={spec}
+        unmappedLint={lintMapping.unmapped}
       />
-    ) : null;
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ComponentInspectorHeader
-        component={component}
-        componentName={componentName}
-        onClose={props.onClose}
-        // Delete lives in the header's 3-dot menu.
-        onDelete={readOnly || !onDelete ? undefined : () => onDelete(target)}
-        onOpenInYaml={props.onOpenInYaml}
-        target={target}
-        yaml={yaml}
-      />
+      {header}
       {/* Field-anchored problems render under their fields; the banner keeps only what didn't map. */}
       {lintMapping.unmapped.length > 0 ? <InspectorLintErrors hints={lintMapping.unmapped} /> : null}
-      {danglingRef && !readOnly ? (
+      {danglingRef ? (
         <DanglingRefBanner
           onCreate={() => {
             const next = yamlWithMissingResource(yaml, danglingRef, components);
@@ -530,12 +558,13 @@ function ComponentInspector(props: ComponentInspectorProps) {
         />
       ) : null}
       {props.deprecations?.length ? <DeprecatedComponentBanner messages={props.deprecations} /> : null}
+      {props.metricsSection}
       {stop ? (
         <StopConditionSection
           effective={stop.effective}
           isGroup={stop.isGroup}
           name={componentName}
-          onApply={readOnly ? undefined : props.onSetStopCondition}
+          onApply={props.onSetStopCondition}
           slot={stop.slot}
         />
       ) : null}
@@ -546,11 +575,10 @@ function ComponentInspector(props: ComponentInspectorProps) {
         conditionSection={conditionSection}
         fieldErrors={lintMapping.byField}
         identity={nodeIdentity(target, props.nodeId)}
-        onCommitField={readOnly || !props.onRequestCommit ? undefined : drafts.commitField}
+        onCommitField={props.onRequestCommit ? drafts.commitField : undefined}
         onCreateResource={props.onCreateResource}
         onCreateTopic={createTopicHandler(componentName, topLevelSection(target), readOnly, props.onAddTopic)}
         onSelectChild={props.onSelectChild}
-        readOnly={readOnly}
         reportComponentDraft={drafts.reportComponentDraft}
         resetToken={props.resetToken}
         resourceLabels={resourceLabels}
@@ -558,6 +586,95 @@ function ComponentInspector(props: ComponentInspectorProps) {
         target={target}
         useForm={(spec?.config?.children?.length ?? 0) > 0}
       />
+    </div>
+  );
+}
+
+// Keep navigation in reach while long configs scroll. Inactive panels unmount, so
+// opening a node doesn't start a trend query or mount the YAML editor in the background.
+function InspectorViews({ config, metrics, logs }: { config: ReactNode; metrics?: ReactNode; logs?: StepErrorGroup }) {
+  if (!(metrics || logs)) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="node-inspector-scroll">
+        {config}
+      </div>
+    );
+  }
+  return (
+    <Tabs className="min-h-0 flex-1" defaultValue="configuration" size="sm">
+      <TabsList aria-label="Node details" className="shrink-0" variant="underline">
+        <TabsTrigger value="configuration" variant="underline">
+          Configuration
+        </TabsTrigger>
+        {metrics ? (
+          <TabsTrigger value="metrics" variant="underline">
+            Metrics
+          </TabsTrigger>
+        ) : null}
+        {logs ? (
+          <TabsTrigger value="logs" variant="underline">
+            <span className="inline-flex items-center gap-1.5">
+              {logs.errors ? 'Errors' : 'Warnings'}
+              <Badge size="sm" tone={logs.errors ? 'destructive' : 'warning'} variant="subtle">
+                {logs.errors || logs.warnings}
+              </Badge>
+            </span>
+          </TabsTrigger>
+        ) : null}
+      </TabsList>
+      <TabsContent className="min-h-0 overflow-y-auto" testId="node-inspector-scroll" value="configuration">
+        {config}
+      </TabsContent>
+      {metrics ? (
+        <TabsContent className="min-h-0 overflow-y-auto" value="metrics">
+          {metrics}
+        </TabsContent>
+      ) : null}
+      {logs ? (
+        <TabsContent className="min-h-0 overflow-y-auto" value="logs">
+          <StepLogsSection group={logs} />
+        </TabsContent>
+      ) : null}
+    </Tabs>
+  );
+}
+
+function ReadOnlyInspector({
+  header,
+  conditionSection,
+  unmappedLint,
+  spec,
+  ...props
+}: ComponentInspectorProps & {
+  header: ReactNode;
+  conditionSection: ReactNode;
+  unmappedLint: UnmappedLintHint[];
+  spec?: ConnectComponentSpec;
+}) {
+  const { stop, componentName } = props;
+  const config = (
+    <div>
+      {unmappedLint.length > 0 ? <InspectorLintErrors hints={unmappedLint} /> : null}
+      {props.deprecations?.length ? <DeprecatedComponentBanner messages={props.deprecations} /> : null}
+      {conditionSection}
+      {stop ? (
+        <StopConditionSection effective={stop.effective} isGroup={stop.isGroup} name={componentName} slot={stop.slot} />
+      ) : null}
+      <ReadOnlyConfig
+        childItems={props.childItems}
+        component={props.component}
+        componentName={componentName}
+        kind={targetComponentType(props.target)}
+        onSelectChild={props.onSelectChild}
+        resourceLinks={props.resourceLinks}
+        spec={spec}
+      />
+    </div>
+  );
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {header}
+      <InspectorViews config={config} logs={props.stepLogs} metrics={props.metricsSection} />
     </div>
   );
 }
@@ -571,7 +688,6 @@ type InspectorBodyProps = {
   useForm: boolean;
   spec?: ConnectComponentSpec;
   target: EditTarget;
-  readOnly?: boolean;
   childItems?: InspectorChildItem[];
   onSelectChild?: (item: InspectorChildItem) => void;
   onCreateResource?: (kind: ResourceKind) => void;
@@ -583,7 +699,7 @@ type InspectorBodyProps = {
   resetToken?: number;
 };
 
-// Case-condition section (if any) plus the most specific of: schema form, read-only view, child list, raw YAML.
+// Case-condition section (if any) plus the most specific of: schema form, child list, raw YAML.
 const InspectorBody = ({
   conditionSection,
   identity,
@@ -592,7 +708,6 @@ const InspectorBody = ({
   useForm,
   spec,
   target,
-  readOnly,
   childItems,
   onSelectChild,
   onCreateResource,
@@ -603,14 +718,6 @@ const InspectorBody = ({
   onCreateTopic,
   resetToken,
 }: InspectorBodyProps) => {
-  if (readOnly) {
-    return (
-      <>
-        {conditionSection}
-        <ReadOnlyComponent component={component} />
-      </>
-    );
-  }
   if (useForm && spec) {
     return (
       <NodeConfigForm
@@ -868,12 +975,10 @@ const SwitchCaseEditor = ({
 const CaseConditionSection = ({
   caseObject,
   onConfigChange,
-  readOnly,
   error,
 }: {
   caseObject: Record<string, unknown>;
   onConfigChange?: (next: Record<string, unknown> | null) => void;
-  readOnly?: boolean;
   /** A lint message on this condition — renders the input in its error state. */
   error?: string;
 }) => {
@@ -904,7 +1009,7 @@ const CaseConditionSection = ({
           </Tooltip>
         </TooltipProvider>
       </div>
-      <CaseCheckInput check={check} id={inputId} invalid={Boolean(error)} readOnly={readOnly} setCheck={setCheck} />
+      <CaseCheckInput check={check} id={inputId} invalid={Boolean(error)} setCheck={setCheck} />
       {/* The field's own error, shown where it's fixed. Hidden once editing starts — they're addressing it. */}
       {error && !dirty ? (
         <div className="flex items-center gap-1 pt-1.5 text-body-sm text-destructive">
@@ -912,6 +1017,28 @@ const CaseConditionSection = ({
           {error}
         </div>
       ) : null}
+    </div>
+  );
+};
+
+// A case-entry node's routing condition in the view lane.
+const CaseConditionView = ({ caseObject, error }: { caseObject: Record<string, unknown>; error?: string }) => {
+  const check = typeof caseObject.check === 'string' ? caseObject.check.trim() : '';
+  return (
+    <div
+      className="flex items-start gap-2 border-b border-warning/30 bg-warning/5 px-4 py-2.5"
+      data-testid="case-condition-view"
+    >
+      <TonedIcon className="mt-0.5 size-3.5 shrink-0" icon={Split} tone="warning" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">Routing condition</span>
+        {check ? (
+          <code className="font-mono text-body-sm break-all">{check}</code>
+        ) : (
+          <span className="text-body-sm text-muted-foreground">Default case: takes what no other case matches</span>
+        )}
+        {error ? <span className="text-body-sm text-destructive">{error}</span> : null}
+      </div>
     </div>
   );
 };
@@ -979,6 +1106,7 @@ const InspectorHeader = ({
   onOpenInYaml,
   onDelete,
   usedByCount,
+  label,
 }: {
   kindLabel: string;
   componentName: string;
@@ -987,17 +1115,22 @@ const InspectorHeader = ({
   onOpenInYaml?: () => void;
   onDelete?: () => void;
   usedByCount?: number;
+  /** The component's `label:`, which tells it apart from others of its type. */
+  label?: string;
 }) => (
   <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
-    <ConnectorLogo className="size-6 shrink-0" fallback={Box} name={componentName as ComponentName} />
-    <div className="flex min-w-0 flex-col">
-      <span className="text-body-sm font-medium tracking-wide text-muted-foreground uppercase">
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border">
+      <ConnectorLogo className="size-5" fallback={Box} name={componentName as ComponentName} />
+    </span>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <ElementTooltip content={label || componentName}>
+        <span className="truncate text-base font-semibold">{label || componentName}</span>
+      </ElementTooltip>
+      <span className="truncate text-body-sm text-muted-foreground">
+        {label ? `${componentName} · ` : ''}
         {kindLabel}
         {typeof usedByCount === 'number' ? ` · used by ${pluralizeWithNumber(usedByCount, 'node')}` : ''}
       </span>
-      <ElementTooltip content={componentName}>
-        <span className="min-w-0 truncate text-body font-semibold">{componentName}</span>
-      </ElementTooltip>
     </div>
     {/* Muted actions: the `current-ghost` buttons take this group's ink. */}
     <div className="ml-auto flex shrink-0 items-center gap-1 text-muted-foreground">
@@ -1020,19 +1153,6 @@ const InspectorHeader = ({
           <X />
         </Button>
       ) : null}
-    </div>
-  </div>
-);
-
-// Read-only inspection (view lane): the component as scoped YAML.
-const ReadOnlyComponent = ({ component }: { component: Record<string, unknown> }) => (
-  <div className="min-h-0 flex-1 p-4">
-    <div className="h-full overflow-hidden rounded-md border border-border">
-      <YamlEditor
-        options={{ readOnly: true, domReadOnly: true, minimap: { enabled: false } }}
-        transparentBackground
-        value={yamlStringify(component)}
-      />
     </div>
   </div>
 );

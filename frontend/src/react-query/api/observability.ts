@@ -11,6 +11,7 @@
 
 import { create } from '@bufbuild/protobuf';
 import { useQuery } from '@connectrpc/connect-query';
+import { keepPreviousData } from '@tanstack/react-query';
 import {
   type ExecuteInstantQueryRequest,
   ExecuteInstantQueryRequestSchema,
@@ -37,24 +38,34 @@ export const useListQueries = (
   });
 };
 
+type ExecuteQueryOptions = {
+  staleTime?: number;
+  enabled?: boolean;
+  refetchInterval?: number | false;
+  /** Keep the last result while a changed request loads, instead of going back to pending. */
+  keepPrevious?: boolean;
+};
+
 export const useExecuteRangeQuery = (
   request: MessageInit<ExecuteRangeQueryRequest>,
-  opts?: { enabled?: boolean; refetchInterval?: number | false }
+  { keepPrevious, ...opts }: ExecuteQueryOptions = {}
 ) => {
   const executeRangeQueryRequest = create(ExecuteRangeQueryRequestSchema, request);
   return useQuery(executeRangeQuery, executeRangeQueryRequest, {
     ...opts,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
     retry: fastFailRetry,
   });
 };
 
 export const useExecuteInstantQuery = (
   request: MessageInit<ExecuteInstantQueryRequest>,
-  opts?: { enabled?: boolean; refetchInterval?: number | false }
+  { keepPrevious, ...opts }: ExecuteQueryOptions = {}
 ) => {
   const executeInstantQueryRequest = create(ExecuteInstantQueryRequestSchema, request);
   return useQuery(executeInstantQuery, executeInstantQueryRequest, {
     ...opts,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
     retry: fastFailRetry,
   });
 };

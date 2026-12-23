@@ -28,6 +28,7 @@ import {
   Repeat,
   RotateCw,
   Rows3,
+  ScrollText,
   ShieldAlert,
   ShieldCheck,
   Shuffle,
@@ -35,17 +36,20 @@ import {
   TriangleAlert,
   Workflow,
 } from 'lucide-react';
-import { motion } from 'motion/react';
-import { useEffect, useRef } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { type CSSProperties, useEffect, useRef } from 'react';
 import { pluralize, pluralizeWithNumber } from 'utils/string';
 
+import { sectionAccent, stepMetricsBorder } from './pipeline-flow-styles';
+import { type CardStepMetrics, SlowestStepBadge, StepMetricsRow } from './step-metrics-card';
 import { StopRow } from './stop-condition';
 import { ConnectorLogo } from '../onboarding/connector-logo';
 import type { InputEndBehavior } from '../utils/input-end-behavior';
 import { FLOW_CARD_WIDTH, FLOW_SPINE_HANDLE_LEFT, type FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import type { NodeMetaEntry } from '../utils/pipeline-flow-meta';
-import { hasStopSlot, type StopSlot, sectionLabel } from '../utils/pipeline-flow-parser';
+import { type StopSlot, sectionLabel, showsStopRow } from '../utils/pipeline-flow-parser';
 import type { StopConditionDraft } from '../utils/read-until';
+import { errorCountText, type StepErrorGroup } from '../utils/step-errors';
 import type { EditTarget } from '../utils/yaml';
 
 const invisibleHandle = '!w-1.5 !h-1.5 !border-0 !bg-transparent !min-w-0 !min-h-0';
@@ -79,18 +83,6 @@ function useStopPanOnControls() {
     };
   }, []);
   return ref;
-}
-
-// Role colour identities as theme-aware tokens; output has no status token, so it borrows a chart accent.
-const SECTION_ACCENT: Record<string, string> = {
-  input: 'var(--color-success)',
-  processor: 'var(--color-informative)',
-  output: 'var(--color-chart-1)',
-  resource: 'var(--color-warning)',
-};
-
-export function sectionAccent(section?: string): string | undefined {
-  return section ? SECTION_ACCENT[section] : undefined;
 }
 
 // A tinted title band, not a border, so it doesn't compete with selection/error rings; opaque over the card colour.
@@ -246,11 +238,16 @@ export type FlowCardData = {
   endBehavior?: InputEndBehavior;
   /** Set or clear the stop condition (wired by the canvas in edit mode). */
   onSetStopCondition?: (draft: StopConditionDraft | null) => boolean;
+  /** Per-step metrics footer (view mode, metrics on). */
+  stepMetrics?: CardStepMetrics;
+  /** The step's latest error and warning log lines (view mode, metrics on). */
+  loggedErrors?: StepErrorGroup;
 };
 
-// An input's stop row, on cards and broker/sequence markers that can take a stop condition.
+// An input's stop row, on cards and broker/sequence markers that can take a stop condition. With
+// metrics on, the canvas's run picker says how it ends, so only a stop condition earns the row.
 const InputStopRow = ({ data, isGroup }: { data: FlowCardData; isGroup?: boolean }) =>
-  hasStopSlot(data) ? (
+  showsStopRow(data, data.stepMetrics !== undefined) ? (
     <StopRow
       effective={data.endBehavior}
       isGroup={isGroup}
@@ -446,6 +443,39 @@ const DeprecatedBadge = ({ messages }: { messages?: string[] }) =>
     </ElementTooltip>
   ) : null;
 
+// The step's latest error (or, without one, warning) log lines: a count, with the newest as its tooltip.
+const LoggedErrorsBadge = ({ group }: { group?: StepErrorGroup }) => {
+  if (!group) {
+    return null;
+  }
+  const isError = group.errors > 0;
+  const latest = group.messages.find((m) => m.level === (isError ? 'error' : 'warn'));
+  return (
+    <ElementTooltip
+      content={
+        <span className="flex max-w-xs flex-col gap-1">
+          <span className="font-medium">{errorCountText(group)} in the latest logs</span>
+          {latest ? <span className="line-clamp-4 font-mono wrap-break-word">{latest.text}</span> : null}
+        </span>
+      }
+    >
+      <span
+        className={cn(
+          'inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-2xs font-medium',
+          isError
+            ? 'border-destructive/40 bg-destructive/5 text-destructive'
+            : 'border-warning/50 bg-warning-wash text-warning'
+        )}
+        data-testid="card-logged-errors"
+      >
+        <ScrollText className="size-3" />
+        <span aria-hidden>{isError ? group.errors : group.warnings}</span>
+        <span className="sr-only">{errorCountText(group)} logged</span>
+      </span>
+    </ElementTooltip>
+  );
+};
+
 // An info-toned dot marking a node whose config differs from the last-saved pipeline.
 const UnsavedDot = ({ show }: { show?: boolean }) =>
   show ? (
@@ -470,38 +500,55 @@ const LabelBadge = ({ label, className }: { label?: string; className?: string }
     </Badge>
   ) : null;
 
+// The marks beside a card's kind, or beside its name when the kind row is left out.
+const CardMarks = ({ data }: { data: FlowCardData }) => (
+  <>
+    {/* Non-case condition info stays an inline chip; a switch case's condition uses the row above. */}
+    {data.caseEditTarget ? null : <BranchConditionChip data={data} />}
+    <LintBadge errors={data.lintErrors} />
+    <DeprecatedBadge messages={data.deprecations} />
+    <LoggedErrorsBadge group={data.loggedErrors} />
+    <UnsavedDot show={data.unsaved} />
+    <SlowestStepBadge show={data.stepMetrics?.slowest} />
+  </>
+);
+
 // A leaf component card. The whole card is the click target; editing happens in the inspector rail.
+// With metrics on, the header is plain so latency heat is the card's only colour, and a processor
+// leaves out its kind (every step is one); FLOW_KIND_ROW_SAVING in the layout must match.
 const ComponentCard = ({ data }: { data: FlowCardData }) => {
   const kindLabel = sectionLabel(data.section);
-  const accent = SECTION_ACCENT[data.section ?? ''];
+  const accent = sectionAccent(data.section);
+  const metricsOn = data.stepMetrics !== undefined;
+  const showKind = !(metricsOn && data.section === 'processor');
   return (
     <div
       className={cn(
         'cursor-pointer overflow-hidden rounded-lg border border-border bg-card shadow-sm transition-shadow hover:shadow-md',
+        stepMetricsBorder(data.stepMetrics),
         cardRing(data)
       )}
     >
       {/* Routing condition at the TOP — the editable condition is the first, most obvious click target. */}
       {data.caseEditTarget ? <ConditionRow data={data} selected={data.conditionSelected} /> : null}
-      <div className="border-b border-border/60" style={headerTintStyle(accent)}>
-        <div className="flex items-center gap-1.5 px-3 pt-2 pb-1">
-          <span
-            className="shrink-0 text-body-sm font-medium tracking-wide uppercase"
-            style={accent ? { color: accent } : undefined}
-          >
-            {kindLabel}
-          </span>
-          {/* Non-case condition info stays an inline chip; a switch case's condition uses the row above. */}
-          {data.caseEditTarget ? null : <BranchConditionChip data={data} />}
-          <LintBadge errors={data.lintErrors} />
-          <DeprecatedBadge messages={data.deprecations} />
-          <UnsavedDot show={data.unsaved} />
-        </div>
-        <div className="flex w-full items-center gap-2 px-3 pb-2.5 text-left">
+      <div className="border-b border-border/60" style={metricsOn ? undefined : headerTintStyle(accent)}>
+        {showKind ? (
+          <div className="flex items-center gap-1.5 px-3 pt-2 pb-1">
+            <span
+              className="shrink-0 text-body-sm font-medium tracking-wide uppercase"
+              style={accent ? { color: accent } : undefined}
+            >
+              {kindLabel}
+            </span>
+            <CardMarks data={data} />
+          </div>
+        ) : null}
+        <div className={cn('flex w-full items-center gap-2 px-3 pb-2.5 text-left', !showKind && 'pt-2.5')}>
           <LogoTile name={data.label} />
           <ElementTooltip content={data.label}>
             <span className="min-w-0 flex-1 truncate text-body font-semibold">{data.label}</span>
           </ElementTooltip>
+          {showKind ? null : <CardMarks data={data} />}
         </div>
       </div>
       {data.labelText ? (
@@ -512,11 +559,12 @@ const ComponentCard = ({ data }: { data: FlowCardData }) => {
       ) : null}
       <MetaRows data={data} />
       <InputStopRow data={data} />
+      <StepMetricsRow metrics={data.stepMetrics} />
     </div>
   );
 };
 
-const FlowCardNode = ({ data }: { data: FlowCardData }) => {
+export const FlowCardNode = ({ data }: { data: FlowCardData }) => {
   const isPlaceholder = data.label === 'none';
   const ref = useStopPanOnControls();
   const card = isPlaceholder ? <PlaceholderCard data={data} /> : <ComponentCard data={data} />;
@@ -541,7 +589,7 @@ type FlowInsertData = {
 
 // An "add" affordance. As a ghost branch it's a dashed pill reached by a faint connector; inline
 // it's a plain "+". Edit mode only; the l/r handles let the ghost connector edge attach.
-const FlowInsertNode = ({ data }: { data: FlowInsertData }) => {
+export const FlowInsertNode = ({ data }: { data: FlowInsertData }) => {
   if (!(data.onInsert && data.payload)) {
     return null;
   }
@@ -661,7 +709,7 @@ const CONTROL_FLOW_SPECS: Record<string, ControlFlowSpec> = {
   retry: { icon: RotateCw, noun: 'step', prefix: 'retry · ', zero: 'retry' },
   group_by: { icon: Layers, noun: 'step', zero: 'grouped' },
   parallel: { icon: Rows3, noun: 'branch', zero: 'parallel' },
-  workflow: { icon: Workflow, noun: 'stage', zero: 'workflow' },
+  workflow: { icon: Workflow, noun: 'branch', zero: 'workflow' },
   fallback: { icon: Shuffle, noun: 'tier', zero: 'fallback' },
 };
 
@@ -698,10 +746,10 @@ const ControlFlowIconTile = ({ Icon, accent }: { Icon: LucideIcon; accent: strin
 
 // A control-flow processor as a compact card. It never wraps children — in the Dagre graph its
 // branches fan out as labelled edges and reconverge at a merge node. This card is the fan-out marker.
-const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
+export const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
   const ref = useStopPanOnControls();
   const isError = Boolean(data.isErrorPath);
-  const accent = isError ? 'var(--color-destructive)' : (SECTION_ACCENT[data.section ?? ''] ?? 'var(--color-primary)');
+  const accent = isError ? 'var(--color-destructive)' : (sectionAccent(data.section) ?? 'var(--color-primary)');
   const { Icon, descriptor } = controlFlowPresentation(data);
   return (
     <div className={cn('group relative', data.appeared && APPEAR_ANIM)} ref={ref} style={{ width: FLOW_CARD_WIDTH }}>
@@ -710,12 +758,17 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
       <div
         className={cn(
           'flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm transition-shadow hover:shadow-md',
+          stepMetricsBorder(data.stepMetrics),
           cardRing(data)
         )}
       >
         {/* Routing condition at the TOP, as on leaf cards. */}
         {data.caseEditTarget ? <ConditionRow data={data} selected={data.conditionSelected} /> : null}
-        <div className="flex cursor-pointer items-center gap-2.5 px-3 py-2" style={headerTintStyle(accent)}>
+        {/* With metrics on, only an error path keeps its tint, as leaf cards leave theirs out. */}
+        <div
+          className="flex cursor-pointer items-center gap-2.5 px-3 py-2"
+          style={data.stepMetrics && !isError ? undefined : headerTintStyle(accent)}
+        >
           <ControlFlowIconTile accent={accent} Icon={Icon} />
           <span className="flex min-w-0 flex-1 flex-col">
             <ElementTooltip content={descriptor}>
@@ -733,9 +786,11 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
           {data.labelText ? <LabelBadge className="max-w-[32%]" label={data.labelText} /> : null}
           <LintBadge errors={data.lintErrors} />
           <DeprecatedBadge messages={data.deprecations} />
+          <LoggedErrorsBadge group={data.loggedErrors} />
           <UnsavedDot show={data.unsaved} />
         </div>
         <InputStopRow data={data} isGroup />
+        <StepMetricsRow metrics={data.stepMetrics} />
         {/* "Add case / Add input" footer row. Edit mode only. */}
         {data.addAction && data.onAddChild ? (
           <button
@@ -758,7 +813,7 @@ const FlowSplitNode = ({ data }: { data: FlowCardData }) => {
 const JOIN_HINT = 'Join — branches reconverge here';
 
 // The join point where a fan's branches reconverge; a filled primary-tint disc so it reads as a deliberate "join".
-const FlowMergeNode = () => {
+export const FlowMergeNode = () => {
   const handle = { top: 16, transform: 'none' } as const;
   return (
     <div className="relative flex h-8 items-center justify-center" style={{ width: 48 }}>
@@ -768,6 +823,14 @@ const FlowMergeNode = () => {
         className={invisibleHandle}
         id="t"
         position={Position.Top}
+        style={{ left: 24, transform: 'none' }}
+        type="target"
+      />
+      {/* A switch's bypass comes up from below its cases. */}
+      <Handle
+        className={invisibleHandle}
+        id="b"
+        position={Position.Bottom}
         style={{ left: 24, transform: 'none' }}
         type="target"
       />
@@ -829,6 +892,10 @@ type FlowGraphEdgeData = {
   labelT?: number;
   /** A faint, decorative "ghost" edge — drawn lighter. */
   ghost?: boolean;
+  /** Stroke width from the messages per second it carries (metrics on). */
+  rateWidth?: number;
+  /** Messages pass along it (metrics on), so it moves. */
+  flowing?: boolean;
 };
 
 type FlowPoint = { x: number; y: number };
@@ -916,16 +983,60 @@ function graphEdgeGeometry(endpoints: EdgeEndpoints, d: FlowGraphEdgeData | unde
   return { path, label: { x, y }, insert: { x, y } };
 }
 
+// Edge motion: light dots drift along a solid edge, a dashed one's dashes march. Slow on purpose.
+const FLOW_DOT_GAP = 32;
+const FLOW_DOT_SPEED = 28;
+// One dash period, the distance React Flow's `dashdraw` keyframes move a dash.
+const FLOW_DASH = '6 4';
+const FLOW_DASH_SPEED = '0.6s';
+
+// The dots: the edge's path again, dotted by round caps on zero-length dashes, its offset animated.
+const FlowParticles = ({ path, width }: { path: string; width: number }) => (
+  <path
+    aria-hidden
+    d={path}
+    fill="none"
+    pointerEvents="none"
+    stroke="var(--color-background)"
+    strokeDasharray={`0 ${FLOW_DOT_GAP}`}
+    strokeLinecap="round"
+    strokeOpacity={0.75}
+    strokeWidth={Math.max(1.5, width * 0.55)}
+  >
+    <animate
+      attributeName="stroke-dashoffset"
+      dur={`${FLOW_DOT_GAP / FLOW_DOT_SPEED}s`}
+      from={FLOW_DOT_GAP}
+      repeatCount="indefinite"
+      to={0}
+    />
+  </path>
+);
+
+function edgeDash(
+  d: FlowGraphEdgeData | undefined,
+  moving: boolean
+): Pick<CSSProperties, 'strokeDasharray' | 'animation'> {
+  if (!d?.dashed) {
+    return {};
+  }
+  return moving
+    ? { strokeDasharray: FLOW_DASH, animation: `dashdraw ${FLOW_DASH_SPEED} linear infinite` }
+    : { strokeDasharray: '6 5' };
+}
+
 // Every edge in the Dagre DAG, routed through Dagre's waypoints so lines avoid nodes. No
 // arrowheads — the left-to-right layout already reads as direction.
-function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data }: EdgeProps) {
+export function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data }: EdgeProps) {
   const d = data as FlowGraphEdgeData | undefined;
   const { path, label, insert } = graphEdgeGeometry(
     { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition },
     d
   );
+  const reducedMotion = useReducedMotion();
   const tone: LinkTone = d?.tone ?? 'muted';
-  const width = d?.emphasized ? 4 : 3;
+  const width = (d?.rateWidth ?? 3) + (d?.emphasized ? 1 : 0);
+  const moving = Boolean(d?.flowing && !d.dimmed && !reducedMotion);
   return (
     <>
       <BaseEdge
@@ -933,10 +1044,11 @@ function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, tar
         style={{
           stroke: edgeStroke(d, tone),
           strokeWidth: width,
-          strokeDasharray: d?.dashed ? '6 5' : undefined,
           opacity: edgeOpacity(d),
+          ...edgeDash(d, moving),
         }}
       />
+      {moving && !d?.dashed ? <FlowParticles path={path} width={width} /> : null}
       {d?.label ? (
         <LinkLabel
           d={{ label: d.label, dimmed: d.dimmed }}
@@ -953,14 +1065,3 @@ function FlowGraphEdge({ sourceX, sourceY, sourcePosition, targetX, targetY, tar
     </>
   );
 }
-
-export const flowNodeTypes = {
-  flowCard: FlowCardNode,
-  flowInsert: FlowInsertNode,
-  flowSplit: FlowSplitNode,
-  flowMerge: FlowMergeNode,
-};
-
-export const flowEdgeTypes = {
-  flowGraphEdge: FlowGraphEdge,
-};

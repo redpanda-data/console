@@ -11,13 +11,15 @@
 
 import type { Edge, Node } from '@xyflow/react';
 
+import { decorateEdges, injectNodeData, selectionTargetForNode, withUsedResources } from './pipeline-flow-decoration';
 import {
-  decorateEdges,
-  injectNodeData,
+  fitPadding,
+  fitZoomOf,
   regionGeometry,
   scopeBounds,
-  selectionTargetForNode,
-} from './pipeline-flow-canvas';
+  shareInView,
+  startViewport,
+} from './pipeline-flow-geometry';
 import { describe, expect, it, mock } from 'bun:test';
 
 const edges: Edge[] = [
@@ -111,6 +113,53 @@ describe('regionGeometry — the arm reaches the entry marker', () => {
     // The arm covers the marker's row AND reaches down to the padded body top, so they connect.
     expect(arm.minY).toBe(marker.minY - 6);
     expect(arm.maxY).toBe(body.minY - 6);
+  });
+});
+
+describe('decorateEdges for a switch bypass', () => {
+  const bypass: Edge = {
+    id: 'bypass-sw',
+    source: 'sw',
+    target: 'sw-merge',
+    type: 'flowGraphEdge',
+    hidden: true,
+    data: { tone: 'error', bypassOf: 'sw' },
+  };
+
+  it('shows the bypass, with its rate, only while messages take it', () => {
+    const shown = decorateEdges([bypass], {
+      bypass: () => ({ width: 5, label: 'check failed · 6/s' }),
+      edgeWidth: () => 2,
+    });
+    expect(shown[0]).toMatchObject({
+      hidden: false,
+      data: { label: 'check failed · 6/s', rateWidth: 5, flowing: true },
+    });
+    // Hidden, and never sized as the switch's flow.
+    const [quiet] = decorateEdges([bypass], { bypass: () => undefined, edgeWidth: () => 2 });
+    expect(quiet?.hidden).toBe(true);
+    expect((quiet?.data as { rateWidth?: number } | undefined)?.rateWidth).toBeUndefined();
+  });
+});
+
+describe('decorateEdges for moving edges', () => {
+  const flow = (id: string, target: string): Edge => ({ id, source: 'a', target, type: 'flowGraphEdge', data: {} });
+
+  it('moves a flow edge only while messages pass along it', () => {
+    const [busy, idle] = decorateEdges([flow('e1', 'busy'), flow('e2', 'idle')], {
+      edgeWidth: () => 2,
+      edgeFlows: (_source, target) => target === 'busy',
+    });
+    expect(busy?.data).toMatchObject({ rateWidth: 2, flowing: true });
+    expect(idle?.data).toMatchObject({ rateWidth: 2, flowing: false });
+  });
+
+  it('never moves a reference edge or an edge without metrics', () => {
+    const reference: Edge = { id: 'ref-a-r', source: 'a', target: 'r', type: 'flowGraphEdge', data: {} };
+    const [ref] = decorateEdges([reference], { edgeWidth: () => 2, edgeFlows: () => true });
+    expect((ref?.data as { flowing?: boolean } | undefined)?.flowing).toBeUndefined();
+    const [plain] = decorateEdges([flow('e1', 'busy')], {});
+    expect((plain?.data as { flowing?: boolean } | undefined)?.flowing).toBeUndefined();
   });
 });
 
@@ -215,6 +264,11 @@ describe('selectionTargetForNode', () => {
     });
   });
 
+  it('stops on a circular owner reference', () => {
+    const node: Node = { id: 'x', position: { x: 0, y: 0 }, data: { ownerId: 'x' } };
+    expect(selectionTargetForNode(node, [node])).toBeNull();
+  });
+
   it('returns null when no ancestor is selectable', () => {
     const orphan: Node = { id: 'x', position: { x: 0, y: 0 }, data: { label: 'x' } };
     expect(selectionTargetForNode(orphan, [orphan])).toBeNull();
@@ -257,5 +311,89 @@ describe('injectNodeData — appearance', () => {
       unsavedNodeIds: new Set(['other']),
     });
     expect((clean.data as { unsaved?: boolean }).unsaved).toBeUndefined();
+  });
+});
+
+describe('opening view', () => {
+  const card = (id: string, x: number, y: number, parentId?: string): Node => ({
+    id,
+    position: { x, y },
+    data: {},
+    measured: { width: 160, height: 80 },
+    ...(parentId ? { parentId } : {}),
+  });
+
+  it('fits a short graph at the zoom a padded fit takes', () => {
+    // 1000×400 flow in a 1200×600 pane: width-bound, 1200 / 1200.
+    expect(fitZoomOf({ x: 0, y: 0, width: 1000, height: 400 }, 1200, 600)).toBeCloseTo(1);
+  });
+
+  it('pads a fit clear of the top controls and the legend', () => {
+    // A 600 px pane pads each side 50 px; a 120 px legend needs more at the bottom.
+    expect(fitPadding(600, 120)).toEqual({ x: 0.2, top: '50px', bottom: '120px' });
+    expect(fitPadding(600, 0)).toEqual({ x: 0.2, top: '50px', bottom: '50px' });
+    expect(fitPadding(300, 0)).toEqual({ x: 0.2, top: '48px', bottom: '25px' });
+  });
+
+  it('opens a long graph at its first card, centred above the legend when it fits there', () => {
+    const nodes = [card('a', 100, 0), card('b', 300, 220)];
+    // 300 tall at 0.6 is 180 px; 600 px pane, 120 px legend: centred in 48..480.
+    const vp = startViewport(nodes, { x: 100, y: 0, width: 4000, height: 300 }, 1200, 600, 120);
+    expect(vp.zoom).toBe(0.6);
+    expect(vp.x).toBe(32 - 100 * 0.6);
+    expect(vp.y).toBe(264 - 150 * 0.6);
+  });
+
+  it('places by the cards the view shows, not the whole graph', () => {
+    // The card at x 5000 is past the 2,000 flow-px window a 1200 px pane shows at 0.6.
+    const nodes = [card('a', 0, 0), card('far', 5000, 2000)];
+    const vp = startViewport(nodes, { x: 0, y: 0, width: 5160, height: 2080 }, 1200, 600, 120);
+    expect(vp.y).toBe(264 - 40 * 0.6);
+  });
+
+  it('raises cards that fit the pane but not above the legend as high as they go', () => {
+    // 800 tall is 480 px: over 432, under 536.
+    const nodes = [card('a', 0, 0), card('b', 200, 720)];
+    const vp = startViewport(nodes, { x: 0, y: 0, width: 4000, height: 800 }, 1200, 600, 120);
+    expect(vp.y).toBe(48);
+  });
+
+  it('centres cards taller than the pane on the first top-level card', () => {
+    // The child's position is relative to its parent, so it doesn't count as the start.
+    const nodes = [card('child', -500, 0, 'b'), card('b', 600, 40), card('a', 0, 1000), card('c', 200, 2920)];
+    const vp = startViewport(nodes, { x: 0, y: 0, width: 4000, height: 3000 }, 1200, 600, 120);
+    expect(vp.y).toBe(300 - 1040 * 0.6);
+  });
+});
+
+describe('shareInView', () => {
+  const bounds = { minX: 0, minY: 0, maxX: 1000, maxY: 500 };
+  const view = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, zoom: 1 });
+
+  it('is the share of the diagram on screen', () => {
+    expect(shareInView(bounds, view(0, 0, 2000, 1000))).toBe(1);
+    expect(shareInView(bounds, view(500, 0, 2000, 1000))).toBe(0.5);
+    expect(shareInView(bounds, view(250, 125, 500, 250))).toBe(0.25);
+    expect(shareInView(bounds, view(2000, 0, 500, 500))).toBe(0);
+  });
+
+  it('counts an empty diagram as fully in view', () => {
+    expect(shareInView({ minX: 0, minY: 0, maxX: 0, maxY: 0 }, view(0, 0, 100, 100))).toBe(1);
+  });
+});
+
+describe('withUsedResources', () => {
+  const scopes: Record<string, string[]> = { cached: ['cached', 'inner'], plain: ['plain'] };
+  const scopeOf = (id: string | undefined) => (id && scopes[id] ? new Set(scopes[id]) : undefined);
+  const graph = [
+    { id: 'ref-inner-resource-a', source: 'inner', target: 'resource-a' },
+    { id: 'flow-plain-cached', source: 'plain', target: 'cached' },
+  ] as Edge[];
+
+  it('adds the resources a scope uses, through its members, and no flow neighbours', () => {
+    const focusOf = withUsedResources(scopeOf, graph);
+    expect([...(focusOf('cached') ?? [])]).toEqual(['cached', 'inner', 'resource-a']);
+    expect([...(focusOf('plain') ?? [])]).toEqual(['plain']);
+    expect(focusOf(undefined)).toBeUndefined();
   });
 });

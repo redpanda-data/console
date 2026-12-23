@@ -80,12 +80,15 @@ import {
 import { EditorTipsBar, type TipContext } from './editor-tips-bar';
 import { useEgressGatewayNames } from './egress-gateway-field';
 import { storedEgressGatewayIds } from './egress-gateways';
+import { LaneToolbarSlotContext, laneToolbarStart, observeTabRow } from './lane-toolbar-layout';
 import { PipelineCommandMenu } from './pipeline-command-menu';
+import { PipelineErrorsPanel } from './pipeline-errors-panel';
 import { PipelineEditHeader, PipelineViewHeader } from './pipeline-header';
 import { PipelineStructureTree } from './pipeline-structure-tree';
 import { PipelineThroughputCard } from './pipeline-throughput-card';
 import { type SaveContext, type SaveIntent, unsavedChangesCopy } from './save-actions';
 import { ScrollShadow } from './scroll-shadow';
+import type { StepMetricsSource } from './step-metrics-panel';
 import { TemplateGalleryCta } from './template-cta';
 import { useDeprecationMarkers } from './use-deprecation-markers';
 import { useEditorAutosave } from './use-editor-autosave';
@@ -102,6 +105,7 @@ import { usePipelineSave } from './use-pipeline-save';
 import { useSaveHotkey } from './use-save-hotkey';
 import { useSlashCommand } from './use-slash-command';
 import { takeStartLintHints } from './use-start-draft';
+import { useStepLogHistory } from './use-step-errors';
 import { VisualEditorPanel } from './visual-editor-panel';
 import { AddConnectorDialog } from '../onboarding/add-connector-dialog';
 import { AddConnectorsCard } from '../onboarding/add-connectors-card';
@@ -116,6 +120,7 @@ import { navigateToConnectClusters } from '../utils/navigation';
 import { changedNodeIds } from '../utils/pipeline-diff';
 import { parsePipelineFlowTree, shouldOfferTemplate } from '../utils/pipeline-flow-parser';
 import { enclosingNodeId, mapLintHintsToNodes, nodeLineRanges } from '../utils/pipeline-lint';
+import type { StepBinding } from '../utils/step-metrics';
 import { useCreateModeInitialYaml } from '../utils/use-create-mode-initial-yaml';
 import { useEnrichedComponents } from '../utils/use-enriched-components';
 import { type PipelineMode, usePipelineMode } from '../utils/use-pipeline-mode';
@@ -786,12 +791,21 @@ type LaneTab = {
 const isVisualEditorFeatureEnabled = (): boolean =>
   isFeatureFlagEnabled('enableRpcnVisualEditor') && isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded();
 
+// The page's search params: the serverless flag, and a shared link's step on the Visual tab.
+type PipelinePageSearch = { serverless?: string; view?: string; step?: string; stepLabel?: string };
+
 export default function PipelinePage() {
   const { pipelineId } = usePipelineMode();
   const isVisualEditorEnabled = isVisualEditorFeatureEnabled();
+  const search = useSearch({ strict: false }) as PipelinePageSearch;
+  const opensVisual = isVisualEditorEnabled && search.view === 'visual';
   // Keyed by pipeline id so each pipeline gets a fresh editor store.
   return (
-    <PipelineEditorProvider initialEditLane={isVisualEditorEnabled ? 'visual' : 'yaml'} key={pipelineId ?? 'create'}>
+    <PipelineEditorProvider
+      initialEditLane={isVisualEditorEnabled ? 'visual' : 'yaml'}
+      initialViewLane={opensVisual ? 'visual' : 'monitor'}
+      key={pipelineId ?? 'create'}
+    >
       <PipelinePageContent />
     </PipelineEditorProvider>
   );
@@ -802,11 +816,13 @@ type PipelineForm = UseFormReturn<PipelineFormValues>;
 /** Route and feature-flag inputs the page branches on. */
 function usePipelinePageConfig() {
   const { mode, pipelineId } = usePipelineMode();
-  const search = useSearch({ strict: false }) as { serverless?: string };
+  const search = useSearch({ strict: false }) as PipelinePageSearch;
   return {
     mode,
     pipelineId,
     isServerlessMode: search.serverless === 'true',
+    isStepMetricsEnabled: isFeatureFlagEnabled('enableRpcnStepMetrics'),
+    linkedStep: search.step ? { path: search.step, label: search.stepLabel } : undefined,
     isSlashMenuEnabled: isFeatureFlagEnabled('enableConnectSlashMenu'),
     isPipelineDiagramsEnabled: isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded(),
     isVisualEditorEnabled: isVisualEditorFeatureEnabled(),
@@ -1436,11 +1452,13 @@ function usePipelineEditorActions({
 function viewLaneTabs({
   editingDraft,
   isVisualEditorEnabled,
+  isErrorsLaneEnabled,
   goToYamlNode,
   setActiveViewLane,
 }: {
   editingDraft: boolean;
   isVisualEditorEnabled: boolean;
+  isErrorsLaneEnabled: boolean;
   goToYamlNode: () => void;
   setActiveViewLane: (lane: ViewLane) => void;
 }): LaneTab[] {
@@ -1453,6 +1471,10 @@ function viewLaneTabs({
   ];
   if (isVisualEditorEnabled) {
     viewLanes.push({ value: 'visual', label: 'Visual', onSelect: () => setActiveViewLane('visual') });
+  }
+  // Errors name the canvas steps that logged them, and a draft has logged nothing.
+  if (isVisualEditorEnabled && isErrorsLaneEnabled && !editingDraft) {
+    viewLanes.push({ value: 'errors', label: 'Errors', onSelect: () => setActiveViewLane('errors') });
   }
   return viewLanes;
 }
@@ -1492,11 +1514,11 @@ function editLaneTabs({
 
 /** Which surfaces the active lane shows. */
 function laneLayout(mode: PipelineMode, viewLane: ViewLane, editLane: EditLane, editingDraft: boolean) {
-  const isViewVisualLane = mode === 'view' && viewLane === 'visual';
+  const isViewVisualLane = mode === 'view' && (viewLane === 'visual' || viewLane === 'errors');
   const isEditVisualLane = mode !== 'view' && editLane === 'visual';
   const isEditChangesLane = mode === 'edit' && editLane === 'changes';
   return {
-    // Visual and changes lanes take the full canvas.
+    // Visual, errors and changes lanes take the full width.
     showSidebar: !(isViewVisualLane || isEditVisualLane || isEditChangesLane),
     isEditChangesLane,
     // Excludes a draft here, not just in the corrective effect below: that runs after the commit, by
@@ -1509,23 +1531,23 @@ function laneLayout(mode: PipelineMode, viewLane: ViewLane, editLane: EditLane, 
 function useLaneCorrections({
   mode,
   editorState,
-  editingDraft,
+  lanes,
   isEditChangesLane,
   hasUnsavedChanges,
 }: {
   mode: PipelineMode;
   editorState: PipelineEditorState;
-  editingDraft: boolean;
+  lanes: LaneTab[];
   isEditChangesLane: boolean;
   hasUnsavedChanges: boolean;
 }) {
   const { activeViewLane } = editorState;
   const { setActiveViewLane, setActiveEditLane } = editorState.actions;
   useEffect(() => {
-    if (mode === 'view' && editingDraft && activeViewLane === 'monitor') {
+    if (mode === 'view' && lanes.length > 0 && !lanes.some((lane) => lane.value === activeViewLane)) {
       setActiveViewLane('configuration');
     }
-  }, [mode, editingDraft, activeViewLane, setActiveViewLane]);
+  }, [mode, lanes, activeViewLane, setActiveViewLane]);
 
   // The tab is disabled once everything is saved, so leave the lane too.
   useEffect(() => {
@@ -1533,6 +1555,15 @@ function useLaneCorrections({
       setActiveEditLane('yaml');
     }
   }, [isEditChangesLane, hasUnsavedChanges, setActiveEditLane]);
+}
+
+function useLaneLogs(config: PipelinePageConfig, { pipeline, editingDraft }: PipelineServerData, lane: ViewLane) {
+  const enabled =
+    config.mode === 'view' && config.isVisualEditorEnabled && config.isStepMetricsEnabled && !editingDraft;
+  // The Monitor already reads the same history. Only poll while looking at step health.
+  const logs = useStepLogHistory(enabled ? pipeline?.id : undefined, lane === 'visual' || lane === 'errors');
+  // Keep an open error list stable when a refresh clears it.
+  return { logs, showErrors: enabled && (logs.hasErrors || lane === 'errors') };
 }
 
 /** The editor surface's lanes: the tab strip, which one is showing, and moving between them. */
@@ -1574,9 +1605,18 @@ function usePipelineLanes({
   );
 
   const { pipeline, editingDraft } = server;
+  const { logs, showErrors } = useLaneLogs(config, server, editorState.activeViewLane);
   const lanes = useMemo<LaneTab[]>(() => {
     if (mode === 'view') {
-      return pipeline ? viewLaneTabs({ editingDraft, isVisualEditorEnabled, goToYamlNode, setActiveViewLane }) : [];
+      return pipeline
+        ? viewLaneTabs({
+            editingDraft,
+            isVisualEditorEnabled,
+            isErrorsLaneEnabled: showErrors,
+            goToYamlNode,
+            setActiveViewLane,
+          })
+        : [];
     }
     return editLaneTabs({
       mode,
@@ -1591,6 +1631,7 @@ function usePipelineLanes({
     pipeline,
     editingDraft,
     isVisualEditorEnabled,
+    showErrors,
     goToYamlNode,
     setActiveViewLane,
     setActiveEditLane,
@@ -1601,12 +1642,13 @@ function usePipelineLanes({
   useLaneCorrections({
     mode,
     editorState,
-    editingDraft,
+    lanes,
     isEditChangesLane: layout.isEditChangesLane,
     hasUnsavedChanges,
   });
   return {
     ...layout,
+    logs,
     lanes,
     goToYamlNode,
     tipsContext: tipsContextForLane(mode === 'view', editorState.activeViewLane, editorState.activeEditLane),
@@ -1712,16 +1754,57 @@ function PipelinePageNotices({ page, expanded }: PageSectionProps) {
   );
 }
 
-function PipelineLaneTabs({ page, expanded, onToggleExpanded }: PageSectionProps & { onToggleExpanded: () => void }) {
+// Narrower than this, a lane's controls keep their own bar above the lane.
+const LANE_TOOLBAR_MIN_PX = 520;
+// The fullscreen toggle and the gaps around the controls.
+const LANE_TOOLBAR_RESERVED_PX = 56;
+
+// Where the controls start and whether they fit: the slot is offered only then.
+function useLaneToolbarRoom(onSlot: (slot: HTMLElement | null) => void, tabsKey: string) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const [start, setStart] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tabsKey re-measures when the tabs change, which needn't resize the row.
+  useEffect(() => {
+    const row = rowRef.current;
+    const slot = slotRef.current;
+    if (!(row && slot)) {
+      return;
+    }
+    const measure = () => {
+      const end = laneToolbarStart(row);
+      setStart(end);
+      onSlot(row.clientWidth - end - LANE_TOOLBAR_RESERVED_PX >= LANE_TOOLBAR_MIN_PX ? slot : null);
+    };
+    measure();
+    const stopObserving = observeTabRow(row, measure);
+    return () => {
+      stopObserving();
+      onSlot(null);
+    };
+  }, [onSlot, tabsKey]);
+  return { rowRef, slotRef, start };
+}
+
+function PipelineLaneTabs({
+  page,
+  expanded,
+  onToggleExpanded,
+  onToolbarSlot,
+}: PageSectionProps & { onToggleExpanded: () => void; onToolbarSlot: (slot: HTMLElement | null) => void }) {
   const { lanes } = page.lanes;
   const { activeViewLane, activeEditLane } = page.editorState;
+  const { rowRef, slotRef, start } = useLaneToolbarRoom(
+    onToolbarSlot,
+    lanes.map((lane) => `${lane.value}:${lane.count ?? ''}:${lane.showDot ?? ''}`).join()
+  );
   return (
-    // Lane tabs with the fullscreen toggle overlaid at the right end. Lane-less modes keep an empty
-    // strip so it stays put.
-    <div className="relative shrink-0">
+    // Lane tabs with the lane's controls and the fullscreen toggle overlaid at the right end.
+    // Lane-less modes keep an empty strip so it stays put.
+    <div className="relative shrink-0" ref={rowRef}>
       {lanes.length > 0 ? (
         <Tabs value={page.config.mode === 'view' ? activeViewLane : activeEditLane}>
-          <TabsList className="[&_[data-slot=tabs-trigger]]:w-auto" variant="underline">
+          <TabsList className="h-12 [&_[data-slot=tabs-trigger]]:w-auto" variant="underline">
             {lanes.map((lane) => (
               <TabsTrigger
                 disabled={lane.disabled}
@@ -1744,13 +1827,66 @@ function PipelineLaneTabs({ page, expanded, onToggleExpanded }: PageSectionProps
           </TabsList>
         </Tabs>
       ) : (
-        <div className="h-9 border-b border-border!" />
+        <div className="h-12 border-b border-border!" />
       )}
-      <div className="absolute inset-y-0 right-1.5 flex items-center">
-        <ExpandedPageToggle expanded={expanded} onToggle={onToggleExpanded} />
+      {/* Click-through outside its controls, so it never covers a tab before it is measured. */}
+      <div className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center gap-2" style={{ left: start }}>
+        <div className="flex min-w-0 flex-1 items-center justify-end" ref={slotRef} />
+        <span className="pointer-events-auto flex">
+          <ExpandedPageToggle expanded={expanded} onToggle={onToggleExpanded} />
+        </span>
       </div>
     </div>
   );
+}
+
+// Per-step metrics for a deployed pipeline's Visual tab; a draft has never run, so it has none.
+function stepMetricsSourceOf({ config, server, lanes }: PipelinePageModel): StepMetricsSource | undefined {
+  return config.isStepMetricsEnabled && server.pipeline && !server.editingDraft
+    ? { pipeline: server.pipeline, initialStep: config.linkedStep, records: lanes.logs.records }
+    : undefined;
+}
+
+// Opens the Visual tab on a step: the step link's params select it once the canvas mounts.
+function useOpenStep(setActiveViewLane: (lane: ViewLane) => void) {
+  const navigate = useNavigate();
+  return useCallback(
+    (binding: StepBinding) => {
+      navigate({
+        to: '.',
+        search: (prev: Record<string, unknown>): Record<string, unknown> => ({
+          ...prev,
+          view: 'visual',
+          step: binding.path,
+          stepLabel: binding.label,
+        }),
+        replace: true,
+      })
+        // The link lands first, so the canvas mounts with it.
+        .then(() => setActiveViewLane('visual'))
+        .catch((error: unknown) => {
+          showToast({ status: 'error', title: 'Could not open the step', description: String(error) });
+        });
+    },
+    [navigate, setActiveViewLane]
+  );
+}
+
+// The view page's Errors lane, which opens a step on the Visual lane.
+function ErrorsLane({ page }: { page: PipelinePageModel }) {
+  const { config, editorState, server } = page;
+  const openStep = useOpenStep(editorState.actions.setActiveViewLane);
+  if (
+    !(
+      config.mode === 'view' &&
+      server.pipeline &&
+      editorState.activeViewLane === 'errors' &&
+      page.lanes.lanes.some((lane) => lane.value === 'errors')
+    )
+  ) {
+    return null;
+  }
+  return <PipelineErrorsPanel logs={page.lanes.logs} onOpenStep={openStep} pipeline={server.pipeline} />;
 }
 
 function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
@@ -1798,9 +1934,11 @@ function PipelineLaneContent({ page }: { page: PipelinePageModel }) {
             mode="view"
             onNavigateToYaml={lanes.goToYamlNode}
             onYamlChange={setYamlContent}
+            stepMetrics={stepMetricsSourceOf(page)}
             yamlContent={pipeline.configYaml}
           />
         ) : null}
+        <ErrorsLane page={page} />
         {mode !== 'view' && editorState.activeEditLane === 'visual' ? (
           <VisualEditorPanel
             componentList={server.componentList ?? ({} as ComponentList)}
@@ -1852,10 +1990,12 @@ function PipelineEditorSurface({
   onToggleExpanded,
 }: PageSectionProps & { onToggleExpanded: () => void }) {
   const { tipsContext } = page.lanes;
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
   return (
     // Editor frame flexes to fill the column; the tips strip is pinned just beneath so it stays visible.
-    // Monaco needs a bounded box: the frame fills this floor and never grows with content.
-    <div className="flex min-h-[600px] min-w-0 flex-1 flex-col gap-2">
+    // Monaco needs a bounded box: the frame fills this floor and never grows with content. The floor
+    // stays under a 13" laptop's viewport, so the page itself needn't scroll there.
+    <div className="flex min-h-[28rem] min-w-0 flex-1 flex-col gap-2">
       {/* Boxed: rounded frame. Fullscreen: flush sides, top/bottom borders kept so the
           clipped scroll area still has a visible edge. */}
       <div
@@ -1864,8 +2004,15 @@ function PipelineEditorSurface({
           expanded ? 'rounded-none border-x-transparent!' : 'rounded-lg'
         )}
       >
-        <PipelineLaneTabs expanded={expanded} onToggleExpanded={onToggleExpanded} page={page} />
-        <PipelineLaneContent page={page} />
+        <PipelineLaneTabs
+          expanded={expanded}
+          onToggleExpanded={onToggleExpanded}
+          onToolbarSlot={setToolbarSlot}
+          page={page}
+        />
+        <LaneToolbarSlotContext.Provider value={toolbarSlot}>
+          <PipelineLaneContent page={page} />
+        </LaneToolbarSlotContext.Provider>
       </div>
       {tipsContext ? (
         // Match the header's fullscreen inset.

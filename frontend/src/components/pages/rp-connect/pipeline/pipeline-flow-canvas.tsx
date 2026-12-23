@@ -21,29 +21,63 @@ import {
   useReactFlow,
   useStore,
   useStoreApi,
+  type Viewport,
   ViewportPortal,
 } from '@xyflow/react';
+import { cn } from 'components/redpanda-ui/lib/utils';
 import { useThemeAppearance } from 'hooks/use-theme-appearance';
+import { ChevronDown } from 'lucide-react';
 import {
   memo,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { showToast } from 'utils/toast.utils';
 
+import { useCanvasViewPrefs } from './canvas-view-prefs';
 import { InvalidConfigNotice } from './invalid-config-notice';
 import type { FlowCardData } from './pipeline-flow-canvas-nodes';
-import { flowEdgeTypes, flowNodeTypes, sectionAccent } from './pipeline-flow-canvas-nodes';
+import {
+  bypassOf,
+  type CanvasCallbacks,
+  decorateEdges,
+  injectNodeData,
+  type ScopeOf,
+  selectionTargetForNode,
+  withUsedResources,
+} from './pipeline-flow-decoration';
+import {
+  contentBounds,
+  type FlowViewport,
+  fitPadding,
+  fitZoomOf,
+  MAX_REGION_PIECE_PX,
+  type MeasuredById,
+  nodeInScope,
+  READABLE_FIT_ZOOM,
+  regionGeometry,
+  type ScopeBounds,
+  type ScopeRegion,
+  scopeBounds,
+  shareInView,
+  startViewport,
+} from './pipeline-flow-geometry';
+import { flowEdgeTypes, flowNodeTypes } from './pipeline-flow-renderers';
 import { PipelineFlowSkeleton } from './pipeline-flow-skeleton';
+import { sectionAccent } from './pipeline-flow-styles';
+import type { CardStepMetrics } from './step-metrics-card';
 import { useResilientParse } from './use-resilient-parse';
 import { computeGraphLayout, type FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import { buildChildrenMap, type PipelineFlowNode } from '../utils/pipeline-flow-parser';
 import type { StopConditionDraft } from '../utils/read-until';
+import type { StepErrorGroup } from '../utils/step-errors';
 import type { EditTarget } from '../utils/yaml';
 
 const PARSE_DEBOUNCE_MS = 300;
@@ -98,15 +132,6 @@ function fitMinZoom(graphW: number, graphH: number, paneW: number, paneH: number
   return Math.min(MIN_ZOOM, Math.max(ABSOLUTE_MIN_ZOOM, fit));
 }
 
-// Bounding box of top-level nodes at their layout size; measured (not assumed from origin) since
-// resource cards can sit at negative x.
-function contentBounds(nodes: Node[]): ScopeBounds {
-  const layoutSizeOnly: MeasuredById = new Map();
-  const box = nodes
-    .filter((node) => !node.parentId)
-    .reduce<ScopeBounds | null>((acc, node) => growBounds(acc, nodeRect(node, layoutSizeOnly)), null);
-  return box ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-}
 // Fixed width; height tracks the diagram's aspect (clamped) so there's no unreachable letterbox space.
 const MINIMAP_WIDTH = 132;
 const MINIMAP_MIN_INNER_H = 32;
@@ -125,8 +150,6 @@ function miniMapNodeColor(node: Node): string {
 
 type FlowExtent = [[number, number], [number, number]];
 // The live viewport in flow coordinates.
-type FlowViewport = { left: number; top: number; width: number; height: number; zoom: number };
-// Flow → minimap pixels, per axis.
 type MiniMapProjection = {
   mapW: number;
   mapH: number;
@@ -222,6 +245,22 @@ function miniMapPanCentre(layout: MiniMapLayout, px: number, py: number): { cx: 
   };
 }
 
+// Under this share of the diagram on screen, the minimap shows where the view is.
+const MINIMAP_SHOWN_BELOW = 0.75;
+
+// The minimap once a good part of the diagram is out of view; with most of it on screen it would
+// only repeat it, and cover cards.
+function OverviewMiniMap({ nodes, translateExtent }: { nodes: Node[]; translateExtent: FlowExtent }) {
+  const transform = useStore((s) => s.transform);
+  const paneWidth = useStore((s) => s.width);
+  const paneHeight = useStore((s) => s.height);
+  const bounds = useMemo(() => contentBounds(nodes), [nodes]);
+  if (shareInView(bounds, flowViewport(transform, paneWidth, paneHeight)) >= MINIMAP_SHOWN_BELOW) {
+    return null;
+  }
+  return <PipelineMiniMap nodes={nodes} translateExtent={translateExtent} />;
+}
+
 // Overview minimap; draws only the pan-reachable world (see `miniMapWorld`). Click/drag re-centres.
 // Exported for tests.
 export function PipelineMiniMap({ nodes, translateExtent }: { nodes: Node[]; translateExtent: FlowExtent }) {
@@ -310,19 +349,10 @@ export function PipelineMiniMap({ nodes, translateExtent }: { nodes: Node[]; tra
 const SELECTION_REVEAL_MARGIN = 32;
 const RAIL_SETTLE_MS = 240;
 
-// In scope if it's a member by id, or carries the construct's id as `ownerId` (marks outside the parser tree).
-function nodeInScope(node: Node, scope: ReadonlySet<string>): boolean {
-  return scope.has(node.id) || scope.has((node.data as FlowCardData).ownerId ?? ' ');
-}
-
 // Selecting a control-flow construct focuses its branch: nodes outside its scope fade back so its members read clearly.
-function focusDimNodes(
-  rfNodes: Node[],
-  selectedNodeId: string | undefined,
-  scopeOf: (id: string | undefined) => ReadonlySet<string> | undefined
-): Node[] {
+function focusDimNodes(rfNodes: Node[], selectedNodeId: string | undefined, focusOf: ScopeOf): Node[] {
   const selectedNode = selectedNodeId ? rfNodes.find((n) => n.id === selectedNodeId) : undefined;
-  const focus = selectedNode?.type === 'flowSplit' ? scopeOf(selectedNodeId) : undefined;
+  const focus = selectedNode?.type === 'flowSplit' ? focusOf(selectedNodeId) : undefined;
   if (!focus) {
     return rfNodes;
   }
@@ -475,13 +505,58 @@ function ZoomTool({ mode, setMode, minZoom }: { mode: ZoomMode; setMode: (next: 
   return null;
 }
 
-// Frame the graph on first load: centered and zoomed to fit. Retries each frame until pane size and
-// node bounds are real, so it fires ASAP rather than waiting for a later resize (a visible "snap").
-function FitOnInit() {
+// Space kept between the legend's top and the first view's cards, past its own bottom offset.
+const LEGEND_CLEARANCE_PX = 20;
+
+// The bottom strip of the pane the legend covers.
+const legendInset = (legend: HTMLElement | null): number =>
+  legend?.offsetHeight ? legend.offsetHeight + LEGEND_CLEARANCE_PX : 0;
+
+const sameViewport = (a: Viewport, b: Viewport): boolean =>
+  Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.zoom - b.zoom) < 0.001;
+
+// Frames the graph in a `width`×`height` pane, above the bottom `inset` the legend covers; nothing
+// while the pane or nodes are unmeasured.
+function frameGraph(
+  flow: ReturnType<typeof useReactFlow>,
+  width: number,
+  height: number,
+  inset: number
+): Promise<boolean> | undefined {
+  const bounds = flow.getNodesBounds(flow.getNodes());
+  const usable = height - inset;
+  if (!(width > 0 && usable > 0 && bounds.width > 0 && bounds.height > 0)) {
+    return;
+  }
+  // Too big to fit legibly: open at its start, readable; the rest is a pan (or Fit view) away.
+  if (fitZoomOf(bounds, width, usable) < READABLE_FIT_ZOOM) {
+    return flow.setViewport(startViewport(flow.getNodes(), bounds, width, height, inset));
+  }
+  // Small graphs stay capped so a few nodes aren't blown up.
+  return flow.fitView({ padding: fitPadding(height, inset), maxZoom: 1 });
+}
+
+// Frame the graph on first load: centered and zoomed to fit, or at its start when that is too small
+// to read. Retries each frame until pane size and node bounds are real, so it fires ASAP rather than
+// waiting for a later resize (a visible "snap"). The legend can appear (metrics load) or resize
+// after that: it frames again for it, unless the view has been moved since.
+function FitOnInit({ legendRef }: { legendRef: RefObject<HTMLDivElement | null> }) {
   const nodeCount = useStore((s) => s.nodes.length);
   const storeApi = useStoreApi();
-  const { getNodes, getNodesBounds, fitView } = useReactFlow();
+  const flow = useReactFlow();
   const doneRef = useRef(false);
+  // The view this last set.
+  const placedRef = useRef<Viewport | null>(null);
+  const frame = useEffectEvent(() => {
+    const { width, height } = storeApi.getState();
+    const moved = frameGraph(flow, width, height, legendInset(legendRef.current));
+    moved
+      ?.then(() => {
+        placedRef.current = flow.getViewport();
+      })
+      .catch(reportViewportMoveFailure);
+    return moved !== undefined;
+  });
   useEffect(() => {
     if (doneRef.current || nodeCount === 0) {
       return;
@@ -489,14 +564,8 @@ function FitOnInit() {
     let raf = 0;
     let tries = 0;
     const place = () => {
-      const { width, height } = storeApi.getState();
-      const bounds = getNodesBounds(getNodes());
-      if (width > 0 && height > 0 && bounds.width > 0 && bounds.height > 0) {
+      if (frame()) {
         doneRef.current = true;
-        // Big graphs may fit below MIN_ZOOM; small graphs stay capped so a few nodes aren't blown up.
-        fitView({ padding: 0.2, minZoom: fitMinZoom(bounds.width, bounds.height, width, height), maxZoom: 1 }).catch(
-          reportViewportMoveFailure
-        );
         return;
       }
       tries += 1;
@@ -506,7 +575,21 @@ function FitOnInit() {
     };
     raf = requestAnimationFrame(place);
     return () => cancelAnimationFrame(raf);
-  }, [nodeCount, storeApi, getNodes, getNodesBounds, fitView]);
+  }, [nodeCount]);
+  useEffect(() => {
+    const legend = legendRef.current;
+    if (!legend || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      const placed = placedRef.current;
+      if (placed && sameViewport(placed, flow.getViewport())) {
+        frame();
+      }
+    });
+    observer.observe(legend);
+    return () => observer.disconnect();
+  }, [legendRef, flow]);
   return null;
 }
 
@@ -613,169 +696,6 @@ const SCOPE_REGION_NEST_STEP = 4;
 function constructAccent(node?: Node): string {
   const d = node?.data as FlowCardData | undefined;
   return d?.isErrorPath ? 'var(--color-destructive)' : (sectionAccent(d?.section) ?? 'var(--color-primary)');
-}
-
-type ScopeBounds = { minX: number; minY: number; maxX: number; maxY: number };
-type Point = { x: number; y: number };
-type MeasuredById = Map<string, { measured?: { width?: number; height?: number } }>;
-// One rectangle over the `body` members; the `entry` marker sits outside, reached by an arm (see regionGeometry).
-type ScopeGeometry = { body: ScopeBounds; entry: ScopeBounds | null };
-
-function nodeRect(n: Node, measuredById: MeasuredById): ScopeBounds {
-  const m = measuredById.get(n.id)?.measured;
-  const w = (m?.width ?? n.initialWidth ?? n.width ?? 0) as number;
-  const h = (m?.height ?? n.initialHeight ?? n.height ?? 0) as number;
-  return { minX: n.position.x, minY: n.position.y, maxX: n.position.x + w, maxY: n.position.y + h };
-}
-
-const growBounds = (box: ScopeBounds | null, r: ScopeBounds): ScopeBounds =>
-  box
-    ? {
-        minX: Math.min(box.minX, r.minX),
-        minY: Math.min(box.minY, r.minY),
-        maxX: Math.max(box.maxX, r.maxX),
-        maxY: Math.max(box.maxY, r.maxY),
-      }
-    : r;
-
-// Split a construct's scoped members into the body (everything but the entry marker) and the entry
-// marker's own rect. Prefers measured size, falling back to layout size. Null when there's no body.
-export function scopeBounds(
-  nodes: Node[],
-  scope: ReadonlySet<string>,
-  measuredById: MeasuredById,
-  isEntry?: (n: Node) => boolean
-): ScopeGeometry | null {
-  let body: ScopeBounds | null = null;
-  let entry: ScopeBounds | null = null;
-  for (const n of nodes) {
-    if (!nodeInScope(n, scope)) {
-      continue;
-    }
-    const r = nodeRect(n, measuredById);
-    if (isEntry?.(n)) {
-      entry = r;
-    } else {
-      body = growBounds(body, r);
-    }
-  }
-  return body ? { body, entry } : null;
-}
-
-type ScopeRegion = {
-  id: string;
-  scope: ReadonlySet<string>;
-  body: ScopeBounds;
-  entry: ScopeBounds | null;
-  accent: string;
-  label: string;
-  /** Side / top padding — larger for outer regions so nested ones don't touch. */
-  pad: number;
-  topPad: number;
-};
-
-// Browsers silently drop a filled div's background past ~8k–16k device px, so tall region fills are
-// painted as stacked pieces capped at this. Exported so the render test can assert the cap.
-export const MAX_REGION_PIECE_PX = 3000;
-
-type RegionGeometry = {
-  /** Padded body rect + optional arm rect, painted as the fill (sliced by MAX_REGION_PIECE_PX). */
-  rects: ScopeBounds[];
-  /** Dashed outline path in bbox-local coords: the body rectangle with an arm out to the entry. */
-  path: string;
-  bbox: { x: number; y: number; w: number; h: number };
-  /** Body's top-left corner, where the label sits. */
-  anchor: Point;
-};
-
-// A thin arm from the body edge out to the entry marker, at the marker's row.
-type ScopeArm = { side: 'left' | 'right'; outerX: number; top: number; bottom: number };
-
-// Which side of the body the entry marker sits on (undefined if it overlaps the body horizontally).
-function entrySide(entry: ScopeBounds, body: ScopeBounds): 'left' | 'right' | undefined {
-  return entry.maxX <= body.minX ? 'left' : entry.minX >= body.maxX ? 'right' : undefined;
-}
-
-// The arm's span at the entry marker's own row: stretched to meet the padded body `pb` when the marker
-// sits clear above/below it; otherwise clamped to the body so it stays thin and can't reach into a sibling.
-function armSpan(entry: ScopeBounds, pb: ScopeBounds, pad: number): { top: number; bottom: number } {
-  const top = entry.minY - pad;
-  const bottom = entry.maxY + pad;
-  if (bottom < pb.minY) {
-    return { top, bottom: pb.minY };
-  }
-  if (top > pb.maxY) {
-    return { top: pb.maxY, bottom };
-  }
-  return { top: Math.max(top, pb.minY), bottom: Math.min(bottom, pb.maxY) };
-}
-
-// The arm out to the entry marker, on whichever side of the body it sits (see armSpan).
-function entryArm(entry: ScopeBounds, body: ScopeBounds, pb: ScopeBounds, pad: number): ScopeArm | undefined {
-  const side = entrySide(entry, body);
-  if (!side) {
-    return;
-  }
-  const { top, bottom } = armSpan(entry, pb, pad);
-  return bottom > top
-    ? { side, outerX: side === 'left' ? entry.minX - pad : entry.maxX + pad, top, bottom }
-    : undefined;
-}
-
-// The arm's own fill rect, between the padded body's edge and the arm's outer end.
-function armRect(arm: ScopeArm, pb: ScopeBounds): ScopeBounds {
-  return arm.side === 'left'
-    ? { minX: arm.outerX, minY: arm.top, maxX: pb.minX, maxY: arm.bottom }
-    : { minX: pb.maxX, minY: arm.top, maxX: arm.outerX, maxY: arm.bottom };
-}
-
-// The body rectangle traced clockwise, poking the arm out at the entry marker's row.
-function regionPath(pb: ScopeBounds, arm?: ScopeArm): Point[] {
-  const pts: Point[] = [
-    { x: pb.minX, y: pb.minY },
-    { x: pb.maxX, y: pb.minY },
-  ];
-  if (arm?.side === 'right') {
-    pts.push(
-      { x: pb.maxX, y: arm.top },
-      { x: arm.outerX, y: arm.top },
-      { x: arm.outerX, y: arm.bottom },
-      { x: pb.maxX, y: arm.bottom }
-    );
-  }
-  pts.push({ x: pb.maxX, y: pb.maxY }, { x: pb.minX, y: pb.maxY });
-  if (arm?.side === 'left') {
-    pts.push(
-      { x: pb.minX, y: arm.bottom },
-      { x: arm.outerX, y: arm.bottom },
-      { x: arm.outerX, y: arm.top },
-      { x: pb.minX, y: arm.top }
-    );
-  }
-  return pts;
-}
-
-// A padded body rectangle plus a thin arm out to the entry marker, so it reads as part of the area
-// while the box stays clear of whatever shares the marker's column.
-export function regionGeometry(
-  body: ScopeBounds,
-  entry: ScopeBounds | null,
-  pad: number,
-  topPad: number
-): RegionGeometry {
-  const pb = { minX: body.minX - pad, minY: body.minY - topPad, maxX: body.maxX + pad, maxY: body.maxY + pad };
-  const arm = entry ? entryArm(entry, body, pb, pad) : undefined;
-  const rects: ScopeBounds[] = arm ? [pb, armRect(arm, pb)] : [pb];
-  const outer = rects.reduce(growBounds);
-  const path = `M${regionPath(pb, arm)
-    .map((p) => `${p.x - outer.minX} ${p.y - outer.minY}`)
-    .join('L')}Z`;
-  return {
-    rects,
-    path,
-    bbox: { x: outer.minX, y: outer.minY, w: outer.maxX - outer.minX, h: outer.maxY - outer.minY },
-    anchor: { x: pb.minX, y: pb.minY },
-  };
 }
 
 // One construct's enclosure: a faint dashed rect + arm to the entry marker; strengthens when the
@@ -970,115 +890,6 @@ function ScopeRegions({
   );
 }
 
-type CanvasCallbacks = {
-  onAddConnector?: (section: string) => void;
-  onAddTopic?: (section: string, componentName: string) => void;
-  onAddSasl?: (section: string, componentName: string) => void;
-  onSlotInsert?: (payload: FlowInsertPayload) => void;
-  onSetStopCondition?: (nodeId: string, draft: StopConditionDraft | null) => boolean;
-  collapsedIds: ReadonlySet<string>;
-  toggleCollapse: (nodeId: string) => void;
-  selectedNodeId?: string;
-  /** Kind of the selected edit target — `'switchCase'` means the condition, not the component. */
-  selectedTargetKind?: string;
-  lintErrorsByNode?: Map<string, string[]>;
-  /** Deprecation warnings by node id. */
-  deprecationsByNode?: Map<string, string[]>;
-  /** Node ids whose config differs from the last-saved pipeline. */
-  unsavedNodeIds?: ReadonlySet<string>;
-  flashNodeIds?: ReadonlySet<string>;
-  flashToken?: number;
-  /** Node ids present on the previous render — anything new is "appearing". */
-  previousIds: ReadonlySet<string>;
-};
-
-// Edit-mode fixes for a card's missing pieces: an empty section, a missing topic or SASL user.
-function wireConnectorActions(data: FlowCardData, cb: CanvasCallbacks): void {
-  if (data.label === 'none' && cb.onAddConnector) {
-    data.onAddConnector = cb.onAddConnector;
-  }
-  if (data.missingTopic && cb.onAddTopic) {
-    data.onAddTopic = cb.onAddTopic;
-  }
-  if (data.missingSasl && cb.onAddSasl) {
-    data.onAddSasl = cb.onAddSasl;
-  }
-}
-
-// Edit-mode inserts: a container's "add child" action and an insert slot's (+).
-function wireInsertActions(data: FlowCardData, node: Node, cb: CanvasCallbacks): void {
-  if (data.addAction && cb.onSlotInsert) {
-    const payload = data.addAction.payload;
-    data.onAddChild = () => cb.onSlotInsert?.(payload);
-  }
-  if (data.stopSlot && cb.onSetStopCondition) {
-    const setStop = cb.onSetStopCondition;
-    data.onSetStopCondition = (draft) => setStop(node.id, draft);
-  }
-  if (node.type === 'flowInsert' && cb.onSlotInsert) {
-    (data as { onInsert?: (payload: FlowInsertPayload) => void }).onInsert = cb.onSlotInsert;
-  }
-}
-
-// Collapse toggle and the selection ring.
-function applyInteractionState(data: FlowCardData, node: Node, cb: CanvasCallbacks): void {
-  if (data.collapsible) {
-    data.collapsed = cb.collapsedIds.has(node.id);
-    data.onToggle = () => cb.toggleCollapse(node.id);
-  }
-  if (cb.selectedNodeId && node.id === cb.selectedNodeId) {
-    // The target kind picks whether to ring the condition row (case) or the whole card (component).
-    if (data.caseEditTarget && cb.selectedTargetKind === 'switchCase') {
-      data.conditionSelected = true;
-    } else {
-      data.selected = true;
-    }
-  }
-}
-
-// Lint and deprecation badges.
-function applyIssueBadges(data: FlowCardData, node: Node, cb: CanvasCallbacks): void {
-  const lintErrors = cb.lintErrorsByNode?.get(node.id);
-  if (lintErrors?.length) {
-    data.lintErrors = lintErrors;
-  }
-  const deprecations = cb.deprecationsByNode?.get(node.id);
-  if (deprecations?.length) {
-    data.deprecations = deprecations;
-  }
-}
-
-// Issue badges, the unsaved dot, and the undo/redo pulse.
-function applyStatusMarks(data: FlowCardData, node: Node, cb: CanvasCallbacks): void {
-  applyIssueBadges(data, node, cb);
-  // A condition edit is attributed to the non-rendered case-wrapper node — also mark its stand-in entry card.
-  if (cb.unsavedNodeIds?.has(node.id) || (data.caseOwnerId && cb.unsavedNodeIds?.has(data.caseOwnerId))) {
-    data.unsaved = true;
-  }
-  if (cb.flashNodeIds?.has(node.id)) {
-    data.flash = true;
-    data.flashToken = cb.flashToken;
-  }
-}
-
-export function injectNodeData(node: Node, cb: CanvasCallbacks): Node {
-  const data = { ...node.data } as FlowCardData;
-  applyInteractionState(data, node, cb);
-  applyStatusMarks(data, node, cb);
-  wireConnectorActions(data, cb);
-  wireInsertActions(data, node, cb);
-  // New nodes appear in place: drop the transform transition so they snap, then fade + grow in (`appeared`).
-  if (!cb.previousIds.has(node.id)) {
-    data.appeared = true;
-    return {
-      ...node,
-      data,
-      style: { ...(node.style as Record<string, unknown>), transition: undefined },
-    };
-  }
-  return { ...node, data };
-}
-
 type LegendFlags = { condition: boolean; error: boolean; reference: boolean };
 
 // A line swatch matching the edge styles drawn on the canvas.
@@ -1101,126 +912,97 @@ function LegendChipSwatch({ color }: { color: string }) {
   );
 }
 
-// Explains the diagram vocabulary; only the kinds present in the current diagram are listed.
-function FlowLegend({ flags }: { flags: LegendFlags }) {
-  if (!(flags.condition || flags.error || flags.reference)) {
-    return null;
-  }
-  return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-col gap-1.5 rounded-md border border-border bg-background/90 px-3 py-2 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm">
-      <div className="text-2xs font-semibold tracking-wide text-muted-foreground/70 uppercase">Legend</div>
-      <div className="flex items-center gap-2">
-        <LegendSwatch color="var(--color-primary)" />
-        Data flow
+const LegendItem = ({ swatch, children }: { swatch: ReactNode; children: ReactNode }) => (
+  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+    {swatch}
+    {children}
+  </span>
+);
+
+// Shows the legend as a "Legend" button, or hides it from a chevron at the end of its first row.
+const LegendToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
+  <button
+    aria-expanded={open}
+    aria-label="Legend"
+    className={cn(
+      'flex shrink-0 items-center gap-1 rounded-md text-2xs font-semibold tracking-wide text-muted-foreground/80 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50',
+      open ? 'p-0.5' : 'px-2.5 py-1.5'
+    )}
+    onClick={onToggle}
+    type="button"
+  >
+    {open ? null : 'Legend'}
+    <span className={cn('flex transition-transform', open ? '' : '-rotate-90')}>
+      <ChevronDown className="size-3" />
+    </span>
+  </button>
+);
+
+// The legend's rows with a chevron that hides them, or the button that shows them.
+function LegendBody({
+  flags,
+  extra,
+  open,
+  setOpen,
+}: {
+  flags: LegendFlags;
+  extra?: ReactNode;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  return open ? (
+    <div className="flex flex-col gap-1.5 py-2 pr-1.5 pl-2.5">
+      {/* The toggle closes the first row rather than heading the legend: one row less. */}
+      <div className="flex items-start gap-2">
+        <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <LegendItem swatch={<LegendSwatch color="var(--color-primary)" />}>Flow</LegendItem>
+          {flags.condition ? (
+            <LegendItem swatch={<LegendChipSwatch color="var(--color-warning)" />}>Routing</LegendItem>
+          ) : null}
+          {flags.error ? (
+            <LegendItem swatch={<LegendSwatch color="var(--color-destructive)" dashed />}>Error path</LegendItem>
+          ) : null}
+          {flags.reference ? (
+            <LegendItem swatch={<LegendSwatch color="var(--color-muted-foreground)" dashed />}>
+              Uses resource
+            </LegendItem>
+          ) : null}
+        </div>
+        <LegendToggle onToggle={() => setOpen(false)} open />
       </div>
-      {flags.condition ? (
-        <div className="flex items-center gap-2">
-          <LegendChipSwatch color="var(--color-warning)" />
-          Routing condition
-        </div>
-      ) : null}
-      {flags.error ? (
-        <div className="flex items-center gap-2">
-          <LegendSwatch color="var(--color-destructive)" dashed />
-          Error / dead-letter
-        </div>
-      ) : null}
-      {flags.reference ? (
-        <div className="flex items-center gap-2">
-          <LegendSwatch color="var(--color-muted-foreground)" dashed />
-          Uses resource
-        </div>
-      ) : null}
+      {extra}
     </div>
+  ) : (
+    <LegendToggle onToggle={() => setOpen(true)} open={false} />
   );
 }
 
-type DecorateEdgeOptions = {
-  /** The selected node and all of its descendants (a container's whole subtree). */
-  selectedScope?: ReadonlySet<string>;
-  /** The hovered node and its descendants. */
-  hoveredScope?: ReadonlySet<string>;
-  onInsert?: (processorIndex: number) => void;
-  /** Nested insert (into a control-flow body) carried on an edge's `slotPayload`. */
-  onSlotInsert?: (payload: FlowInsertPayload) => void;
-  /** Click a routing-condition label to edit its case (`selectId`/`selectTarget` on the edge). */
-  onSelectNode?: (nodeId: string, target: EditTarget, caseTarget?: EditTarget) => void;
-};
-
-// Reference edges are context lines: never below the "faint" tier, highlighted when an endpoint is active.
-function decorateReferenceEdge(edge: Edge, activeScope: ReadonlySet<string> | undefined): Edge {
-  const touchesActive = activeScope !== undefined && (activeScope.has(edge.source) || activeScope.has(edge.target));
-  return { ...edge, data: { ...edge.data, emphasized: touchesActive, faint: !touchesActive } };
-}
-
-type EdgeActionData = {
-  insertIndex?: number;
-  slotPayload?: FlowInsertPayload;
-  selectId?: string;
-  selectTarget?: EditTarget;
-};
-
-// A graph edge's insert (+) handler: a top-level processor index, or a nested slot payload.
-function withInsertHandler(edge: Edge, { onInsert, onSlotInsert }: DecorateEdgeOptions): Edge {
-  const edgeData = edge.data as EdgeActionData | undefined;
-  const insertIndex = edgeData?.insertIndex;
-  const slotPayload = edgeData?.slotPayload;
-  if (onInsert && edge.type === 'flowGraphEdge' && insertIndex !== undefined) {
-    return { ...edge, data: { ...edge.data, onInsert: () => onInsert(insertIndex) } };
-  }
-  if (onSlotInsert && edge.type === 'flowGraphEdge' && slotPayload) {
-    return { ...edge, data: { ...edge.data, onInsert: () => onSlotInsert(slotPayload) } };
-  }
-  return edge;
-}
-
-// A routing-condition label that selects its case to edit the condition.
-function withLabelClick(edge: Edge, onSelectNode: DecorateEdgeOptions['onSelectNode']): Edge {
-  const edgeData = edge.data as EdgeActionData | undefined;
-  if (!(onSelectNode && edgeData?.selectId && edgeData.selectTarget)) {
-    return edge;
-  }
-  const { selectId, selectTarget } = edgeData;
-  return { ...edge, data: { ...edge.data, onLabelClick: () => onSelectNode(selectId, selectTarget) } };
-}
-
-// Per-render edge styling: reference edges stay faint until an endpoint is active; a selection
-// emphasizes its own edges and dims the rest; graph edges get their insert (+) handler.
-export function decorateEdges(edges: Edge[], options: DecorateEdgeOptions): Edge[] {
-  const { selectedScope, hoveredScope } = options;
-  const activeScope = selectedScope ?? hoveredScope;
-  return edges.map((edge) => {
-    const next = withLabelClick(withInsertHandler(edge, options), options.onSelectNode);
-    if (next.id.startsWith('ref-')) {
-      return decorateReferenceEdge(next, activeScope);
-    }
-    if (selectedScope !== undefined) {
-      const touchesSelection = selectedScope.has(next.source) || selectedScope.has(next.target);
-      return { ...next, data: { ...next.data, dimmed: !touchesSelection, emphasized: touchesSelection } };
-    }
-    return next;
-  });
-}
-
-// What a click selects: the node itself if editable, else the nearest selectable ancestor
-// (structural sub-nodes like switch cases have no `editTarget`).
-export function selectionTargetForNode(
-  node: Node,
-  nodes: Node[]
-): { id: string; target: EditTarget; caseTarget?: EditTarget } | null {
-  let current: Node | undefined = node;
-  while (current && !(current.data as FlowCardData).editTarget) {
-    // Nodes are positioned absolutely (no RF parentId), so walk the logical owner in `data.ownerId`.
-    const ownerId: string | undefined = current.parentId ?? (current.data as FlowCardData).ownerId;
-    current = ownerId ? nodes.find((n) => n.id === ownerId) : undefined;
-  }
-  const target = current && (current.data as FlowCardData).editTarget;
-  if (!(current && target)) {
-    return null;
-  }
-  // A case-entry node also carries its routing-condition target so the inspector can edit the condition too.
-  const caseTarget = (current.data as FlowCardData).caseEditTarget;
-  return caseTarget ? { id: current.id, target, caseTarget } : { id: current.id, target };
+// Explains the diagram vocabulary; only the kinds present in the current diagram are listed.
+function FlowLegend({
+  flags,
+  extra,
+  ref,
+}: {
+  flags: LegendFlags;
+  extra?: ReactNode;
+  ref?: RefObject<HTMLDivElement | null>;
+}) {
+  const open = useCanvasViewPrefs((s) => s.legendOpen);
+  const setOpen = useCanvasViewPrefs((s) => s.setLegendOpen);
+  const empty = !(flags.condition || flags.error || flags.reference || extra);
+  return (
+    // Mounted even when empty, so the first fit can see it appear.
+    <div
+      className={cn(
+        'nodrag nopan absolute bottom-3 left-3 z-10 flex max-w-[min(26rem,calc(100%-1.5rem))] flex-col rounded-md border border-border bg-background/90 text-body-sm text-muted-foreground shadow-sm backdrop-blur-sm',
+        empty && 'hidden'
+      )}
+      data-testid={empty ? undefined : 'flow-legend'}
+      ref={ref}
+    >
+      {empty ? null : <LegendBody extra={extra} flags={flags} open={open} setOpen={setOpen} />}
+    </div>
+  );
 }
 
 type PipelineFlowCanvasProps = {
@@ -1254,11 +1036,29 @@ type PipelineFlowCanvasProps = {
   onAddSasl?: (section: string, componentName: string) => void;
   /** Set or clear an input's stop condition (`read_until`) from its card's stop row. */
   onSetStopCondition?: (nodeId: string, draft: StopConditionDraft | null) => boolean;
+  /** Per-step metrics overlay (view mode): card footers, edge widths and their legend. */
+  stepMetrics?: CanvasStepMetrics;
+};
+
+// A bypass the metrics show is an error path too.
+function withShownErrors<F extends { error: boolean }>(flags: F, edges: Edge[]): F {
+  return !flags.error && edges.some((e) => bypassOf(e) && !e.hidden) ? { ...flags, error: true } : flags;
+}
+
+export type CanvasStepMetrics = {
+  cards: ReadonlyMap<string, CardStepMetrics>;
+  edgeWidth?: (source: string, target: string) => number | undefined;
+  edgeFlows?: (source: string, target: string) => boolean;
+  /** The edge past a switch's cases, while messages take it. */
+  bypass?: (switchId: string) => { width: number; label: string } | undefined;
+  /** Latest error and warning log lines by node id. */
+  logs?: ReadonlyMap<string, StepErrorGroup>;
+  legend?: ReactNode;
 };
 
 // Layout-derived canvas geometry: the Dagre pass plus its pan extent, size and legend vocabulary.
-function layoutCanvasGraph(nodes: PipelineFlowNode[], editable: boolean) {
-  const layout = computeGraphLayout(nodes, editable);
+function layoutCanvasGraph(nodes: PipelineFlowNode[], editable: boolean, metricsRows: boolean) {
+  const layout = computeGraphLayout(nodes, editable, metricsRows);
 
   const margin = PAN_PADDING;
   const bounds = contentBounds(layout.rfNodes);
@@ -1270,7 +1070,7 @@ function layoutCanvasGraph(nodes: PipelineFlowNode[], editable: boolean) {
   // Which vocabularies appear — drives the adaptive legend (trivial pipelines stay legend-free).
   const legendFlags = {
     condition: layout.rfNodes.some((n: Node) => Boolean((n.data as FlowCardData | undefined)?.caseEditTarget)),
-    error: layout.rfEdges.some((e: Edge) => (e.data as { tone?: string } | undefined)?.tone === 'error'),
+    error: layout.rfEdges.some((e: Edge) => !e.hidden && (e.data as { tone?: string } | undefined)?.tone === 'error'),
     reference: layout.rfEdges.some((e: Edge) => e.id.startsWith('ref-')),
   };
 
@@ -1296,7 +1096,7 @@ function tryCatchPairsOf(layoutEdges: Edge[]): Map<string, string> {
 }
 
 // Parses (debounced, holding the last good graph) and lays out the YAML, plus each node's scope.
-function useCanvasGraph(configYaml: string, editable: boolean) {
+function useCanvasGraph(configYaml: string, editable: boolean, metricsRows: boolean) {
   const debouncedYaml = useLeadingDebouncedValue(configYaml, PARSE_DEBOUNCE_MS);
   const { nodes, error, showingStale } = useResilientParse(debouncedYaml);
 
@@ -1321,10 +1121,12 @@ function useCanvasGraph(configYaml: string, editable: boolean) {
   );
 
   // Expensive layout memo: the full Dagre pass plus everything derived from its geometry (pan
-  // extent, legend). Keyed only on parsed nodes + edit mode, so decoration changes never re-run layout.
-  const layout = useMemo(() => layoutCanvasGraph(nodes, editable), [nodes, editable]);
+  // extent, legend). Keyed only on parsed nodes, edit mode and the metrics rows, so decoration changes
+  // never re-run layout.
+  const layout = useMemo(() => layoutCanvasGraph(nodes, editable, metricsRows), [nodes, editable, metricsRows]);
   const tryCatchPairs = useMemo(() => tryCatchPairsOf(layout.layoutEdges), [layout.layoutEdges]);
-  return { ...layout, error, showingStale, scopeOf, tryCatchPairs };
+  const focusOf = useMemo(() => withUsedResources(scopeOf, layout.layoutEdges), [scopeOf, layout.layoutEdges]);
+  return { ...layout, error, showingStale, scopeOf, focusOf, tryCatchPairs };
 }
 
 // The zoom tool's armed mode and the interactive zoom-out floor, with the magnifier cursor painted
@@ -1335,13 +1137,16 @@ function useCanvasZoom() {
   // Interactive zoom-out floor — lowered for graphs too big to fit at MIN_ZOOM (MinZoomController).
   const [minZoom, setMinZoom] = useState(MIN_ZOOM);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // The legend, which the first fit keeps clear of.
+  const legendRef = useRef<HTMLDivElement>(null);
   useZoomCursor(zoomMode, wrapperRef);
-  return { wrapperRef, zoomMode, setZoomMode, minZoom, setMinZoom };
+  return { wrapperRef, legendRef, zoomMode, setZoomMode, minZoom, setMinZoom };
 }
 
 type DecoratedNodesOptions = Omit<CanvasCallbacks, 'collapsedIds' | 'toggleCollapse' | 'previousIds'> & {
   layoutNodes: Node[];
-  scopeOf: (id: string | undefined) => ReadonlySet<string> | undefined;
+  /** What a selected construct keeps lit. */
+  focusOf: ScopeOf;
   showingStale: boolean;
 };
 
@@ -1372,7 +1177,7 @@ function useMeasuredNodes(nodes: Node[]) {
 // nodes, owning the collapse state and which nodes are new since the last commit.
 function useDecoratedNodes({
   layoutNodes,
-  scopeOf,
+  focusOf,
   onAddConnector,
   onAddTopic,
   onAddSasl,
@@ -1386,6 +1191,8 @@ function useDecoratedNodes({
   unsavedNodeIds,
   flashNodeIds,
   flashToken,
+  stepCards,
+  stepLogs,
 }: DecoratedNodesOptions): Node[] {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(new Set());
   const toggleCollapse = useCallback((nodeId: string) => {
@@ -1422,11 +1229,13 @@ function useDecoratedNodes({
       flashNodeIds,
       flashToken,
       previousIds: previousIdsRef.current,
+      stepCards,
+      stepLogs,
     };
     return focusDimNodes(
       layoutNodes.map((node: Node) => injectNodeData(node, callbacks)),
       selectedNodeId,
-      scopeOf
+      focusOf
     );
   }, [
     layoutNodes,
@@ -1445,7 +1254,9 @@ function useDecoratedNodes({
     onSlotInsert,
     onSetStopCondition,
     showingStale,
-    scopeOf,
+    focusOf,
+    stepCards,
+    stepLogs,
   ]);
 
   // Record the committed node ids so the next render can tell which nodes are new.
@@ -1475,10 +1286,11 @@ export function PipelineFlowCanvas({
   onAddTopic,
   onAddSasl,
   onSetStopCondition,
+  stepMetrics,
 }: PipelineFlowCanvasProps) {
   // Hovering a node lights up its (otherwise faint) resource-reference edges.
   const [hoveredNodeId, setHoveredNodeId] = useState<string | undefined>();
-  const { wrapperRef, zoomMode, setZoomMode, minZoom, setMinZoom } = useCanvasZoom();
+  const { wrapperRef, legendRef, zoomMode, setZoomMode, minZoom, setMinZoom } = useCanvasZoom();
   // Must be told: react-flow stamps a bare `light`/`dark` class, and its `light` default re-declares
   // the light palette over the whole subtree.
   const appearance = useThemeAppearance();
@@ -1488,6 +1300,7 @@ export function PipelineFlowCanvas({
     error,
     showingStale,
     scopeOf,
+    focusOf,
     layoutNodes,
     layoutEdges,
     translateExtent,
@@ -1495,10 +1308,10 @@ export function PipelineFlowCanvas({
     contentHeight,
     legend,
     tryCatchPairs,
-  } = useCanvasGraph(configYaml, Boolean(onSlotInsert));
+  } = useCanvasGraph(configYaml, Boolean(onSlotInsert), stepMetrics !== undefined);
   const rfNodes = useDecoratedNodes({
     layoutNodes,
-    scopeOf,
+    focusOf,
     onAddConnector,
     onAddTopic,
     onAddSasl,
@@ -1512,6 +1325,8 @@ export function PipelineFlowCanvas({
     unsavedNodeIds,
     flashNodeIds,
     flashToken,
+    stepCards: stepMetrics?.cards,
+    stepLogs: stepMetrics?.logs,
   });
   const { measuredNodes, onNodesChange } = useMeasuredNodes(rfNodes);
 
@@ -1525,8 +1340,22 @@ export function PipelineFlowCanvas({
         onInsert,
         onSlotInsert,
         onSelectNode,
+        edgeWidth: stepMetrics?.edgeWidth,
+        edgeFlows: stepMetrics?.edgeFlows,
+        bypass: stepMetrics?.bypass,
       }),
-    [layoutEdges, scopeOf, selectedNodeId, hoveredNodeId, onInsert, onSlotInsert, onSelectNode]
+    [
+      layoutEdges,
+      scopeOf,
+      selectedNodeId,
+      hoveredNodeId,
+      onInsert,
+      onSlotInsert,
+      onSelectNode,
+      stepMetrics?.edgeWidth,
+      stepMetrics?.edgeFlows,
+      stepMetrics?.bypass,
+    ]
   );
 
   if (rfNodes.length === 0) {
@@ -1593,7 +1422,7 @@ export function PipelineFlowCanvas({
             variant={BackgroundVariant.Cross}
           />
           <Controls position="bottom-right" showInteractive={false} />
-          <PipelineMiniMap nodes={rfNodes} translateExtent={translateExtent} />
+          <OverviewMiniMap nodes={rfNodes} translateExtent={translateExtent} />
           {/* Renders only for control-flow markers (flowSplit/flowMerge). */}
           <ScopeRegions
             hoveredId={hoveredNodeId}
@@ -1602,14 +1431,14 @@ export function PipelineFlowCanvas({
             selectedId={selectedNodeId}
             tryCatchPairs={tryCatchPairs}
           />
-          <FitOnInit />
+          <FitOnInit legendRef={legendRef} />
           <MinZoomController graphHeight={contentHeight} graphWidth={contentWidth} onChange={setMinZoom} />
           <KeepSelectionInView focusToken={focusToken} selectedNodeId={selectedNodeId} />
           <FocusNode nodeId={focusNodeId} token={focusToken} />
           <ZoomTool minZoom={minZoom} mode={zoomMode} setMode={setZoomMode} />
         </ReactFlow>
       </ReactFlowProvider>
-      <FlowLegend flags={legend} />
+      <FlowLegend extra={stepMetrics?.legend} flags={withShownErrors(legend, rfEdges)} ref={legendRef} />
     </div>
   );
 }

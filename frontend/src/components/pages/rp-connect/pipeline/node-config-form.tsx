@@ -37,6 +37,7 @@ import { parse as parseYaml, stringify as yamlStringify } from 'yaml';
 
 import { FieldDescription } from './field-description';
 import type { FieldLintErrors } from './lint-field-mapping';
+import { collectLeaves, isCommitShortcut, type Leaf, type Leaves } from './node-config-fields';
 import { ScrollShadow } from './scroll-shadow';
 import { getSecretSyntax, REDPANDA_TOPIC_AND_USER_COMPONENTS } from '../types/constants';
 import type { ConnectComponentSpec, RawFieldSpec } from '../types/schema';
@@ -49,6 +50,8 @@ import {
   isObjectGroupField,
   isScalarArrayField,
   isScalarField,
+  isSecretField,
+  isSecretReference,
 } from '../utils/schema';
 import { isTopicField } from '../utils/wizard';
 import type { EditTarget, ResourceKind } from '../utils/yaml';
@@ -64,6 +67,8 @@ export type InspectorChildItem = {
   isDefault?: boolean;
   isErrorPath?: boolean;
   lintCount?: number;
+  /** Where the node sits, e.g. "in branch". */
+  detail?: string;
 };
 
 const childItemConditionText = (item: InspectorChildItem): string | undefined => {
@@ -113,6 +118,7 @@ const ChildItemRow = ({
         <ElementTooltip content={item.name}>
           <span className="truncate text-body font-medium">{item.name}</span>
         </ElementTooltip>
+        {item.detail ? <span className="truncate text-body-sm text-muted-foreground">{item.detail}</span> : null}
       </div>
       {item.lintCount ? <CountDot count={item.lintCount} size="sm" variant="destructive" /> : null}
       <TonedIcon className="size-4 shrink-0" icon={ChevronRight} tone="muted" />
@@ -319,63 +325,6 @@ function coerceArrayItems(spec: RawFieldSpec, text: string): unknown[] {
   return lines;
 }
 
-type Leaf = { spec: RawFieldSpec; path: string[]; key: string };
-type Leaves = { scalars: Leaf[]; arrays: Leaf[] };
-
-/** All scalar + scalar-array leaves (recursing into object groups), keyed by path. */
-function collectLeaves(fields: RawFieldSpec[], base: string[] = []): Leaves {
-  const leaves: Leaves = { scalars: [], arrays: [] };
-  for (const f of fields) {
-    if (!f.deprecated) {
-      collectFieldLeaves(f, [...base, f.name], leaves);
-    }
-  }
-  return leaves;
-}
-
-// Files one field under its leaf kind, or recurses into it when it is an object group.
-function collectFieldLeaves(field: RawFieldSpec, path: string[], leaves: Leaves): void {
-  const leaf: Leaf = { spec: field, path, key: path.join('/') };
-  if (isScalarField(field)) {
-    leaves.scalars.push(leaf);
-  } else if (isScalarArrayField(field)) {
-    leaves.arrays.push(leaf);
-  } else if (isObjectGroupField(field)) {
-    const nested = collectLeaves(field.children ?? [], path);
-    leaves.scalars.push(...nested.scalars);
-    leaves.arrays.push(...nested.arrays);
-  }
-}
-
-// Paths of the nested object groups the form renders as collapsible sections (tls, batching, …).
-function collectGroupKeys(fields: RawFieldSpec[], base: string[] = [], out: string[] = []): string[] {
-  for (const f of fields) {
-    if (f.deprecated || !isObjectGroupField(f)) {
-      continue;
-    }
-    const path = [...base, f.name];
-    out.push(path.join('/'));
-    collectGroupKeys(f.children ?? [], path, out);
-  }
-  return out;
-}
-
-/**
- * Keys the schema form renders — leaf inputs, `label`, and object-group sections — i.e. the
- * anchors lint errors can attach to. A group anchor renders at the top of its (auto-opened)
- * section, which is as specific as an error on the group itself (`batching: null`) can get.
- */
-export function formFieldKeys(spec: ConnectComponentSpec): ReadonlySet<string> {
-  const fields = spec.config?.children ?? [];
-  const leaves = collectLeaves(fields);
-  return new Set([
-    'label',
-    ...leaves.scalars.map((l) => l.key),
-    ...leaves.arrays.map((l) => l.key),
-    ...collectGroupKeys(fields),
-  ]);
-}
-
 // Lint messages anchored to field keys, provided by the inspector; read by the recursive field
 // renderers (a prop would have to thread through every SchemaField level).
 const FieldLintErrorsContext = createContext<FieldLintErrors>(new Map());
@@ -574,14 +523,6 @@ const FieldLabel = ({ spec, htmlFor }: { spec: RawFieldSpec; htmlFor?: string })
   </div>
 );
 
-// Mask fields the schema flags as secret (stamped from the raw config schema; the proto has no
-// secret field), plus a name heuristic as the union — the flag misses plausibly-sensitive fields
-// like AWS session tokens and SAS tokens, and the heuristic is all we have on older dataplanes.
-const SECRET_NAME_RE = /(password|secret|token|private_key|api_key|passphrase)$/i;
-
-const isSecretField = (spec: RawFieldSpec): boolean =>
-  spec.secret === true || (spec.type === 'string' && !fieldHasOptions(spec) && SECRET_NAME_RE.test(spec.name ?? ''));
-
 // Masked credential input. `type="password"` gives the registry Input's reveal toggle; a `${…}`
 // interpolation isn't a literal credential, so it's shown in the clear.
 const SecretInput = (props: { id?: string; value: string; onChange: (value: unknown) => void; required?: boolean }) => (
@@ -590,7 +531,7 @@ const SecretInput = (props: { id?: string; value: string; onChange: (value: unkn
     autoComplete="off"
     id={props.id}
     onChange={props.onChange}
-    type={props.value.includes('${') ? 'text' : 'password'}
+    type={isSecretReference(props.value) ? 'text' : 'password'}
     value={props.value}
   />
 );
@@ -1382,8 +1323,6 @@ export const PendingEditsBar = ({ onApply }: { onApply: () => void }) => (
     </ElementTooltip>
   </div>
 );
-
-export const isCommitShortcut = (e: React.KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === 'Enter';
 
 export function NodeConfigForm(props: NodeConfigFormProps) {
   const { spec, componentName, value, headerSlot, childItems, onSelectChild, onCommitField, fieldErrors } = props;

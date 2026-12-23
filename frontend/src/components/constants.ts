@@ -10,6 +10,8 @@ export const FEATURE_FLAGS = {
   enableRpcnPipelineDrafts: false,
   enableRpcnTemplateGallery: false,
   enableRpcnVisualEditor: false,
+  // Per-step throughput and latency on a deployed pipeline's Visual tab; needs the `pipeline-steps` queries.
+  enableRpcnStepMetrics: false,
   enableDataplaneObservabilityServerless: false,
   enableDataplaneObservability: false,
   enableNewPipelineLogs: false,

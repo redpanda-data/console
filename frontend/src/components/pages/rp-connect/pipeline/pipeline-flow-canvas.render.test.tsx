@@ -11,11 +11,15 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
-import { ReactFlowProvider, useStoreApi } from '@xyflow/react';
+import { type EdgeProps, Position, ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import { useEffect } from 'react';
-import { render, screen, waitFor } from 'test-utils';
+import { render, screen, waitFor, within } from 'test-utils';
 
-import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { useCanvasViewPrefs } from './canvas-view-prefs';
+import { PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { MAX_REGION_PIECE_PX } from './pipeline-flow-geometry';
+import { flowEdgeTypes } from './pipeline-flow-renderers';
+import type { CardStepMetrics } from './step-metrics-card';
 import { compareCodeUnits } from '../../../../utils/string';
 
 // The merge/join node's tooltip title; matched loosely so wording tweaks don't break the test.
@@ -128,6 +132,23 @@ describe('the PipelineFlowCanvas — placeholder cards', () => {
   });
 });
 
+const METRICS_PIPELINE = `input:
+  generate:
+    mapping: 'root = {}'
+pipeline:
+  processors:
+    - mapping: root = this
+output:
+  drop: {}`;
+
+const metricsCard = (primary: string, extra: Partial<CardStepMetrics> = {}): CardStepMetrics => ({
+  primary,
+  tone: 'default',
+  tint: 'none',
+  description: `${primary} described`,
+  ...extra,
+});
+
 // Reports each element only once, so nothing re-measures a node after a rebuild: its handle bounds
 // have to survive on their own.
 class MeasureOnceResizeObserver {
@@ -162,6 +183,24 @@ describe('the PipelineFlowCanvas — measured nodes', () => {
       restore();
     }
     rs.stubGlobal('ResizeObserver', ResizeObserverMock);
+  });
+
+  it('widens each edge by the messages per second it carries', async () => {
+    const { container } = render(
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{
+          cards: new Map([['proc-0', metricsCard('380 µs')]]),
+          edgeWidth: (source) => (source === 'input-0' ? 6.5 : 2),
+        }}
+      />
+    );
+    await waitFor(() => {
+      const widths = [...container.querySelectorAll<SVGPathElement>('.react-flow__edge-path')].map((path) =>
+        Number.parseFloat(path.style.strokeWidth)
+      );
+      expect(widths).toEqual(expect.arrayContaining([6.5, 2]));
+    });
   });
 
   it('keeps its edges when a re-render rebuilds the node objects', async () => {
@@ -424,5 +463,140 @@ output:
     (await screen.findByRole('button', { name: STOP_BUTTON_RE })).focus();
     await user.keyboard('{z>}');
     expect(paneCursor()).toBe('zoom-in');
+  });
+});
+
+// A step's latest log lines: errors, and a warning newer than any of them.
+const LOGGED = new Map([
+  [
+    'proc-0',
+    {
+      key: 'proc-0',
+      nodeId: 'proc-0',
+      path: 'root.pipeline.processors.0',
+      errors: 12,
+      warnings: 1,
+      lastTime: 2000,
+      messages: [
+        { level: 'warn' as const, text: 'slow write', count: 1, lastTime: 2000 },
+        { level: 'error' as const, text: 'cannot multiply types null', count: 12, lastTime: 1000 },
+      ],
+    },
+  ],
+]);
+
+describe('the PipelineFlowCanvas — per-step metrics', () => {
+  beforeEach(() => {
+    useCanvasViewPrefs.setState({ legendOpen: true });
+  });
+
+  it('gives each card its metrics footer, badges the slowest step, and widens edges by rate', async () => {
+    render(
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{
+          cards: new Map([
+            ['input-0', metricsCard('900 µs end to end', { secondary: '50/s' })],
+            ['proc-0', metricsCard('380 µs · 42%', { tint: 'slowest', slowest: true })],
+            ['output-0', metricsCard('2.0 µs · < 1%')],
+          ]),
+          legend: <span>Line width = messages per second</span>,
+        }}
+      />
+    );
+    const rows = await screen.findAllByTestId('step-metrics-row');
+    expect(rows.map((row) => row.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('900 µs end to end'), expect.stringContaining('380 µs · 42%')])
+    );
+    // Inside the slowest card's header, where it covers nothing.
+    expect(screen.getByText('Slowest')).toBeInTheDocument();
+    // The footer's meaning is spoken, not only shown.
+    expect(screen.getByText('380 µs · 42% described')).toHaveClass('sr-only');
+    expect(screen.getByText('Line width = messages per second')).toBeInTheDocument();
+  });
+
+  it('marks a step that logged errors, with its latest error as the tooltip', async () => {
+    const user = userEvent.setup();
+    render(
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{ cards: new Map([['proc-0', metricsCard('380 µs · 42%')]]), logs: LOGGED }}
+      />
+    );
+    const mark = await screen.findByTestId('card-logged-errors');
+    expect(mark).toHaveTextContent('12');
+    expect(within(mark).getByText('12 errors, 1 warning logged')).toHaveClass('sr-only');
+    await user.hover(mark);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('12 errors, 1 warning in the latest logs');
+    // The newest error, not the newer warning.
+    expect(tooltip).toHaveTextContent('cannot multiply types null');
+    expect(tooltip).not.toHaveTextContent('slow write');
+  });
+
+  it('leaves the kind out of a processor card, which every step is, and keeps it on the input', async () => {
+    const cards = new Map([
+      ['input-0', metricsCard('900 µs end to end')],
+      ['proc-0', metricsCard('380 µs · 42%')],
+      ['output-0', metricsCard('50/s written')],
+    ]);
+    render(<PipelineFlowCanvas configYaml={METRICS_PIPELINE} stepMetrics={{ cards }} />);
+    await screen.findAllByTestId('step-metrics-row');
+    expect(screen.getByText('Input')).toBeInTheDocument();
+    expect(screen.queryByText('Processor')).not.toBeInTheDocument();
+  });
+
+  it('moves an edge while messages pass along it: dots on a line, marching dashes on a dashed one', () => {
+    const FlowEdge = flowEdgeTypes.flowGraphEdge;
+    const edgeProps = {
+      id: 'e',
+      source: 'a',
+      target: 'b',
+      sourceX: 0,
+      sourceY: 0,
+      targetX: 200,
+      targetY: 0,
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
+    } as EdgeProps;
+    const drawEdge = (data: Record<string, unknown>) =>
+      render(
+        <ReactFlowProvider>
+          <svg aria-label="edge" role="img">
+            <FlowEdge {...edgeProps} data={{ tone: 'primary', rateWidth: 3, ...data }} />
+          </svg>
+        </ReactFlowProvider>
+      ).container;
+
+    expect(drawEdge({ flowing: true }).querySelector('animate[attributeName="stroke-dashoffset"]')).not.toBeNull();
+    expect(drawEdge({ flowing: false }).querySelector('animate')).toBeNull();
+    // A dimmed edge is out of the selection's story, so it keeps still.
+    expect(drawEdge({ flowing: true, dimmed: true }).querySelector('animate')).toBeNull();
+    const dashed = drawEdge({ flowing: true, dashed: true, tone: 'error' });
+    expect(dashed.querySelector('animate')).toBeNull();
+    expect(dashed.querySelector<SVGPathElement>('.react-flow__edge-path')?.style.animation).toContain('dashdraw');
+  });
+
+  it('collapses the legend, and keeps it collapsed next time', async () => {
+    const user = userEvent.setup();
+    const canvas = (
+      <PipelineFlowCanvas
+        configYaml={METRICS_PIPELINE}
+        stepMetrics={{ cards: new Map(), legend: <span>Width</span> }}
+      />
+    );
+    const { unmount } = render(canvas);
+    await user.click(await screen.findByRole('button', { name: 'Legend' }));
+    expect(screen.queryByText('Width')).not.toBeInTheDocument();
+
+    unmount();
+    render(canvas);
+    expect(await screen.findByRole('button', { name: 'Legend' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('draws no footers without metrics', async () => {
+    render(<PipelineFlowCanvas configYaml={METRICS_PIPELINE} />);
+    await screen.findByText('generate');
+    expect(screen.queryByTestId('step-metrics-row')).not.toBeInTheDocument();
   });
 });
