@@ -37,12 +37,20 @@ import {
   SASLMechanism,
 } from 'protogen/redpanda/api/dataplane/v1/user_pb';
 import { createUser, listUsers } from 'protogen/redpanda/api/dataplane/v1/user-UserService_connectquery';
-import { type Ref, useImperativeHandle, useRef } from 'react';
-import { renderWithFileRoutes, screen, waitFor } from 'test-utils';
+import { type Ref, useImperativeHandle, useRef, useState } from 'react';
+import { act, renderWithFileRoutes, screen, waitFor } from 'test-utils';
 
 import type { UserStepRef } from '../types/wizard';
+import * as actualExperience from '../utils/pipeline-experience' with { rstest: 'importActual' };
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
+
+const { secretStore, host } = rs.hoisted(() => ({ secretStore: { available: true }, host: { embedded: true } }));
+
+rs.mock('../utils/pipeline-experience', () => ({
+  ...actualExperience,
+  usePipelineSecretsAvailable: () => secretStore.available,
+}));
 
 rs.mock('config', () => ({
   config: {
@@ -51,6 +59,7 @@ rs.mock('config', () => ({
     clusterId: 'test-cluster',
     isServerless: false,
   },
+  isEmbedded: () => host.embedded,
   isFeatureFlagEnabled: rs.fn(() => false),
   addBearerTokenInterceptor: rs.fn((next: unknown) => next),
 }));
@@ -250,6 +259,26 @@ async function submitWithUsername(user: ReturnType<typeof userEvent.setup>, user
   await user.click(screen.getByTestId('submit'));
 }
 
+/** The harness, plus a button that brings the secret store and re-renders, as endpoint compatibility loading does. */
+function SecretStoreArrivesHarness(props: Record<string, unknown>) {
+  const [, rerender] = useState(0);
+  return (
+    <>
+      <TestHarness onResult={() => undefined} {...props} />
+      <button
+        data-testid="secret-store-arrives"
+        onClick={() => {
+          secretStore.available = true;
+          rerender((n) => n + 1);
+        }}
+        type="button"
+      >
+        Secret store arrives
+      </button>
+    </>
+  );
+}
+
 function RefCaptureHarness({ onCapture }: { onCapture: (ref: UserStepRef | null) => void }) {
   const ref = useRef<UserStepRef>(null);
   return (
@@ -281,6 +310,63 @@ async function expectTopicGrantOffered(offered: boolean) {
 describe('the AddUserStep', () => {
   beforeEach(() => {
     rs.clearAllMocks();
+    rs.useRealTimers();
+    secretStore.available = true;
+    host.embedded = true;
+  });
+
+  test('without a secret store, says so and creates no user', async () => {
+    secretStore.available = false;
+    const user = userEvent.setup();
+    const { transport, createUserMock } = buildTransport();
+    const captured = renderCapturingResult({ selectionMode: 'new' }, transport);
+
+    expect(await screen.findByTestId('add-user-needs-secret-store')).toBeInTheDocument();
+    fireEvent.input(await screen.findByPlaceholderText('Enter a username'), { target: { value: 'test-user' } });
+    await user.click(screen.getByTestId('submit'));
+
+    await waitFor(() => expect(captured.result).toEqual({ success: false }));
+    expect(createUserMock).not.toHaveBeenCalled();
+  });
+
+  // Both cases wait the same time, so the store case proves validation has run by then.
+  test.each([
+    [true, true],
+    [false, false],
+  ])('with a secret store: %s, reports a filled-in step valid: %s', async (available, valid) => {
+    secretStore.available = available;
+    const { transport } = buildTransport();
+    const onValidityChange = rs.fn();
+    renderCapturingResult({ selectionMode: 'new', onValidityChange }, transport);
+
+    fireEvent.input(await screen.findByPlaceholderText('Enter a username'), { target: { value: 'test-user' } });
+    // Fake time for react-hook-form's async validation to report.
+    rs.useFakeTimers();
+    await act(() => rs.advanceTimersByTimeAsync(200));
+    rs.useRealTimers();
+
+    expect(onValidityChange).toHaveBeenLastCalledWith(valid);
+    expect(onValidityChange.mock.calls.some(([reported]) => reported === true)).toBe(valid);
+  });
+
+  // react-hook-form only validates on mount when `isValid` was read on the first render.
+  test('reports a prefilled user valid once the secret store arrives', async () => {
+    secretStore.available = false;
+    const onValidityChange = rs.fn();
+    renderWithFileRoutes(
+      <SecretStoreArrivesHarness defaultUsername="pipeline-user" onValidityChange={onValidityChange} />,
+      { transport: buildTransport().transport }
+    );
+    await waitFor(() => expect(onValidityChange).toHaveBeenCalledWith(false));
+    // Fake time for react-hook-form's async validation to report.
+    rs.useFakeTimers();
+    await act(() => rs.advanceTimersByTimeAsync(200));
+    rs.useRealTimers();
+    expect(onValidityChange).toHaveBeenLastCalledWith(false);
+
+    await userEvent.click(await screen.findByTestId('secret-store-arrives'));
+
+    await waitFor(() => expect(onValidityChange).toHaveBeenLastCalledWith(true));
   });
 
   // ── SASL path ──────────────────────────────────────────────────────────────
@@ -472,6 +558,17 @@ describe('the AddUserStep', () => {
   // ── Service Account path ───────────────────────────────────────────────────
 
   describe('service Account path', () => {
+    test('standalone Console offers only SASL users, even when asked for a service account', async () => {
+      host.embedded = false;
+      const { transport } = buildTransport();
+
+      renderCapturingResult({ selectionMode: 'new', defaultAuthMethod: 'service-account' }, transport);
+
+      expect(await screen.findByPlaceholderText('Enter a username')).toBeInTheDocument();
+      expect(screen.queryByText('Service account')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('service-account-selector')).not.toBeInTheDocument();
+    });
+
     test('7. SA tab switches auth mode', async () => {
       const user = userEvent.setup();
       const { transport } = buildTransport();

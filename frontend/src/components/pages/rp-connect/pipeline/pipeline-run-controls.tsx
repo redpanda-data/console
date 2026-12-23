@@ -41,9 +41,11 @@ export function PipelineStateBadge({ state, tooltip }: { state?: Pipeline_State;
   const label = PIPELINE_STATE_LABELS[known] ?? PIPELINE_STATE_LABELS[PipelineState.UNSPECIFIED];
   const variant = PIPELINE_STATE_STATUS_VARIANT[known] ?? PIPELINE_STATE_STATUS_VARIANT[PipelineState.UNSPECIFIED];
   return (
-    <StatusBadge role="status" size="sm" testId="pipeline-state-badge" title={tooltip} variant={variant}>
-      {label}
-    </StatusBadge>
+    <ElementTooltip content={tooltip}>
+      <StatusBadge role="status" size="sm" testId="pipeline-state-badge" variant={variant}>
+        {label}
+      </StatusBadge>
+    </ElementTooltip>
   );
 }
 

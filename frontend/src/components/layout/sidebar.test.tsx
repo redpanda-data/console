@@ -124,3 +124,36 @@ describe('the SidebarNavigation re-renders on endpointCompatibility change (UX-9
     unmount();
   });
 });
+
+describe('the Secrets Store item standalone', () => {
+  afterEach(() => {
+    useSupportedFeaturesStore.setState({ endpointCompatibility: null });
+  });
+
+  const secretsItem = (secretService: boolean) => {
+    act(() => {
+      useSupportedFeaturesStore.getState().setEndpointCompatibility({
+        kafkaVersion: '4.1.0',
+        endpoints: [
+          { endpoint: Feature.PipelineService.endpoint, method: Feature.PipelineService.method, isSupported: true },
+          {
+            endpoint: Feature.SecretService.endpoint,
+            method: Feature.SecretService.method,
+            isSupported: secretService,
+          },
+        ],
+      });
+    });
+    return createGroupedSidebarItems()
+      .flatMap((g) => g.items)
+      .find((item) => item.to === '/secrets');
+  };
+
+  it('is hidden when the backend serves no secret store', () => {
+    expect(secretsItem(false)).toBeUndefined();
+  });
+
+  it('is shown when the backend serves one', () => {
+    expect(secretsItem(true)?.title).toBe('Secrets Store');
+  });
+});

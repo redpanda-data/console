@@ -30,7 +30,6 @@ import { Redo2, TriangleAlert, Undo2 } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import type { ComponentList } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useListSecretsQuery } from 'react-query/api/secret';
 import { formatShortcut, modKey, shiftKey } from 'utils/shortcuts';
 import { pluralizeWithNumber } from 'utils/string';
 import { showToast } from 'utils/toast.utils';
@@ -51,6 +50,7 @@ import type { ConnectComponentSpec, ConnectComponentType } from '../types/schema
 import { deprecationMessage, findDeprecatedUsages } from '../utils/deprecation';
 import { pipelineEndStatus } from '../utils/input-end-behavior';
 import { changedNodeIds, changedNodeIdsFromBaseline, nodeConfigSignatures } from '../utils/pipeline-diff';
+import { usePipelineSecretsQuery } from '../utils/pipeline-experience';
 import type { FlowInsertPayload } from '../utils/pipeline-flow-layout';
 import {
   inputEndRows,
@@ -757,7 +757,7 @@ type FlowOverview = ReturnType<typeof useFlowOverview>;
 
 // Secrets referenced as ${secrets.X} that don't exist yet — surfaced with a quick-add flow.
 function useMissingSecrets(yamlContent: string, isEditing: boolean, onYamlChange: (yaml: string) => void) {
-  const { data: secretsResponse } = useListSecretsQuery({}, { enabled: isEditing });
+  const { data: secretsResponse } = usePipelineSecretsQuery(isEditing);
   const [isSecretsDialogOpen, setIsSecretsDialogOpen] = useState(false);
   const existingSecrets = useMemo(
     () => (secretsResponse?.secrets ? secretsResponse.secrets.map((s) => s?.id || '').filter(Boolean) : []),

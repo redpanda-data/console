@@ -10,11 +10,8 @@
  */
 
 import { createFileRoute } from '@tanstack/react-router';
-import { isEmbedded, isFeatureFlagEnabled } from 'config';
 import { lazy } from 'react';
 import { z } from 'zod';
-
-import RpConnectPipelinesCreate from '../../components/pages/rp-connect/pipelines-create';
 
 const PipelinePage = lazy(() => import('../../components/pages/rp-connect/pipeline'));
 
@@ -25,16 +22,9 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/rp-connect/create')({
   staticData: {
     title: 'Create Pipeline',
+    // The pipeline page draws its own title bar.
+    breadcrumbOnlyHeader: true,
   },
   validateSearch: searchSchema,
-  component: CreatePipelineRoute,
+  component: PipelinePage,
 });
-
-function CreatePipelineRoute() {
-  // Tier 1: enablePipelineDiagrams → new pipeline page directly
-  // Tier 2: legacy form
-  if (isFeatureFlagEnabled('enablePipelineDiagrams') && isEmbedded()) {
-    return <PipelinePage />;
-  }
-  return <RpConnectPipelinesCreate matchedPath="/rp-connect/create" />;
-}

@@ -39,6 +39,7 @@ import type { FC, ReactNode } from 'react';
 import { useCallback, useId, useMemo, useState } from 'react';
 import { useExecuteRangeQuery, useListQueries } from 'react-query/api/observability';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { compactCount } from 'utils/number-format';
 import {
   formatChartTimestamp,
   formatTooltipLabel,
@@ -141,7 +142,8 @@ const ThroughputContent: FC<ThroughputContentProps> = ({
           ticks={getEvenlySpacedTimeTicks(domain[0], domain[1])}
           type="number"
         />
-        <YAxis axisLine={false} tickLine={false} tickMargin={8} width={40} />
+        {/* Compact ticks ("12K") fit the axis width; full counts would clip. */}
+        <YAxis axisLine={false} tickFormatter={compactCount} tickLine={false} tickMargin={8} width={40} />
         <ChartTooltip
           content={
             <ChartTooltipContent

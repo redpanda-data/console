@@ -33,6 +33,7 @@ import {
   ServiceAccountSelector,
   type ServiceAccountSelectorRef,
 } from 'components/ui/service-account/service-account-selector';
+import { isEmbedded } from 'config';
 import { CircleAlert, RefreshCcw } from 'lucide-react';
 import type { MotionProps } from 'motion/react';
 import { ACL_ResourcePatternType, ACL_ResourceType } from 'protogen/redpanda/api/dataplane/v1/acl_pb';
@@ -52,7 +53,7 @@ import {
   useState,
 } from 'react';
 import { type Resolver, type UseFormReturn, useForm, useWatch } from 'react-hook-form';
-import { useCreateSecretMutation, useListSecretsQuery } from 'react-query/api/secret';
+import { useCreateSecretMutation } from 'react-query/api/secret';
 import { useListUsersQuery } from 'react-query/api/user';
 import { LONG_LIVED_CACHE_STALE_TIME } from 'react-query/react-query.utils';
 import { generatePassword } from 'utils/password';
@@ -73,6 +74,7 @@ import {
   type CreatableSelectionType,
   type ServiceAccountSubmissionData,
 } from '../types/wizard';
+import { usePipelineSecretsAvailable, usePipelineSecretsQuery } from '../utils/pipeline-experience';
 import {
   checkUserHasConsumerGroupPermissions,
   checkUserHasTopicPermissions,
@@ -289,7 +291,7 @@ function useConsumerGroupAccess({
 
 // The pipeline reads a user's credentials from secrets, which only exist for users created here.
 function useMissingUserSecrets(existingUserSelected?: User) {
-  const { data: secretsData } = useListSecretsQuery({}, { enabled: Boolean(existingUserSelected) });
+  const { data: secretsData } = usePipelineSecretsQuery(Boolean(existingUserSelected));
   return useMemo(() => {
     if (!(existingUserSelected && secretsData)) {
       return [];
@@ -341,6 +343,14 @@ function useServiceAccountDraft({
 }
 
 type ServiceAccountDraft = ReturnType<typeof useServiceAccountDraft>;
+
+/** Without a secret store the step can never succeed, so it never reports valid. */
+function useAddUserFormValid(form: UserForm) {
+  const secretsAvailable = usePipelineSecretsAvailable();
+  // Read on every render: react-hook-form only validates on mount once `isValid` has been read.
+  const { isValid } = form.formState;
+  return secretsAvailable && isValid;
+}
 
 function useReportStepValidity({
   authMethod,
@@ -475,6 +485,9 @@ function submitServiceAccount({
   return createPipelineServiceAccount(selector, serviceAccountLabel, serviceAccountName);
 }
 
+const ADD_USER_NEEDS_STORE =
+  "Pipelines read a user's credentials from secrets. Enable Console's secret store to add a user here.";
+
 function useAddUserSubmit({
   form,
   authMethod,
@@ -499,10 +512,16 @@ function useAddUserSubmit({
   showConsumerGroupFields: boolean;
 }) {
   const queryClient = useQueryClient();
+  const secretsAvailable = usePipelineSecretsAvailable();
   const { serviceAccountName, serviceAccountSelectorRef } = serviceAccount;
 
   return useCallback<SubmitUser>(
     async (userData) => {
+      // Stops before the user is created: the pipeline could not read its password.
+      if (!secretsAvailable) {
+        showToast({ status: 'error', title: ADD_USER_NEEDS_STORE });
+        return { success: false };
+      }
       if (authMethod === AuthenticationMethod.SERVICE_ACCOUNT) {
         return submitServiceAccount({
           hasServiceAccount,
@@ -528,6 +547,7 @@ function useAddUserSubmit({
       return result;
     },
     [
+      secretsAvailable,
       authMethod,
       hasServiceAccount,
       serviceAccountName,
@@ -575,6 +595,9 @@ async function triggerUserStepSubmit({
 }
 
 // ── Form sections ──────────────────────────────────────────────────────────────
+
+/** Service accounts are Redpanda Cloud IAM identities from the Cloud API; standalone Console uses SASL users. */
+const areServiceAccountsAvailable = (): boolean => isEmbedded();
 
 function AuthMethodField({
   authMethod,
@@ -1124,11 +1147,13 @@ function AddUserFormBody({
   return (
     <Form {...form}>
       <div className={inline ? 'flex flex-col gap-6' : 'mt-4 max-w-2xl space-y-8'}>
-        <AuthMethodField
-          authMethod={authMethod}
-          disabled={isPending || serviceAccount.isServiceAccountPending}
-          onAuthMethodChange={onAuthMethodChange}
-        />
+        {areServiceAccountsAvailable() ? (
+          <AuthMethodField
+            authMethod={authMethod}
+            disabled={isPending || serviceAccount.isServiceAccountPending}
+            onAuthMethodChange={onAuthMethodChange}
+          />
+        ) : null}
         {authMethod === AuthenticationMethod.SASL && <SaslUserFields {...saslProps} />}
 
         {isServiceAccount && hasServiceAccount ? <ExistingServiceAccountNotice /> : null}
@@ -1141,6 +1166,18 @@ function AddUserFormBody({
 }
 
 // ── Step ───────────────────────────────────────────────────────────────────────
+
+function SecretStoreRequiredNotice() {
+  if (usePipelineSecretsAvailable()) {
+    return null;
+  }
+  return (
+    <Alert data-testid="add-user-needs-secret-store" variant="warning">
+      <AlertTitle>A secret store is required</AlertTitle>
+      <AlertDescription>{ADD_USER_NEEDS_STORE}</AlertDescription>
+    </Alert>
+  );
+}
 
 export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProps>(
   (
@@ -1175,7 +1212,7 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
     });
     const { createUserWithSecrets, isPending } = useCreateUserWithSecretsMutation();
     const [authMethod, setAuthMethod] = useState<AuthenticationMethodType>(
-      defaultAuthMethod || AuthenticationMethod.SASL
+      () => (areServiceAccountsAvailable() && defaultAuthMethod) || AuthenticationMethod.SASL
     );
     const serviceAccount = useServiceAccountDraft({ defaultServiceAccountName, pipelineName, topicName });
 
@@ -1184,7 +1221,7 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
       hasServiceAccount,
       serviceAccountName: serviceAccount.serviceAccountName,
       isServiceAccountPending: serviceAccount.isServiceAccountPending,
-      isFormValid: form.formState.isValid,
+      isFormValid: useAddUserFormValid(form),
       onValidityChange,
     });
 
@@ -1215,6 +1252,7 @@ export const AddUserStep = forwardRef<UserStepRef, AddUserStepProps & MotionProp
         inline={inline}
         title="Configure a user with permissions"
       >
+        <SecretStoreRequiredNotice />
         <AddUserFormBody
           access={access}
           authMethod={authMethod}

@@ -296,7 +296,11 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
     title: 'Secrets Store',
     icon: KeyIcon,
     group: SidebarSection.PLATFORM,
-    visibilityCheck: routeVisibility(() => isEmbedded(), [Feature.PipelineService]),
+    // Standalone Console has a pipeline secret store only when its backend serves one.
+    visibilityCheck: routeVisibility(
+      () => isEmbedded() || isSupported(Feature.SecretService),
+      [Feature.PipelineService]
+    ),
   },
 ];
 

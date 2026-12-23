@@ -35,7 +35,7 @@ import { type Secret, UpdateSecretRequestSchema } from 'protogen/redpanda/api/da
 import { useEffect } from 'react';
 import { Controller, type Resolver, useFieldArray, useForm } from 'react-hook-form';
 import { useGetSecretQuery, useUpdateSecretMutation } from 'react-query/api/secret';
-import { uiState } from 'state/ui-state';
+import { setPageHeader } from 'state/ui-state';
 import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 import { base64ToUInt8Array, encodeBase64 } from 'utils/utils';
 
@@ -223,10 +223,10 @@ export const SecretEditPage = () => {
   const secret = secretData?.response?.secret;
 
   useEffect(() => {
-    uiState.pageTitle = 'Edit Secret';
-    uiState.pageBreadcrumbs.pop();
-    uiState.pageBreadcrumbs.push({ title: 'Secrets Store', linkTo: '/secrets' });
-    uiState.pageBreadcrumbs.push({ title: 'Edit', linkTo: `/secrets/${id}/edit` });
+    setPageHeader('Edit Secret', [
+      { title: 'Secrets Store', linkTo: '/secrets' },
+      { title: 'Edit', linkTo: `/secrets/${id}/edit` },
+    ]);
   }, [id]);
 
   if (isLoading) {
