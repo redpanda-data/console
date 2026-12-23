@@ -77,10 +77,15 @@
       "nursery": {
         "noAccidentalBitwiseOperators": "error",
         "noArgumentsCallerOrCallee": "error",
+        "noArrayReverse": "error",
         "noDoubleComparison": "error",
+        "noDuplicateLogicalOperands": "error",
         "noExcessiveStatementsPerFunction": "error",
         "noFloatingPromises": { "level": "error", "fix": "none" },
         "noInvalidThis": "error",
+        "noMisleadingLineBreaks": "error",
+        "noMismatchedAccessorTypes": "error",
+        "noMismatchedArraySpreadFallback": "error",
         "noMisusedPromises": { "level": "error", "fix": "none" },
         "noNestedSwitch": "error",
         "noNestedTemplateLiterals": "error",
@@ -103,6 +108,7 @@
         "useMatchingFunctionName": "error",
         "useNamedFunction": "error",
         "useSimplifiedBooleanReturn": "error",
+        "useSvgViewBox": "error",
         "useTailwindStaticClassStrings": "error",
         "useUnaryMinus": "error"
       },
@@ -336,6 +342,17 @@
         "rules": {
           "style": {
             "useFilenamingConvention": "off"
+          }
+        }
+      }
+    },
+    // React Doctor checks every export in a changed file, and this one needs splitting first (#2723).
+    {
+      "includes": ["src/components/pages/rp-connect/pipeline/pipeline-flow-canvas.tsx"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "useSvgViewBox": "off"
           }
         }
       }

@@ -678,14 +678,7 @@ export const AclRequestDefault = {
 } as const;
 
 export type AclStrResourceType =
-  | 'Unknown'
-  | 'Any'
-  | 'Topic'
-  | 'Group'
-  | 'Cluster'
-  | 'TransactionalID'
-  | 'DelegationToken'
-  | 'RedpandaRole';
+  'Unknown' | 'Any' | 'Topic' | 'Group' | 'Cluster' | 'TransactionalID' | 'DelegationToken' | 'RedpandaRole';
 
 export type AclStrResourcePatternType = 'Unknown' | 'Any' | 'Match' | 'Literal' | 'Prefixed';
 
@@ -1233,13 +1226,7 @@ export type SchemaRegistryModeResponse = {
 
 // GET /schema-registry/config
 export type SchemaRegistryCompatibilityMode =
-  | 'NONE'
-  | 'BACKWARD'
-  | 'BACKWARD_TRANSITIVE'
-  | 'FORWARD'
-  | 'FORWARD_TRANSITIVE'
-  | 'FULL'
-  | 'FULL_TRANSITIVE';
+  'NONE' | 'BACKWARD' | 'BACKWARD_TRANSITIVE' | 'FORWARD' | 'FORWARD_TRANSITIVE' | 'FULL' | 'FULL_TRANSITIVE';
 
 export type SchemaRegistryCompatibilityModeWithDefault = 'DEFAULT' | SchemaRegistryCompatibilityMode;
 
