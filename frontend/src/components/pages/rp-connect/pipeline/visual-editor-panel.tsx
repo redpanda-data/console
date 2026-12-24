@@ -773,15 +773,22 @@ function useMissingSecrets(yamlContent: string, isEditing: boolean, onYamlChange
     return referenced.filter((name) => !existingSet.has(name));
   }, [isEditing, secretsResponse, yamlContent, existingSecrets]);
 
+  // A batch renames several secrets before the next render, so each rename builds on the last one.
+  const latestYamlRef = useRef(yamlContent);
+  useEffect(() => {
+    latestYamlRef.current = yamlContent;
+  }, [yamlContent]);
+
   // Rename a missing secret by rewriting references in the YAML (the visual lane has no text editor).
   const handleRenameSecretReferences = useCallback(
     (oldName: string, newName: string) => {
-      const updated = yamlContent.replaceAll(`\${secrets.${oldName}}`, `\${secrets.${newName}}`);
-      if (updated !== yamlContent) {
+      const updated = latestYamlRef.current.replaceAll(`\${secrets.${oldName}}`, `\${secrets.${newName}}`);
+      if (updated !== latestYamlRef.current) {
+        latestYamlRef.current = updated;
         onYamlChange(updated);
       }
     },
-    [yamlContent, onYamlChange]
+    [onYamlChange]
   );
 
   return { existingSecrets, missingSecrets, isSecretsDialogOpen, setIsSecretsDialogOpen, handleRenameSecretReferences };

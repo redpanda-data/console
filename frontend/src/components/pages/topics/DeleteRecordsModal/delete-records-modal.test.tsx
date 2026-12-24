@@ -10,6 +10,7 @@
  */
 
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { config } from 'config';
 
 import DeleteRecordsModal from './delete-records-modal';
@@ -28,6 +29,17 @@ const testTopic: Topic = {
     hint: null,
     replicaErrors: [],
   },
+};
+
+const testPartition = {
+  id: 0,
+  waterMarkLow: 0,
+  waterMarkHigh: 10,
+  leader: 1,
+  replicas: [1],
+  inSyncReplicas: [1],
+  offlineReplicas: [],
+  partitionLogDirs: [],
 };
 
 describe('the DeleteRecordsModal', () => {
@@ -49,5 +61,50 @@ describe('the DeleteRecordsModal', () => {
     expect(screen.getByText('All Partitions')).toBeInTheDocument();
     expect(screen.getByText('Specific Partition')).toBeInTheDocument();
     expect(screen.getByText('Choose End Offset')).toBeInTheDocument();
+  });
+
+  describe('when the deletion cannot run', () => {
+    const openOffsetStep = async (respond: (url: string) => Response) => {
+      rs.spyOn(config, 'fetch').mockImplementation((input) => {
+        const url = String(input);
+        return Promise.resolve(
+          url.endsWith('/topics/test_topic/partitions')
+            ? Response.json({ topicName: 'test_topic', partitions: [testPartition] })
+            : respond(url)
+        );
+      });
+      const user = userEvent.setup();
+      render(
+        <DeleteRecordsModal afterClose={rs.fn()} onCancel={rs.fn()} onFinish={rs.fn()} topic={testTopic} visible />
+      );
+      await user.click(screen.getByText('All Partitions'));
+      await user.click(screen.getByRole('button', { name: 'Choose End Offset' }));
+      return user;
+    };
+
+    test('shows why the offset lookup failed and lets the user leave', async () => {
+      const user = await openOffsetStep(() =>
+        Response.json({ statusCode: 503, message: 'broker 2 is unavailable' }, { status: 503 })
+      );
+      await user.click(screen.getByText('Timestamp'));
+      await user.type(screen.getByPlaceholderText('Enter unix timestamp'), '1{Enter}');
+
+      await user.click(screen.getByRole('button', { name: 'Delete Records' }));
+
+      expect(await screen.findByText(/broker 2 is unavailable/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Ok' })).toBeEnabled();
+    });
+
+    test('lets the user leave after the delete request is refused', async () => {
+      const user = await openOffsetStep(() =>
+        Response.json({ statusCode: 403, message: 'not authorized' }, { status: 403 })
+      );
+      await user.click(screen.getByText('High Watermark'));
+
+      await user.click(screen.getByRole('button', { name: 'Delete Records' }));
+
+      expect(await screen.findByText(/You are not allowed to delete records/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Ok' })).toBeEnabled();
+    });
   });
 });

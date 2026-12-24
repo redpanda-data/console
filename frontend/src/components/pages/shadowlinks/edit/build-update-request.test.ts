@@ -9,7 +9,10 @@
  * by the Apache License, Version 2.0
  */
 
-import { ShadowLinkSchema as CpShadowLinkSchema } from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/shadow_link_pb';
+import {
+  ShadowLinkSchema as CpShadowLinkSchema,
+  TLSSettingsSchema as CpTLSSettingsSchema,
+} from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/shadow_link_pb';
 import { create } from '@bufbuild/protobuf';
 import { type Duration, DurationSchema } from '@bufbuild/protobuf/wkt';
 import { ShadowLinkSchema } from 'protogen/redpanda/api/dataplane/v1/shadowlink_pb';
@@ -32,6 +35,7 @@ import { buildControlplaneUpdateRequest, buildDataplaneUpdateRequest } from './s
 import { describe, expect, test } from 'bun:test';
 import type { FormValues } from '../create/model';
 import { AUTH_METHOD, initialValues, SCHEMA_REGISTRY_MODE, TLS_MODE } from '../create/model';
+import { buildDefaultFormValuesFromControlplane } from '../mappers/controlplane';
 
 // Base form values for testing
 const baseFormValues: FormValues = {
@@ -213,6 +217,62 @@ const pauseRoleSyncWithCustomInterval = (roleSyncOptions: { paused: boolean; int
 };
 
 describe('buildControlplaneUpdateRequest', () => {
+  describe('mTLS certificates', () => {
+    const createMtlsShadowLink = () => {
+      const shadowLink = createBaseControlplaneShadowLink();
+      if (!shadowLink.clientOptions) {
+        throw new Error('base shadow link must have client options');
+      }
+      shadowLink.clientOptions.tlsSettings = create(CpTLSSettingsSchema, {
+        enabled: true,
+        ca: 'stored-ca',
+        cert: 'stored-cert',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: Cloud secret reference syntax
+        key: '${secrets.MTLS_KEY}',
+        doNotSetSniHostname: true,
+      });
+      return shadowLink;
+    };
+
+    test.each<{ description: string; edit: (values: FormValues) => Partial<FormValues>; ca: string }>([
+      {
+        description: 'an unrelated edit',
+        edit: () => ({ bootstrapServers: [{ value: 'new-host:9092' }] }),
+        ca: 'stored-ca',
+      },
+      {
+        description: 'a replaced CA',
+        edit: ({ mtls }) => ({ mtls: { ...mtls, ca: { pemContent: 'new-ca' } } }),
+        ca: 'new-ca',
+      },
+    ])('sends every certificate field after $description', ({ edit, ca }) => {
+      const shadowLink = createMtlsShadowLink();
+      const loaded = buildDefaultFormValuesFromControlplane(shadowLink);
+      const values = { ...loaded, ...edit(loaded) };
+
+      const result = buildControlplaneUpdateRequest(shadowLink.id, values, shadowLink, { roleSyncSupported: true });
+
+      expect(result.shadowLink?.clientOptions?.tlsSettings).toMatchObject({
+        enabled: true,
+        ca,
+        cert: 'stored-cert',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: Cloud secret reference syntax
+        key: '${secrets.MTLS_KEY}',
+        doNotSetSniHostname: true,
+      });
+    });
+
+    test('drops the certificates when TLS is turned off', () => {
+      const shadowLink = createMtlsShadowLink();
+      const values = { ...buildDefaultFormValuesFromControlplane(shadowLink), useTls: false };
+
+      const result = buildControlplaneUpdateRequest(shadowLink.id, values, shadowLink, { roleSyncSupported: true });
+
+      expect(result.shadowLink?.clientOptions?.tlsSettings).toBeUndefined();
+      expect(result.updateMask?.paths).toEqual(['client_options.tls_settings']);
+    });
+  });
+
   describe('field mask path stripping', () => {
     test.each<{
       description: string;

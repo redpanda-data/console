@@ -12,6 +12,7 @@
 import {
   type ShadowLink as ControlplaneShadowLink,
   ShadowLinkUpdateSchema as CpShadowLinkUpdateSchema,
+  TLSSettingsSchema as CpTLSSettingsSchema,
   UpdateShadowLinkRequestSchema as CpUpdateShadowLinkRequestSchema,
 } from '@buf/redpandadata_cloud.bufbuild_es/redpanda/api/controlplane/v1/shadow_link_pb';
 import { create, equals } from '@bufbuild/protobuf';
@@ -571,6 +572,22 @@ const getCategoryUpdates = (
 };
 
 /**
+ * The controlplane keeps the certificates directly on tls_settings. The core message nests them in a
+ * oneof, so converting it by field name sends blank certificates and the update erases the stored ones.
+ */
+const buildControlplaneTLSSettings = (values: FormValues, originalShadowLink: ControlplaneShadowLink) =>
+  values.useTls
+    ? create(CpTLSSettingsSchema, {
+        enabled: true,
+        ca: values.mtls.ca?.pemContent,
+        cert: values.mtls.clientCert?.pemContent,
+        key: values.mtls.clientKey?.pemContent,
+        // Not editable in the form
+        doNotSetSniHostname: originalShadowLink.clientOptions?.tlsSettings?.doNotSetSniHostname,
+      })
+    : undefined;
+
+/**
  * Build controlplane update request from form values
  * Controlplane uses flat structure with ID (not nested configurations with name)
  *
@@ -599,7 +616,10 @@ export const buildControlplaneUpdateRequest = (
   // differences between local protos and buf packages. Wire format is compatible.
   const shadowLinkUpdate = create(CpShadowLinkUpdateSchema, {
     id: shadowLinkId,
-    clientOptions: create(ShadowLinkClientOptionsSchema, updates.connection.value),
+    clientOptions: {
+      ...updates.connection.value,
+      tlsSettings: buildControlplaneTLSSettings(values, originalShadowLink),
+    },
     topicMetadataSyncOptions: create(TopicMetadataSyncOptionsSchema, updates.topics.value),
     consumerOffsetSyncOptions: create(ConsumerOffsetSyncOptionsSchema, updates.consumerGroups.value),
     roleSyncOptions: updates.roles ? create(RoleSyncOptionsSchema, updates.roles.value) : undefined,

@@ -10,7 +10,7 @@
  */
 
 import type { FilterEntry } from '../../../../../state/ui';
-import { sanitizeString, wrapFilterFragment } from '../../../../../utils/filter-helper';
+import { wrapFilterFragment } from '../../../../../utils/filter-helper';
 import { encodeBase64 } from '../../../../../utils/utils';
 
 /**
@@ -36,5 +36,5 @@ export function buildFilterInterpreterCode(jsFilters: FilterEntry[]): string {
   const functions = active.map((f, i) => `function filter${i + 1}() {\n${wrapFilterFragment(f.transpiledCode)}\n}`);
   const calls = active.map((_, i) => `filter${i + 1}()`).join(' && ');
   const code = `${functions.join('\n\n')}\n\nreturn ${calls}`;
-  return encodeBase64(sanitizeString(code));
+  return encodeBase64(code);
 }

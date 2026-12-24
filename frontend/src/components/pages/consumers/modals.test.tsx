@@ -29,13 +29,13 @@ const offsets: GroupOffset[] = [
   { topicName: 'orders', partitionId: 1, offset: 3 },
 ];
 
-function renderModal() {
+function renderModal(groupOffsets = offsets) {
   return render(
     <EditOffsetsModal
       group={group}
       initialPartition={null}
       initialTopic="orders"
-      offsets={offsets}
+      offsets={groupOffsets}
       onClose={() => {
         // no op - test callback
       }}
@@ -93,6 +93,24 @@ describe('editOffsetsModal', () => {
     await chooseStrategy(user, 'Shift By');
 
     expect(await screen.findByRole('spinbutton', { name: 'Shift by' })).toBeVisible();
+  });
+
+  test.each([
+    { name: 'forward, including from offset 0', shiftBy: '2', expected: ['7', '5', '2'] },
+    // -1 and -2 mean "latest" and "earliest" to Kafka, so a shift must never produce them.
+    { name: 'back, stopping at offset 0', shiftBy: '-4', expected: ['1', '0', '0'] },
+  ])('shifts every partition $name', async ({ shiftBy, expected }) => {
+    const user = userEvent.setup();
+    renderModal([...offsets, { topicName: 'orders', partitionId: 2, offset: 0 }]);
+    await chooseStrategy(user, 'Shift By');
+    const input = await screen.findByRole('spinbutton', { name: 'Shift by' });
+    await user.clear(input);
+    await user.type(input, shiftBy);
+
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+
+    const rows = (await screen.findAllByRole('row')).slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell').at(-1)?.textContent)).toEqual(expected);
   });
 
   test('names the timestamp picker group', async () => {

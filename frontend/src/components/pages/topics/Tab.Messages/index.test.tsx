@@ -13,7 +13,10 @@ import { beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { CompressionType, type Payload, type Topic, type TopicMessage } from 'state/rest-interfaces';
+import { createFilterEntry } from 'state/ui';
 import { renderWithFileRoutes, screen, waitFor, within } from 'test-utils';
+import { setTopicFilters } from 'utils/topic-filters-session';
+import { decodeBase64 } from 'utils/utils';
 
 import { TopicMessageView } from '.';
 
@@ -77,6 +80,7 @@ function renderView() {
 
 describe('topicMessageView', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     startSearchMock.mockReset();
   });
 
@@ -91,6 +95,16 @@ describe('topicMessageView', () => {
       expect.any(AbortSignal)
     );
     expect(screen.getByTestId('save-messages-button')).toBeEnabled();
+  });
+
+  test('sends a JavaScript filter with non-Latin text unchanged', async () => {
+    const code = 'return value.city.includes("東京") || value.name == "café 🚀"';
+    setTopicFilters('orders', [createFilterEntry({ code, transpiledCode: code })]);
+    startSearchMock.mockResolvedValue([]);
+    renderView();
+
+    await waitFor(() => expect(startSearchMock).toHaveBeenCalled());
+    expect(decodeBase64(startSearchMock.mock.lastCall?.[0].filterInterpreterCode)).toContain(code);
   });
 
   test('shows an empty state when the search finds nothing', async () => {
@@ -182,4 +196,29 @@ describe('topicMessageView', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Column Settings' })).toBeVisible();
   });
+});
+
+/** Opens the row menu of the only listed message, copies it, and returns what reached the clipboard. */
+async function copyListedMessage(user: ReturnType<typeof userEvent.setup>): Promise<TopicMessage> {
+  const table = await screen.findByTestId('messages-table');
+  const [menuTrigger] = within(table).getAllByRole('button').slice(-1);
+  await user.click(menuTrigger);
+  await user.click(await screen.findByRole('menuitem', { name: 'Copy Message' }));
+  return JSON.parse(await navigator.clipboard.readText());
+}
+
+test('copying a message leaves the listed one intact', async () => {
+  const user = userEvent.setup();
+  const message = buildMessage(1, 'order-1', 'created');
+  Object.assign(message.value, { rawBytes: new Uint8Array([1, 2]), normalizedPayload: new Uint8Array([3, 4]) });
+  startSearchMock.mockResolvedValue([message]);
+  renderView();
+  await screen.findByText('order-1');
+
+  const copied = await copyListedMessage(user);
+
+  expect(copied.value).toEqual({ ...buildPayload('created'), rawBytes: [1, 2] });
+  // The expanded row draws its hex preview from these.
+  expect(message.value.rawBytes).toEqual(new Uint8Array([1, 2]));
+  expect(message.value.normalizedPayload).toEqual(new Uint8Array([3, 4]));
 });

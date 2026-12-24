@@ -462,11 +462,6 @@ type DeleteRecordsModalProps = {
 type WizardState = ReturnType<typeof createInitialWizardState>;
 // biome-ignore lint/suspicious/noConfusingVoidType: needed to fix error TS2345
 type DeleteRecordsResponse = void | DeleteRecordsResponseData | null | undefined;
-type DeleteRecordsCallbacks = {
-  onResponse: (responseData: DeleteRecordsResponse) => void;
-  setErrors: (errors: string[]) => void;
-};
-
 function useDeleteRecordsWizard() {
   const [wizardState, setWizardState] = useState(createInitialWizardState);
   // Reset the offset choice whenever the partition selection changes — the available
@@ -490,45 +485,37 @@ function useDeleteRecordsWizard() {
   };
 }
 
-function deleteRecordsByTimestamp(
+const CONTACT_ADMIN_ERROR = 'Something went wrong. Contact your administrator.';
+
+async function deleteRecordsByTimestamp(
   topicName: string,
   timestamp: number,
-  { partitionOption, specifiedPartition }: WizardState,
-  { onResponse, setErrors }: DeleteRecordsCallbacks
-) {
-  api.getTopicOffsetsByTimestamp([topicName], timestamp).then((topicOffsets) => {
-    if (partitionOption === 'allPartitions') {
-      const pairs = topicOffsets[0].partitions.map(({ partitionId, offset }) => ({
-        partitionId,
-        offset,
-      }));
-      api.deleteTopicRecordsFromMultiplePartitionOffsetPairs(topicName, pairs)?.then(onResponse);
-    } else if (partitionOption === 'specificPartition') {
-      const partitionOffset = topicOffsets[0].partitions.find((p) => specifiedPartition === p.partitionId)?.offset;
+  { partitionOption, specifiedPartition }: WizardState
+): Promise<DeleteRecordsResponse> {
+  const [topicOffsets] = await api.getTopicOffsetsByTimestamp([topicName], timestamp);
+  const pairs = (topicOffsets?.partitions ?? []).flatMap(({ partitionId, offset }) =>
+    partitionOption === 'allPartitions' || partitionId === specifiedPartition ? [{ partitionId, offset }] : []
+  );
 
-      if (partitionOffset !== null && partitionOffset !== undefined) {
-        // biome-ignore lint/style/noNonNullAssertion: not touching MobX observables
-        api.deleteTopicRecords(topicName, partitionOffset, specifiedPartition!)?.then(onResponse);
-      } else {
-        setErrors(['No partition offset was specified. Contact your administrator.']);
-      }
-    }
-  });
+  if (pairs.length === 0) {
+    throw new Error('No partition offset was specified. Contact your administrator.');
+  }
+  return api.deleteTopicRecordsFromMultiplePartitionOffsetPairs(topicName, pairs);
 }
 
-function requestRecordDeletion(topicName: string, state: WizardState, callbacks: DeleteRecordsCallbacks) {
+function requestRecordDeletion(topicName: string, state: WizardState): Promise<DeleteRecordsResponse> | undefined {
   const { partitionOption, specifiedPartition, offsetOption, specifiedOffset, timestamp } = state;
 
   if (partitionOption === 'allPartitions' && offsetOption === 'highWatermark') {
-    api.deleteTopicRecordsFromAllPartitionsHighWatermark(topicName)?.then(callbacks.onResponse);
-  } else if (partitionOption === 'specificPartition' && offsetOption === 'manualOffset') {
-    // biome-ignore lint/style/noNonNullAssertion: not touching MobX observables
-    api.deleteTopicRecords(topicName, specifiedOffset, specifiedPartition!)?.then(callbacks.onResponse);
-  } else if (offsetOption === 'timestamp' && timestamp !== null) {
-    deleteRecordsByTimestamp(topicName, timestamp, state, callbacks);
-  } else {
-    callbacks.setErrors(['Something went wrong. Contact your administrator.']);
+    return api.deleteTopicRecordsFromAllPartitionsHighWatermark(topicName);
   }
+  if (partitionOption === 'specificPartition' && offsetOption === 'manualOffset' && specifiedPartition !== null) {
+    return api.deleteTopicRecords(topicName, specifiedOffset, specifiedPartition);
+  }
+  if (offsetOption === 'timestamp' && timestamp !== null) {
+    return deleteRecordsByTimestamp(topicName, timestamp, state);
+  }
+  throw new Error(CONTACT_ADMIN_ERROR);
 }
 
 function useDeleteRecordsSubmission(wizardState: WizardState, onFinish: () => void) {
@@ -545,16 +532,21 @@ function useDeleteRecordsSubmission(wizardState: WizardState, onFinish: () => vo
 
     if (errorPartitions.length > 0) {
       setErrors(errorPartitions.map(({ partitionId, error }) => `Partition ${partitionId}: ${error}`));
-      setOkButtonLoading(false);
     } else {
       onFinish();
       showToast({ status: 'success', title: 'Records deleted' });
     }
   };
 
-  const submitDelete = (topicName: string) => {
+  const submitDelete = async (topicName: string) => {
     setOkButtonLoading(true);
-    requestRecordDeletion(topicName, wizardState, { onResponse: handleFinish, setErrors });
+    try {
+      handleFinish(await requestRecordDeletion(topicName, wizardState));
+    } catch (error) {
+      setErrors([error instanceof Error ? error.message : CONTACT_ADMIN_ERROR]);
+    } finally {
+      setOkButtonLoading(false);
+    }
   };
 
   const resetSubmission = () => {
@@ -698,7 +690,8 @@ export default function DeleteRecordsModal(props: DeleteRecordsModalProps): JSX.
                         return;
                       }
                       if (methods.isLast) {
-                        submitDelete(topic.topicName);
+                        // submitDelete shows its own failures in the dialog.
+                        void submitDelete(topic.topicName);
                         return;
                       }
                       methods.next();

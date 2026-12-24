@@ -34,6 +34,18 @@ describe('buildFilterInterpreterCode', () => {
     expect(buildFilterInterpreterCode([inactive, untranspiled])).toBe('');
   });
 
+  test('sends non-Latin text and emoji unchanged', () => {
+    const filter = createFilterEntry({
+      id: 'a',
+      isActive: true,
+      code: 'a',
+      transpiledCode: 'return value.city.includes("東京") || value.name == "café 🚀"',
+    });
+    expect(decodeBase64(buildFilterInterpreterCode([filter]))).toContain(
+      'return value.city.includes("東京") || value.name == "café 🚀"'
+    );
+  });
+
   test('wraps each active filter in a function and ANDs their calls', () => {
     const first = createFilterEntry({ id: 'a', isActive: true, code: 'a', transpiledCode: 'value.ok' });
     const second = createFilterEntry({ id: 'b', isActive: true, code: 'b', transpiledCode: 'return key.ok' });
