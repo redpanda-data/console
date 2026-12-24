@@ -1,6 +1,7 @@
 # Changelog
 
 ## Master / Unreleased
+- [SECURITY] Stop other sites from showing Console in a frame, and send `X-Content-Type-Options`, `Referrer-Policy` and `Content-Security-Policy` headers. To show Console inside a page on another origin, add that origin to the new `server.frameAncestors`. Origins in `server.allowedOrigins` can show it too.
 
 ## v3.15.0 / 2026-11-17
 - [IMPROVEMENT] Support KIP-848 consumer groups: list groups by type, describe them with the ConsumerGroupDescribe API, show the Assigning and Reconciling states, add a Type column and filter, a Members tab with member epochs and target assignments, and the assignor and group epochs on the detail page.

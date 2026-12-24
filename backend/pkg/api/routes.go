@@ -12,6 +12,7 @@ package api
 import (
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"buf.build/go/protovalidate"
@@ -498,6 +499,7 @@ func (api *API) Routes() *chi.Mux {
 func (api *API) routes() *chi.Mux {
 	baseRouter := chi.NewRouter()
 	baseRouter.Use(createHSTSHeaderMiddleware(api.Cfg.REST.TLS.Enabled))
+	baseRouter.Use(createSecurityHeadersMiddleware(api.Logger, slices.Concat(api.Cfg.REST.AllowedOrigins, api.Cfg.REST.FrameAncestors)))
 	baseRouter.NotFound(rest.HandleNotFound(api.Logger))
 	baseRouter.MethodNotAllowed(rest.HandleMethodNotAllowed(api.Logger))
 

@@ -315,7 +315,10 @@ server:
     # Uncomment and configure if HTTPS is required:
     # certFilepath: "/path/to/https-cert.pem"
     # keyFilepath: "/path/to/https-key.pem"
+  # Other origins that may call the Console API from a browser and show Console in a frame.
   allowedOrigins: []
+  # Other origins that may show Console in a frame but not call the Console API.
+  frameAncestors: []
 
 #----------------------------------------------------------------------------
 # Logger settings
