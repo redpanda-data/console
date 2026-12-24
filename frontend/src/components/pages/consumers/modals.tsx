@@ -424,7 +424,7 @@ export class EditOffsetsModal extends Component<{
 
     const strategies: Record<EditOptions, () => void> = {
       // Earliest
-      startOffset: () => assignNewOffset(selectedOffsets, -2),
+      startOffset: () => assignNewOffset(selectedOffsets, EARLIEST_OFFSET),
       // Latest
       endOffset: () => assignNewOffset(selectedOffsets, -1),
       shiftBy: () => shiftOffsets(selectedOffsets, this.state.offsetShiftByValue),
@@ -1044,10 +1044,22 @@ function assignNewOffset(offsets: GroupOffset[], newOffset: number) {
   }
 }
 
+const EARLIEST_OFFSET = -2;
+
+/** Offsets outside the partition's current range make a consumer jump to wherever its reset policy says. */
+function clampToPartition(offset: number, { topicName, partitionId }: GroupOffset) {
+  const partition = api.topicPartitions.get(topicName)?.first((p) => p.id === partitionId);
+  if (!partition || partition.hasErrors) {
+    // Without the range, a negative result can only mean the start. -1 would mean the end.
+    return offset < 0 ? EARLIEST_OFFSET : offset;
+  }
+  return Math.max(partition.waterMarkLow, Math.min(offset, partition.waterMarkHigh));
+}
+
 function shiftOffsets(offsets: GroupOffset[], shiftBy: number) {
   for (const x of offsets) {
-    if (x.offset) {
-      x.newOffset = x.offset + shiftBy;
+    if (typeof x.offset === 'number') {
+      x.newOffset = clampToPartition(x.offset + shiftBy, x);
     }
   }
 }
