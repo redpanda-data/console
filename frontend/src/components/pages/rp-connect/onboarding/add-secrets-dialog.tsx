@@ -38,8 +38,13 @@ export const AddSecretsDialog = ({
     onSecretsCreated(names);
   };
 
+  const handleClose = () => {
+    setErrorMessages([]);
+    onClose();
+  };
+
   return (
-    <Dialog onOpenChange={onClose} open={isOpen}>
+    <Dialog onOpenChange={handleClose} open={isOpen}>
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>Add secrets</DialogTitle>
