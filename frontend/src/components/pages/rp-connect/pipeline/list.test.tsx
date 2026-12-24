@@ -11,7 +11,7 @@
 
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { createRouterTransport } from '@connectrpc/connect';
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import userEvent from '@testing-library/user-event';
 import {
   DeletePipelineResponseSchema,
@@ -694,6 +694,20 @@ describe('the PipelineListPage', () => {
         expect(screen.queryByRole('menuitem', { name: 'Stop' })).not.toBeInTheDocument();
       });
     });
+  });
+});
+
+describe('the PipelineListPage when listing fails', () => {
+  it('shows the ConnectError instead of an empty list', async () => {
+    const transport = createRouterTransport(({ rpc }) => {
+      rpc(listPipelines, () => {
+        throw new ConnectError('pipelines service is unavailable', Code.Unavailable);
+      });
+    });
+    renderWithFileRoutes(<PipelineListPage />, { transport });
+
+    expect(await screen.findByRole('heading', { name: 'Error loading pipelines' })).toBeInTheDocument();
+    expect(screen.getByText('Pipelines service is unavailable', { exact: false })).toBeInTheDocument();
   });
 });
 

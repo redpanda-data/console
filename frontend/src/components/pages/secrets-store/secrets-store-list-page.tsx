@@ -29,7 +29,7 @@ import { Input } from 'components/redpanda-ui/components/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from 'components/redpanda-ui/components/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { List, ListItem } from 'components/redpanda-ui/components/typography';
-import { AlertCircle, CircleUser, Link, Loader2, Server, Waypoints, X } from 'lucide-react';
+import { CircleUser, Link, Loader2, Server, Waypoints, X } from 'lucide-react';
 import {
   ListSecretsFilterSchema,
   ListSecretsRequestSchema,
@@ -43,6 +43,7 @@ import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
 import { SecretScopeBadge } from './secret-scope-badge';
 import { SecretsStoreActionsCell } from './secrets-store-actions';
+import ErrorResult from '../../misc/error-result';
 
 export const updatePageTitle = () => {
   uiState.pageTitle = 'Secrets Store';
@@ -349,70 +350,64 @@ export const SecretsStoreListPage = () => {
           <Button onClick={() => navigate({ to: '/secrets/create' })}>Create Secret</Button>
         </div>
 
-        <div className="flex items-center justify-between">
-          <SecretsStoreDataTableToolbar table={table} />
-          <DataTableViewOptions table={table} />
-        </div>
+        {error ? (
+          <ErrorResult error={ConnectError.from(error)} title="Error loading secrets" />
+        ) : (
+          <>
+            <div className="flex items-center justify-between">
+              <SecretsStoreDataTableToolbar table={table} />
+              <DataTableViewOptions table={table} />
+            </div>
 
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder ? null : <table.FlexRender header={header} />}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {(() => {
-              if (isLoading) {
-                return (
-                  <TableRow>
-                    <TableCell className="h-24 text-center" colSpan={columns.length}>
-                      <div className="flex items-center justify-center gap-2">
-                        <TonedIcon className="h-4 w-4" icon={Loader2} spin />
-                        Loading secrets...
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              }
-              if (error) {
-                return (
-                  <TableRow>
-                    <TableCell className="h-24 text-center" colSpan={columns.length}>
-                      <div className="flex items-center justify-center gap-2 text-destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        Error loading secrets: {String(error)}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              }
-              if (table.getRowModel().rows?.length) {
-                return table.getRowModel().rows.map((row) => (
-                  <TableRow data-state={row.getIsSelected() && 'selected'} key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>{<table.FlexRender cell={cell} />}</TableCell>
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <TableRow key={headerGroup.id}>
+                    {headerGroup.headers.map((header) => (
+                      <TableHead key={header.id}>
+                        {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                      </TableHead>
                     ))}
                   </TableRow>
-                ));
-              }
-              return (
-                <TableRow>
-                  <TableCell className="h-24 text-center" colSpan={columns.length}>
-                    No secrets found.
-                  </TableCell>
-                </TableRow>
-              );
-            })()}
-          </TableBody>
-        </Table>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {(() => {
+                  if (isLoading) {
+                    return (
+                      <TableRow>
+                        <TableCell className="h-24 text-center" colSpan={columns.length}>
+                          <div className="flex items-center justify-center gap-2">
+                            <TonedIcon className="h-4 w-4" icon={Loader2} spin />
+                            Loading secrets...
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  }
+                  if (table.getRowModel().rows?.length) {
+                    return table.getRowModel().rows.map((row) => (
+                      <TableRow data-state={row.getIsSelected() && 'selected'} key={row.id}>
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id}>{<table.FlexRender cell={cell} />}</TableCell>
+                        ))}
+                      </TableRow>
+                    ));
+                  }
+                  return (
+                    <TableRow>
+                      <TableCell className="h-24 text-center" colSpan={columns.length}>
+                        No secrets found.
+                      </TableCell>
+                    </TableRow>
+                  );
+                })()}
+              </TableBody>
+            </Table>
 
-        <DataTablePagination table={table} />
+            <DataTablePagination table={table} />
+          </>
+        )}
       </div>
     </TooltipProvider>
   );
