@@ -11,7 +11,15 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { extractSecretReferences, getUniqueSecretNames } from './secret-detection';
+import { extractSecretReferences, getUniqueSecretNames, renameSecretReferences } from './secret-detection';
+
+test('renames a secret in every form a reference can take, and nothing else', () => {
+  const before = '${secrets.token} ${secrets.token.password} ${secrets.token:none} ${secrets.token2} ${secrets.db.token}';
+
+  expect(renameSecretReferences(before, 'token', 'TOKEN')).toBe(
+    '${secrets.TOKEN} ${secrets.TOKEN.password} ${secrets.TOKEN:none} ${secrets.token2} ${secrets.db.token}'
+  );
+});
 
 describe('extractSecretReferences', () => {
   test('should extract simple secret reference', () => {

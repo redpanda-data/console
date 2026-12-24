@@ -32,7 +32,11 @@ import { Separator } from 'components/redpanda-ui/components/separator';
 import { Spinner } from 'components/redpanda-ui/components/spinner';
 import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
 import { InlineCode } from 'components/redpanda-ui/components/typography';
-import { extractSecretReferences, getUniqueSecretNames } from 'components/ui/secret/secret-detection';
+import {
+  extractSecretReferences,
+  getUniqueSecretNames,
+  renameSecretReferences,
+} from 'components/ui/secret/secret-detection';
 import type { editor } from 'monaco-editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -199,7 +203,7 @@ function replaceSecretInEditor(editorInstance: editor.IStandaloneCodeEditor | nu
     return;
   }
   const content = model.getValue();
-  const updated = content.replaceAll(`\${secrets.${oldName}}`, `\${secrets.${newName}}`);
+  const updated = renameSecretReferences(content, oldName, newName);
   if (content !== updated) {
     model.setValue(updated);
   }

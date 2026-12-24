@@ -132,8 +132,24 @@ rs.mock('react-query/api/secret', () => ({
   useListSecretsQuery: () => ({ data: mockSecretsData }),
 }));
 
-function MockAddSecretsDialog(props: { isOpen: boolean; missingSecrets: string[] }) {
-  return props.isOpen ? <div data-testid="add-secrets-dialog">{props.missingSecrets.join(',')}</div> : null;
+function MockAddSecretsDialog(props: {
+  isOpen: boolean;
+  missingSecrets: string[];
+  onUpdateEditorContent: (oldName: string, newName: string) => void;
+}) {
+  const storeAll = () => {
+    for (const name of props.missingSecrets) {
+      props.onUpdateEditorContent(name, name.toUpperCase());
+    }
+  };
+  return props.isOpen ? (
+    <div data-testid="add-secrets-dialog">
+      {props.missingSecrets.join(',')}
+      <button onClick={storeAll} type="button">
+        Store all
+      </button>
+    </div>
+  ) : null;
 }
 
 rs.mock('../onboarding/add-secrets-dialog', () => ({
@@ -631,6 +647,24 @@ output:
 
       await user.click(screen.getByTestId('missing-secrets-add'));
       expect(screen.getByTestId('add-secrets-dialog')).toHaveTextContent('KAFKA_PASSWORD');
+    });
+
+    test('renames every reference when several secrets are stored at once', async () => {
+      const user = userEvent.setup();
+      mockSecretsData = { secrets: [{ id: 'EXISTS' }] };
+      const { onYamlChange } = renderPanel({
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: literal Connect secret references, not a JS template
+        yamlContent: 'input:\n  http_client:\n    url: ${secrets.url}\n    verb: ${secrets.verb}\n',
+      });
+      await user.click(await screen.findByTestId('pipeline-problems-chip'));
+      await user.click(screen.getByTestId('missing-secrets-add'));
+
+      await user.click(screen.getByRole('button', { name: 'Store all' }));
+
+      expect(onYamlChange).toHaveBeenLastCalledWith(
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: literal Connect secret references, not a JS template
+        'input:\n  http_client:\n    url: ${secrets.URL}\n    verb: ${secrets.VERB}\n'
+      );
     });
 
     test('does not surface missing secrets when they exist, or in view mode', () => {

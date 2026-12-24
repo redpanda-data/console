@@ -64,6 +64,13 @@ export function extractSecretReferences(yamlContent: string): SecretReference[] 
   return secretReferences;
 }
 
+/** Points every reference to `oldName` at `newName`, keeping nested keys and default values. */
+export function renameSecretReferences(yamlContent: string, oldName: string, newName: string): string {
+  return yamlContent.replaceAll(/\$\{secrets\.([^}.:]+)/g, (reference, name) =>
+    name === oldName ? `\${secrets.${newName}` : reference
+  );
+}
+
 /**
  * Get unique secret names from secret references
  */
