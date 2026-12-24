@@ -129,10 +129,14 @@ function convertToCSV(messagesToConvert: TopicMessage[]): string {
 function downloadFile(content: string, type: string, fileName: string) {
   const link = document.createElement('a');
   const file = new Blob([content], { type });
-  link.href = URL.createObjectURL(file);
+  const url = URL.createObjectURL(file);
+  link.href = url;
   link.download = fileName;
   document.body.appendChild(link); // required in firefox
   link.click();
+  link.remove();
+  // The page keeps the whole export in memory until the URL is revoked. Wait for the download to start first.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const SaveMessagesDialog = ({

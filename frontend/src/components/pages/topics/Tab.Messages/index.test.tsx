@@ -197,3 +197,28 @@ describe('topicMessageView', () => {
     expect(await screen.findByRole('dialog', { name: 'Column Settings' })).toBeVisible();
   });
 });
+
+/** Opens the row menu of the only listed message, copies it, and returns what reached the clipboard. */
+async function copyListedMessage(user: ReturnType<typeof userEvent.setup>): Promise<TopicMessage> {
+  const table = await screen.findByTestId('messages-table');
+  const [menuTrigger] = within(table).getAllByRole('button').slice(-1);
+  await user.click(menuTrigger);
+  await user.click(await screen.findByRole('menuitem', { name: 'Copy Message' }));
+  return JSON.parse(await navigator.clipboard.readText());
+}
+
+test('copying a message leaves the listed one intact', async () => {
+  const user = userEvent.setup();
+  const message = buildMessage(1, 'order-1', 'created');
+  Object.assign(message.value, { rawBytes: new Uint8Array([1, 2]), normalizedPayload: new Uint8Array([3, 4]) });
+  startSearchMock.mockResolvedValue([message]);
+  renderView();
+  await screen.findByText('order-1');
+
+  const copied = await copyListedMessage(user);
+
+  expect(copied.value).toEqual({ ...buildPayload('created'), rawBytes: [1, 2] });
+  // The expanded row draws its hex preview from these.
+  expect(message.value.rawBytes).toEqual(new Uint8Array([1, 2]));
+  expect(message.value.normalizedPayload).toEqual(new Uint8Array([3, 4]));
+});
