@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
-import { act, render, screen } from 'test-utils';
+import type { ReactElement } from 'react';
+import { spyOnToasts } from 'test-toasts';
+import { act, render, screen, waitFor, within } from 'test-utils';
 
 import KafkaConnectorDetails from './connector-details';
 import { type MessageSearchRequest, useApiStore } from '../../../state/backend-api';
@@ -221,4 +223,30 @@ test('asks for the logs of a connector whose name has quotes and non-Latin chara
   await user.click(await screen.findByRole('tab', { name: 'Logs' }));
 
   expect(lastLogFilter()).toBe('return key == "東京 \\"orders\\"";');
+});
+
+/** A cluster that accepts a pause but keeps reporting the connector as running, as Kafka Connect does at first. */
+function mockSlowCluster() {
+  const store = new LoadedConnectClusterStore();
+  rs.spyOn(store, 'canEdit', 'get').mockReturnValue(true);
+  rs.spyOn(store, 'validateConnectorState').mockReturnValue(true);
+  rs.mocked(ConnectClusterStore.getInstance).mockReturnValue(store);
+  const pauseConnector = rs.fn(() => Promise.resolve());
+  useApiStore.setState({ pauseConnector });
+  return pauseConnector;
+}
+
+test('says "Paused" while the cluster still reports the connector as running', async () => {
+  const user = userEvent.setup();
+  const toasts = spyOnToasts();
+  const pauseConnector = mockSlowCluster();
+  render(<KafkaConnectorDetails clusterName="cluster" connector="example" matchedPath="/" />);
+
+  await user.click(await screen.findByRole('button', { name: 'Pause' }));
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yes' }));
+
+  await waitFor(() => expect(toasts).toHaveBeenCalled());
+  expect(pauseConnector).toHaveBeenCalledWith('cluster', 'example');
+  const { container } = render(toasts.mock.calls[0][0].description as ReactElement);
+  expect(container).toHaveTextContent('Paused connector example');
 });

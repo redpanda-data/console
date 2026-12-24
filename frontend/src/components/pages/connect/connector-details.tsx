@@ -330,12 +330,11 @@ const ConnectorConfirmModals = ({
       }}
       content={(c) => (
         <>
-          {connectClusterStore.validateConnectorState(connectorName, ['RUNNING']) ? 'Pause' : 'Resume'} connector{' '}
-          <strong>{c.name}</strong>?
+          {c.state === 'RUNNING' ? 'Pause' : 'Resume'} connector <strong>{c.name}</strong>?
         </>
       )}
       onOk={async (c) => {
-        if (connectClusterStore.validateConnectorState(connectorName, ['RUNNING'])) {
+        if (c.state === 'RUNNING') {
           await api.pauseConnector(clusterName, c.name);
         } else {
           await api.resumeConnector(clusterName, c.name);
@@ -344,9 +343,9 @@ const ConnectorConfirmModals = ({
         await refreshData(true);
       }}
       successMessage={(c) => (
+        // `c` is the connector as it was when the dialog opened. The refreshed state can lag behind the request.
         <>
-          {connectClusterStore.validateConnectorState(connectorName, ['RUNNING']) ? 'Resumed' : 'Paused'} connector{' '}
-          <strong>{c.name}</strong>
+          {c.state === 'RUNNING' ? 'Paused' : 'Resumed'} connector <strong>{c.name}</strong>
         </>
       )}
       target={() => $state.pausingConnector}
