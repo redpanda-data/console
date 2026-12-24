@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import { Link as RouterLink } from '@tanstack/react-router';
 import ErrorResult from 'components/misc/error-result';
 import { Badge } from 'components/redpanda-ui/components/badge';
 import {
@@ -426,19 +427,14 @@ const TASK_COLUMNS: DataTableColumnDef<TaskType>[] = [
     header: ({ column }) => <DataTableColumnHeader column={column} title="Connector" />,
     accessorKey: 'connectorName',
     cell: ({ row: { original } }) => (
-      // biome-ignore lint/a11y/useKeyWithClickEvents: pre-existing behavior
-      // biome-ignore lint/a11y/noStaticElementInteractions: pre-existing behavior
-      // biome-ignore lint/a11y/noNoninteractiveElementInteractions: pre-existing behavior
-      <div
-        className="hoverLink text-body wrap-break-word whitespace-break-spaces"
-        onClick={() =>
-          appGlobal.historyPush(
-            `/connect-clusters/${encodeURIComponent(original.cluster.clusterName)}/${encodeURIComponent(original.connectorName)}`
-          )
-        }
+      <RouterLink
+        className="hoverLink"
+        params={{ clusterName: original.cluster.clusterName, connector: original.connectorName }}
+        search={{} as never}
+        to="/connect-clusters/$clusterName/$connector"
       >
-        {original.connectorName}
-      </div>
+        <span className="text-body wrap-break-word whitespace-break-spaces">{original.connectorName}</span>
+      </RouterLink>
     ),
   },
   {
