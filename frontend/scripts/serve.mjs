@@ -17,7 +17,6 @@
  */
 
 import express from 'express';
-import fetch from 'node-fetch';
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

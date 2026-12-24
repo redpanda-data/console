@@ -105,28 +105,23 @@ ignore:
   SNYK-JS-ELLIPTIC-14908844:
     - "@rsbuild/plugin-node-polyfill > crypto-browserify > browserify-sign > elliptic":
         reason: >-
-          No published fix. rsbuild.config.ts registers the Node polyfill plugin, but application source has no crypto or elliptic import or signing caller; browser randomness uses native Web Crypto. This dependency-only polyfill path is not invoked. Reassess before adding a crypto polyfill consumer or private-key signing.
+          No published fix. rsbuild.config.ts registers the Node polyfill plugin, but application source has no crypto or elliptic import or signing caller; browser randomness uses native Web Crypto. The production bundle contains no elliptic, browserify-sign or create-ecdh code, so no bundled dependency invokes this polyfill path either. Reassess before adding a crypto polyfill consumer or private-key signing.
         expires: 2027-03-22T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
     - "@rsbuild/plugin-node-polyfill > crypto-browserify > create-ecdh > elliptic":
         reason: >-
-          No published fix. rsbuild.config.ts registers the Node polyfill plugin, but application source has no crypto or elliptic import or signing caller; browser randomness uses native Web Crypto. This dependency-only polyfill path is not invoked. Reassess before adding a crypto polyfill consumer or private-key signing.
+          No published fix. rsbuild.config.ts registers the Node polyfill plugin, but application source has no crypto or elliptic import or signing caller; browser randomness uses native Web Crypto. The production bundle contains no elliptic, browserify-sign or create-ecdh code, so no bundled dependency invokes this polyfill path either. Reassess before adding a crypto polyfill consumer or private-key signing.
         expires: 2027-03-22T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
   SNYK-JS-NODEFETCH-23982455:
     - "@module-federation/rsbuild-plugin > @module-federation/node > node-fetch":
         reason: >-
-          No published fix. scripts/serve.mjs fetches the fixed localhost backend without forwarding Authorization or Cookie headers. Module Federation node-fetch runs in build/test tooling (rsbuild.config.federation-test.ts), with no manually supplied credentials or external authenticated remote. The cross-port credential redirect prerequisite is absent. Reassess before adding authenticated remote fetches or forwarding credentials.
+          No published fix. Module Federation node-fetch runs in build/test tooling (rsbuild.config.federation-test.ts), with no manually supplied credentials or external authenticated remote. The cross-port credential redirect prerequisite is absent. Reassess before adding authenticated remote fetches or forwarding credentials.
         expires: 2027-03-22T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
     - "@module-federation/rstest > @module-federation/node > node-fetch":
         reason: >-
-          No published fix. scripts/serve.mjs fetches the fixed localhost backend without forwarding Authorization or Cookie headers. Module Federation node-fetch runs in build/test tooling (rsbuild.config.federation-test.ts), with no manually supplied credentials or external authenticated remote. The cross-port credential redirect prerequisite is absent. Reassess before adding authenticated remote fetches or forwarding credentials.
-        expires: 2027-03-22T00:00:00.000Z
-        created: 2026-12-23T00:00:00.000Z
-    - "node-fetch":
-        reason: >-
-          No published fix. scripts/serve.mjs fetches the fixed localhost backend without forwarding Authorization or Cookie headers. Module Federation node-fetch runs in build/test tooling (rsbuild.config.federation-test.ts), with no manually supplied credentials or external authenticated remote. The cross-port credential redirect prerequisite is absent. Reassess before adding authenticated remote fetches or forwarding credentials.
+          No published fix. Module Federation node-fetch runs in build/test tooling (rsbuild.config.federation-test.ts), with no manually supplied credentials or external authenticated remote. The cross-port credential redirect prerequisite is absent. Reassess before adding authenticated remote fetches or forwarding credentials.
         expires: 2027-03-22T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
   SNYK-JS-PICOMATCH-23050693:
