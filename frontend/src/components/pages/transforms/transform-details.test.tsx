@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { afterEach, expect, rs, test } from '@rstest/core';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import TransformDetails from './transform-details';
@@ -11,6 +11,7 @@ import {
 import { appGlobal } from '../../../state/app-global';
 import { type MessageSearchRequest, useTransformsStore } from '../../../state/backend-api';
 import type { TopicMessage } from '../../../state/rest-interfaces';
+import { ModalContainer } from '../../../utils/modal-container';
 
 /** Every log search the page started, in order; each stays open until stopped, like the real stream. */
 const { logSearches } = rs.hoisted(() => ({ logSearches: [] as FakeLogSearch[] }));
@@ -56,6 +57,7 @@ afterEach(() => {
     useTransformsStore.setState(initialState, true);
   });
   appGlobal.onRefresh = initialRefresh;
+  rs.restoreAllMocks();
   logSearches.length = 0;
 });
 
@@ -148,4 +150,25 @@ test('says that the log search failed instead of only showing an empty table', a
   act(() => logSearches.at(-1)?.fail('broker unavailable'));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load logsbroker unavailable');
+});
+
+async function confirmDelete(user: ReturnType<typeof userEvent.setup>) {
+  render(<ModalContainer />);
+  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  const dialog = await screen.findByRole('dialog');
+  await user.type(within(dialog).getByRole('textbox'), 'delete');
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+}
+
+test('leaves the page of a transform once it is deleted', async () => {
+  const user = userEvent.setup();
+  const historyReplace = rs.spyOn(appGlobal, 'historyReplace').mockReturnValue(undefined);
+  const deleteTransform = rs.fn(() => Promise.resolve());
+  useTransformsStore.setState({ deleteTransform });
+  await openExampleLogs(user);
+
+  await confirmDelete(user);
+
+  await waitFor(() => expect(historyReplace).toHaveBeenCalledWith('/transforms'));
+  expect(deleteTransform).toHaveBeenCalledWith('example');
 });

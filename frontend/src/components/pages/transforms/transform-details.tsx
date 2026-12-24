@@ -92,6 +92,8 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
                       title: 'Transform deleted',
                     });
                     transformsApi.refreshTransforms(true);
+                    // This page has nothing left to show. Replace it so Back does not return here.
+                    appGlobal.historyReplace('/transforms');
                   })
                   .catch((err) => {
                     showToast({
