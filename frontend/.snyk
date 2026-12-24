@@ -1,109 +1,169 @@
-# Snyk (https://snyk.io) policy file, patches or ignores known vulnerabilities.
+# Snyk policy: temporary, path-specific exceptions for unreachable tooling paths.
 version: v1.25.1
-# ignores vulnerabilities until expiry date; change duration by modifying expiry date
 ignore:
-  SNYK-JS-BRACES-19963945:
-    - '@rsbuild/plugin-sass@2.0.1 > sass-embedded@1.100.0 > sass-embedded-all-unknown@1.100.0 > sass@1.100.0 > @parcel/watcher@2.5.1 > micromatch@4.0.8 > braces@3.0.3':
+  SNYK-JS-ADMZIP-21707815:
+    - "@module-federation/enhanced > @module-federation/cli > @module-federation/dts-plugin > adm-zip":
         reason: >-
-          Sass/Parcel watcher and Ultracite file discovery process
-          repository-controlled glob patterns. No application braces import or
-          customer-supplied pattern boundary. Recheck runtime glob or external
-          build-input adoption.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:29:57.130Z
-    - ultracite@8.0.1 > fast-glob@3.3.3 > micromatch@4.0.8 > braces@3.0.3:
+          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@module-federation/rsbuild-plugin > @module-federation/enhanced > @module-federation/cli > @module-federation/dts-plugin > adm-zip":
         reason: >-
-          Sass/Parcel watcher and Ultracite file discovery process
-          repository-controlled glob patterns. No application braces import or
-          customer-supplied pattern boundary. Recheck runtime glob or external
-          build-input adoption.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:29:59.381Z
-  SNYK-JS-DEEPMERGE-19964053:
-    - '@rsbuild/plugin-sass@2.0.1 > deepmerge@4.3.1':
+          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@module-federation/rstest > @module-federation/enhanced > @module-federation/cli > @module-federation/dts-plugin > adm-zip":
         reason: >-
-          Sass, SVGR and Ultracite merge repository build configuration. No
-          application deepmerge import or merge of customer-controlled objects.
-          Recheck configuration upload or runtime merging before reuse.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:30:13.037Z
-    - '@rsbuild/plugin-svgr@2.0.5 > @svgr/plugin-svgo@8.1.0 > deepmerge@4.3.1':
+          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-ADMZIP-23787353:
+    - "@module-federation/enhanced > @module-federation/cli > @module-federation/dts-plugin > adm-zip":
         reason: >-
-          Sass, SVGR and Ultracite merge repository build configuration. No
-          application deepmerge import or merge of customer-controlled objects.
-          Recheck configuration upload or runtime merging before reuse.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:30:15.058Z
-    - '@rsbuild/plugin-svgr@2.0.5 > deepmerge@4.3.1':
+          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@module-federation/rsbuild-plugin > @module-federation/enhanced > @module-federation/cli > @module-federation/dts-plugin > adm-zip":
         reason: >-
-          Sass, SVGR and Ultracite merge repository build configuration. No
-          application deepmerge import or merge of customer-controlled objects.
-          Recheck configuration upload or runtime merging before reuse.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:30:17.021Z
-    - ultracite@8.0.1 > deepmerge@4.3.1:
+          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@module-federation/rstest > @module-federation/enhanced > @module-federation/cli > @module-federation/dts-plugin > adm-zip":
         reason: >-
-          Sass, SVGR and Ultracite merge repository build configuration. No
-          application deepmerge import or merge of customer-controlled objects.
-          Recheck configuration upload or runtime merging before reuse.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:30:18.905Z
+          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-CSSWHAT-24019606:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-what":
+        reason: >-
+          Fixed in 8.1.0, outside SVGO 3.x and css-select 5.x declared ranges (^6.1.0). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts parses repository SVG imports only, not user selectors or uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > css-what":
+        reason: >-
+          Fixed in 8.1.0, outside SVGO 3.x and css-select 5.x declared ranges (^6.1.0). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts parses repository SVG imports only, not user selectors or uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-CSSWHAT-24019615:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-what":
+        reason: >-
+          Fixed in 8.1.0, outside SVGO 3.x and css-select 5.x declared ranges (^6.1.0). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts parses repository SVG imports only, not user selectors or uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > css-what":
+        reason: >-
+          Fixed in 8.1.0, outside SVGO 3.x and css-select 5.x declared ranges (^6.1.0). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts parses repository SVG imports only, not user selectors or uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-CSSWHAT-24019618:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-what":
+        reason: >-
+          Fixed in 8.1.0, outside SVGO 3.x and css-select 5.x declared ranges (^6.1.0). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts parses repository SVG imports only, not user selectors or uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > css-what":
+        reason: >-
+          Fixed in 8.1.0, outside SVGO 3.x and css-select 5.x declared ranges (^6.1.0). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts parses repository SVG imports only, not user selectors or uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-DOMUTILS-23745866:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > domutils":
+        reason: >-
+          Fixed in 4.1.0, outside css-select 5.x declared range (^3.0.1). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts transforms repository SVG imports only, not uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-DOMUTILS-23745867:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > domutils":
+        reason: >-
+          Fixed in 4.1.0, outside css-select 5.x declared range (^3.0.1). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts transforms repository SVG imports only, not uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-DOMUTILS-23745869:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > domutils":
+        reason: >-
+          Fixed in 4.1.0, outside css-select 5.x declared range (^3.0.1). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts transforms repository SVG imports only, not uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-DOMUTILS-23745872:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > domutils":
+        reason: >-
+          Fixed in 4.1.0, outside css-select 5.x declared range (^3.0.1). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts transforms repository SVG imports only, not uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-DOMUTILS-23745877:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > domutils":
+        reason: >-
+          Fixed in 4.1.0, outside css-select 5.x declared range (^3.0.1). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts transforms repository SVG imports only, not uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-DOMUTILS-23745880:
+    - "@rsbuild/plugin-svgr > @svgr/plugin-svgo > svgo > css-select > domutils":
+        reason: >-
+          Fixed in 4.1.0, outside css-select 5.x declared range (^3.0.1). Latest @rsbuild/plugin-svgr 2.0.7 still pins @svgr/plugin-svgo 8.1.0 and SVGO 3.x. pluginSvgr in rsbuild.config.ts and rsbuild.config.federation-test.ts transforms repository SVG imports only, not uploaded SVGs. Reassess if external SVG build inputs are accepted or a compatible parent fix ships.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
   SNYK-JS-ELLIPTIC-14908844:
-    - '@rsbuild/plugin-node-polyfill@1.4.6 > crypto-browserify@3.12.1 > browserify-sign@4.2.5 > elliptic@6.6.1':
+    - "@rsbuild/plugin-node-polyfill > crypto-browserify > browserify-sign > elliptic":
         reason: >-
-          crypto-browserify polyfill graph only. No first-party elliptic
-          signing, ECDSA or ECDH caller; application password generation uses
-          native Web Crypto. Vulnerable signature nonce behavior is not
-          demonstrated. Recheck private-key/signing feature adoption.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:30:21.095Z
-    - '@rsbuild/plugin-node-polyfill@1.4.6 > crypto-browserify@3.12.1 > create-ecdh@4.0.4 > elliptic@6.6.1':
+          No published fix. rsbuild.config.ts registers the Node polyfill plugin, but application source has no crypto or elliptic import or signing caller; browser randomness uses native Web Crypto. The production bundle contains no elliptic, browserify-sign or create-ecdh code, so no bundled dependency invokes this polyfill path either. Reassess before adding a crypto polyfill consumer or private-key signing.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@rsbuild/plugin-node-polyfill > crypto-browserify > create-ecdh > elliptic":
         reason: >-
-          crypto-browserify polyfill graph only. No first-party elliptic
-          signing, ECDSA or ECDH caller; application password generation uses
-          native Web Crypto. Vulnerable signature nonce behavior is not
-          demonstrated. Recheck private-key/signing feature adoption.
-        expires: 2027-01-03T18:00:00.000Z
-        created: 2026-10-22T14:30:23.020Z
-  SNYK-JS-PICOMATCH-21248802:
-    - '@rsbuild/plugin-sass@2.0.1 > sass-embedded@1.100.0 > sass-embedded-all-unknown@1.100.0 > sass@1.100.0 > @parcel/watcher@2.5.1 > micromatch@4.0.8 > picomatch@2.3.2':
+          No published fix. rsbuild.config.ts registers the Node polyfill plugin, but application source has no crypto or elliptic import or signing caller; browser randomness uses native Web Crypto. The production bundle contains no elliptic, browserify-sign or create-ecdh code, so no bundled dependency invokes this polyfill path either. Reassess before adding a crypto polyfill consumer or private-key signing.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-NODEFETCH-23982455:
+    - "@module-federation/rsbuild-plugin > @module-federation/node > node-fetch":
         reason: >-
-          Router route discovery, Rstest coverage, Sass watchers and Ultracite
-          use repository-defined file patterns. No application picomatch import
-          or customer-controlled extglob interface. Recheck user-supplied
-          patterns or runtime matching.
-        expires: 2027-01-20T00:00:00.000Z
-        created: 2026-10-22T14:32:15.965Z
-    - '@rstest/coverage-v8@0.12.4 > picomatch@4.0.7':
+          No published fix. Module Federation node-fetch runs in build/test tooling (rsbuild.config.federation-test.ts), with no manually supplied credentials or external authenticated remote. The cross-port credential redirect prerequisite is absent. Reassess before adding authenticated remote fetches or forwarding credentials.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@module-federation/rstest > @module-federation/node > node-fetch":
         reason: >-
-          Router route discovery, Rstest coverage, Sass watchers and Ultracite
-          use repository-defined file patterns. No application picomatch import
-          or customer-controlled extglob interface. Recheck user-supplied
-          patterns or runtime matching.
-        expires: 2027-01-20T00:00:00.000Z
-        created: 2026-10-22T14:32:17.905Z
-    - '@tanstack/router-plugin@1.168.47 > @tanstack/router-generator@1.167.45 > @tanstack/router-utils@1.162.4 > tinyglobby@0.2.17 > picomatch@4.0.7':
+          No published fix. Module Federation node-fetch runs in build/test tooling (rsbuild.config.federation-test.ts), with no manually supplied credentials or external authenticated remote. The cross-port credential redirect prerequisite is absent. Reassess before adding authenticated remote fetches or forwarding credentials.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-PICOMATCH-23050693:
+    - "ultracite > fast-glob > micromatch > picomatch":
         reason: >-
-          Router route discovery, Rstest coverage, Sass watchers and Ultracite
-          use repository-defined file patterns. No application picomatch import
-          or customer-controlled extglob interface. Recheck user-supplied
-          patterns or runtime matching.
-        expires: 2027-01-20T00:00:00.000Z
-        created: 2026-10-22T14:32:19.832Z
-    - '@tanstack/router-plugin@1.168.47 > unplugin@3.4.0 > picomatch@4.0.7':
+          No published fix. File discovery in rsbuild.config.ts, tanstack-router.config.ts, rstest.config.integration.ts and rstest.config.federation.ts operates on repository-owned paths and patterns, not an access-control boundary for external filenames. Reassess before using these globs to authorize or filter untrusted files.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@rsbuild/plugin-sass > sass-embedded > sass-embedded-all-unknown > sass > @parcel/watcher > micromatch > picomatch":
         reason: >-
-          Router route discovery, Rstest coverage, Sass watchers and Ultracite
-          use repository-defined file patterns. No application picomatch import
-          or customer-controlled extglob interface. Recheck user-supplied
-          patterns or runtime matching.
-        expires: 2027-01-20T00:00:00.000Z
-        created: 2026-10-22T14:32:21.708Z
-    - ultracite@8.0.1 > fast-glob@3.3.3 > micromatch@4.0.8 > picomatch@2.3.2:
+          No published fix. File discovery in rsbuild.config.ts, tanstack-router.config.ts, rstest.config.integration.ts and rstest.config.federation.ts operates on repository-owned paths and patterns, not an access-control boundary for external filenames. Reassess before using these globs to authorize or filter untrusted files.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@rstest/coverage-v8 > picomatch":
         reason: >-
-          Router route discovery, Rstest coverage, Sass watchers and Ultracite
-          use repository-defined file patterns. No application picomatch import
-          or customer-controlled extglob interface. Recheck user-supplied
-          patterns or runtime matching.
-        expires: 2027-01-20T00:00:00.000Z
-        created: 2026-10-22T14:32:23.709Z
+          No published fix. File discovery in rsbuild.config.ts, tanstack-router.config.ts, rstest.config.integration.ts and rstest.config.federation.ts operates on repository-owned paths and patterns, not an access-control boundary for external filenames. Reassess before using these globs to authorize or filter untrusted files.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@tanstack/router-plugin > unplugin > picomatch":
+        reason: >-
+          No published fix. File discovery in rsbuild.config.ts, tanstack-router.config.ts, rstest.config.integration.ts and rstest.config.federation.ts operates on repository-owned paths and patterns, not an access-control boundary for external filenames. Reassess before using these globs to authorize or filter untrusted files.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "@tanstack/router-plugin > @tanstack/router-generator > @tanstack/router-utils > tinyglobby > picomatch":
+        reason: >-
+          No published fix. File discovery in rsbuild.config.ts, tanstack-router.config.ts, rstest.config.integration.ts and rstest.config.federation.ts operates on repository-owned paths and patterns, not an access-control boundary for external filenames. Reassess before using these globs to authorize or filter untrusted files.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-PROTOBUFJS-23786811:
+    - "testcontainers > dockerode > protobufjs":
+        reason: >-
+          No published fix. tests/shared/global-setup.mjs uses Testcontainers and Dockerode for local test containers. Dockerode BuildKit/gRPC loads bundled protocol schemas, not user-supplied JSON descriptors through Root.fromJSON. Reassess before accepting external protobuf descriptors in this tooling.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "testcontainers > dockerode > @grpc/proto-loader > protobufjs":
+        reason: >-
+          No published fix. tests/shared/global-setup.mjs uses Testcontainers and Dockerode for local test containers. Dockerode BuildKit/gRPC loads bundled protocol schemas, not user-supplied JSON descriptors through Root.fromJSON. Reassess before accepting external protobuf descriptors in this tooling.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+    - "testcontainers > dockerode > @grpc/grpc-js > @grpc/proto-loader > protobufjs":
+        reason: >-
+          No published fix. tests/shared/global-setup.mjs uses Testcontainers and Dockerode for local test containers. Dockerode BuildKit/gRPC loads bundled protocol schemas, not user-supplied JSON descriptors through Root.fromJSON. Reassess before accepting external protobuf descriptors in this tooling.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
 patch: {}
