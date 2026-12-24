@@ -13,7 +13,10 @@ import { beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { CompressionType, type Payload, type Topic, type TopicMessage } from 'state/rest-interfaces';
+import { createFilterEntry } from 'state/ui';
 import { renderWithFileRoutes, screen, waitFor, within } from 'test-utils';
+import { setTopicFilters } from 'utils/topic-filters-session';
+import { decodeBase64 } from 'utils/utils';
 
 import { TopicMessageView } from '.';
 
@@ -77,6 +80,7 @@ function renderView() {
 
 describe('topicMessageView', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     startSearchMock.mockReset();
   });
 
@@ -91,6 +95,16 @@ describe('topicMessageView', () => {
       expect.any(AbortSignal)
     );
     expect(screen.getByTestId('save-messages-button')).toBeEnabled();
+  });
+
+  test('sends a JavaScript filter with non-Latin text unchanged', async () => {
+    const code = 'return value.city.includes("東京") || value.name == "café 🚀"';
+    setTopicFilters('orders', [createFilterEntry({ code, transpiledCode: code })]);
+    startSearchMock.mockResolvedValue([]);
+    renderView();
+
+    await waitFor(() => expect(startSearchMock).toHaveBeenCalled());
+    expect(decodeBase64(startSearchMock.mock.lastCall?.[0].filterInterpreterCode)).toContain(code);
   });
 
   test('shows an empty state when the search finds nothing', async () => {
