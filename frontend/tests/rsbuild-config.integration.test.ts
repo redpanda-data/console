@@ -33,6 +33,17 @@ describe('rsbuild production config', () => {
   });
 });
 
+test.each([
+  { name: 'SPA', config: rsbuildConfig },
+  { name: 'federation', config: react19Config },
+])('$name chunk files never get a name that go:embed rejects', async ({ config }) => {
+  const rsbuild = await createRsbuild({ config, cwd: process.cwd() });
+  const { origin } = await rsbuild.inspectConfig({ mode: 'production' });
+
+  // Numeric IDs cannot spell a reserved Windows device name.
+  expect(origin.bundlerConfigs[0]?.optimization?.chunkIds).toBe('deterministic');
+});
+
 test('builds an independent federation-only container without a second SPA entry', async () => {
   const rsbuild = await createRsbuild({ config: react19Config, cwd: process.cwd() });
   const { origin } = await rsbuild.inspectConfig({ mode: 'production' });
