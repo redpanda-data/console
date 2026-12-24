@@ -426,16 +426,12 @@ function reportCreationFailure(e: unknown, wizard: WizardControls) {
   }
 }
 
-async function createConnectorWithProgress(submission: ReviewSubmission, connectorName: string): Promise<boolean> {
+async function createConnectorWithProgress(submission: ReviewSubmission, connectorName: string) {
+  submission.setCreatingModalOpen(true);
   try {
-    submission.setCreatingModalOpen(true);
     await createAndOpenConnector(submission, connectorName);
+  } finally {
     submission.setCreatingModalOpen(false);
-    return true;
-  } catch (e: unknown) {
-    submission.setCreatingModalOpen(false);
-    reportCreationFailure(e, submission.wizard);
-    return false;
   }
 }
 
@@ -449,15 +445,21 @@ async function validateAndCreateConnector(submission: ReviewSubmission): Promise
     return false;
   }
 
-  return await createConnectorWithProgress(submission, propertiesObject?.name as string);
+  await createConnectorWithProgress(submission, propertiesObject?.name as string);
+  return true;
 }
 
 async function submitReview(submission: ReviewSubmission): Promise<{ conditionMet: boolean }> {
   submission.wizard.clearErrors();
   submission.wizard.setLoading(true);
-  const conditionMet = await validateAndCreateConnector(submission);
-  submission.wizard.setLoading(false);
-  return { conditionMet };
+  try {
+    return { conditionMet: await validateAndCreateConnector(submission) };
+  } catch (e: unknown) {
+    reportCreationFailure(e, submission.wizard);
+    return { conditionMet: false };
+  } finally {
+    submission.wizard.setLoading(false);
+  }
 }
 
 const ConnectorWizard = ({ connectClusters, activeCluster }: ConnectorWizardProps) => {

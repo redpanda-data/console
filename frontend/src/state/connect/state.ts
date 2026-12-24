@@ -38,17 +38,18 @@ export type ConnectorSecret = Map<string, string>;
 export type UpdatingConnectorData = { clusterName: string; connectorName: string };
 export type RestartingTaskData = { clusterName: string; connectorName: string; taskId: number };
 
-class CustomError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = this.constructor.name;
-  }
+// Spelled out because the production build renames classes, so `constructor.name` cannot be matched.
+export class ConnectorValidationError extends Error {
+  override name = 'ConnectorValidationError';
 }
-export class ConnectorValidationError extends CustomError {}
 
-export class ConnectorCreationError extends CustomError {}
+export class ConnectorCreationError extends Error {
+  override name = 'ConnectorCreationError';
+}
 
-export class SecretCreationError extends CustomError {}
+export class SecretCreationError extends Error {
+  override name = 'SecretCreationError';
+}
 
 const sanitizeBoolean = (val: unknown) => {
   if (typeof val === 'boolean') {
