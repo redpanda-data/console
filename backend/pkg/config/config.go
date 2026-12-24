@@ -45,6 +45,7 @@ type Config struct {
 	SQL            SQL          `yaml:"sql"`
 	Logger         Logging      `yaml:"logger"`
 	Analytics      Analytics    `yaml:"analytics"`
+	TLSPolicy      TLSPolicy    `yaml:"tlsPolicy"`
 }
 
 // RegisterFlags for all (sub)configs

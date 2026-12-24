@@ -1,6 +1,7 @@
 # Changelog
 
 ## Master / Unreleased
+- [CHANGE] Restrict TLS in the backend. Key exchange allows only P-384, P-521, and the post-quantum hybrids (for example `X25519MLKEM768`) on all TLS connections. Set `GODEBUG=tlskex=all` to allow X25519 and P-256 again. On TLS 1.2, the HTTPS listener and the Kafka, Schema Registry, Admin API, and Kafka Connect clients allow only ECDHE with AES-256-GCM. Set `tlsPolicy.legacyCipherSuites: true` to turn this limit off. A TLS 1.2 server that uses a P-256 ECDSA certificate can refuse Console.
 
 ## v3.15.0 / 2026-11-17
 - [IMPROVEMENT] Support KIP-848 consumer groups: list groups by type, describe them with the ConsumerGroupDescribe API, show the Assigning and Reconciling states, add a Type column and filter, a Members tab with member epochs and target assignments, and the assignor and group epochs on the detail page.

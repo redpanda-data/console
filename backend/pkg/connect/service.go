@@ -11,7 +11,7 @@ package connect
 
 import (
 	"context"
-	"crypto/tls"
+	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -57,10 +57,6 @@ func NewService(cfg config.KafkaConnect, logger *slog.Logger) (*Service, error) 
 
 	for _, clusterCfg := range cfg.Clusters {
 		// Create dedicated KafkaConnect HTTP Client for each cluster
-		childLogger := logger.With(
-			slog.String("cluster_name", clusterCfg.Name),
-			slog.String("cluster_address", clusterCfg.URL))
-
 		opts := []con.ClientOption{
 			con.WithTimeout(cfg.ReadTimeout),
 			con.WithUserAgent("Redpanda Console"),
@@ -70,8 +66,7 @@ func NewService(cfg config.KafkaConnect, logger *slog.Logger) (*Service, error) 
 		// TLS Config
 		tlsCfg, err := clusterCfg.TLS.TLSConfig()
 		if err != nil {
-			childLogger.Error("failed to create TLS config for Kafka connect HTTP client, fallback to default TLS config", slog.Any("error", err))
-			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
+			return nil, fmt.Errorf("failed to create TLS config for Kafka connect cluster %q: %w", clusterCfg.Name, err)
 		}
 		opts = append(opts, con.WithTLSConfig(tlsCfg))
 

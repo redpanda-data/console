@@ -1,6 +1,9 @@
 module github.com/redpanda-data/console/backend
 
-go 1.27.4
+go 1.27.5
+
+// Limits TLS key exchange to P-384, P-521 and the post-quantum hybrids. Override with GODEBUG=tlskex=all.
+godebug tlskex=no256ecc
 
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.11-20260209202127-80ab13bee0bf.1

@@ -38,6 +38,7 @@ import (
 	"github.com/redpanda-data/console/backend/pkg/git"
 	"github.com/redpanda-data/console/backend/pkg/license"
 	loggerpkg "github.com/redpanda-data/console/backend/pkg/logger"
+	tlspkg "github.com/redpanda-data/console/backend/pkg/tls"
 	"github.com/redpanda-data/console/backend/pkg/version"
 )
 
@@ -110,6 +111,11 @@ func New(cfg *config.Config, inputOpts ...Option) (*API, error) {
 	logger.Info("started Redpanda Console",
 		slog.String("version", version.Version),
 		slog.String("built_at", version.BuiltAt))
+
+	tlspkg.SetLegacyCipherSuites(cfg.TLSPolicy.LegacyCipherSuites)
+	if cfg.TLSPolicy.LegacyCipherSuites {
+		logger.Warn("the TLS 1.2 cipher suite limit is off because tlsPolicy.legacyCipherSuites is true")
+	}
 
 	// Create default client factories if none are provided
 	if err := setDefaultClientProviders(cfg, logger, opts); err != nil {
@@ -204,6 +210,7 @@ func (api *API) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("new HTTP server: %w", err)
 	}
+	tlspkg.ApplyTLSPolicyToServer(srv.Server)
 	api.server = srv
 
 	// need this to make gRPC protocol work
