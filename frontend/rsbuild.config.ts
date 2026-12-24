@@ -162,6 +162,11 @@ export function consoleTools({ federationOnly = false } = {}): NonNullable<Rsbui
         nativeWatcher: true,
         pureFunctions: isProd,
       };
+      if (isProd) {
+        // Rspack's default letter-based IDs can spell a reserved Windows device name such as `con` or
+        // `nul`. Go refuses to embed a file with that name, which fails the backend build.
+        config.optimization = { ...config.optimization, chunkIds: 'deterministic' };
+      }
       config.output ||= {};
 
       config.output.publicPath = 'auto';
