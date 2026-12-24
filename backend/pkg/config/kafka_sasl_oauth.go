@@ -20,8 +20,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-
-	tlspkg "github.com/redpanda-data/console/backend/pkg/tls"
 )
 
 // KafkaSASLOAuthBearer is the config struct for the SASL OAuthBearer mechanism
@@ -86,7 +84,7 @@ func (c *KafkaSASLOAuthBearer) AcquireToken(ctx context.Context) (string, error)
 	req.Header.Set("Authorization", "Basic "+authHeaderValue)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	client := &http.Client{Transport: tlspkg.NewHTTPTransport()}
+	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err

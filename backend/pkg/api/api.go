@@ -112,6 +112,11 @@ func New(cfg *config.Config, inputOpts ...Option) (*API, error) {
 		slog.String("version", version.Version),
 		slog.String("built_at", version.BuiltAt))
 
+	tlspkg.SetLegacyCipherSuites(cfg.TLSPolicy.LegacyCipherSuites)
+	if cfg.TLSPolicy.LegacyCipherSuites {
+		logger.Warn("the TLS 1.2 cipher suite limit is off because tlsPolicy.legacyCipherSuites is true")
+	}
+
 	// Create default client factories if none are provided
 	if err := setDefaultClientProviders(cfg, logger, opts); err != nil {
 		return nil, fmt.Errorf("set default client providers: %w", err)

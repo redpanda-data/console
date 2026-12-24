@@ -318,6 +318,16 @@ server:
   allowedOrigins: []
 
 #----------------------------------------------------------------------------
+# TLS policy
+#----------------------------------------------------------------------------
+# On TLS 1.2, Console allows only ECDHE with AES-256-GCM. This limit applies to the
+# HTTPS listener and to the Kafka, Schema Registry, Admin API, and Kafka Connect clients.
+# Set legacyCipherSuites to true to turn the limit off for all of them.
+# The key exchange limit has a different override: the environment variable GODEBUG=tlskex=all.
+tlsPolicy:
+  legacyCipherSuites: false
+
+#----------------------------------------------------------------------------
 # Logger settings
 #----------------------------------------------------------------------------
 logger:

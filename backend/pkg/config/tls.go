@@ -46,6 +46,7 @@ func (c *TLS) TLSConfig(overrides ...func(cfg *tls.Config) error) (*tls.Config, 
 	}
 
 	opts := []tlscfg.Opt{
+		tlscfg.WithOverride(applyTLSPolicy),
 		tlscfg.MaybeWithDiskCA(c.CaFilepath, tlscfg.ForClient),
 		tlscfg.MaybeWithDiskKeyPair(c.CertFilepath, c.KeyFilepath),
 		tlscfg.WithOverride(func(cfg *tls.Config) error {
@@ -65,7 +66,7 @@ func (c *TLS) TLSConfig(overrides ...func(cfg *tls.Config) error) (*tls.Config, 
 		return nil, err
 	}
 
-	return tlspkg.ApplyTLSPolicy(tlsconfig), nil
+	return tlsconfig, nil
 }
 
 // TLSConfigWithReloader returns the TLS Config from the configured parameters
@@ -77,6 +78,7 @@ func (c *TLS) TLSConfigWithReloader(ctx context.Context, logger *slog.Logger, ho
 	}
 
 	opts := []tlscfg.Opt{
+		tlscfg.WithOverride(applyTLSPolicy),
 		tlscfg.WithOverride(func(cfg *tls.Config) error {
 			cfg.InsecureSkipVerify = c.InsecureSkipTLSVerify
 			return nil
@@ -113,7 +115,13 @@ func (c *TLS) TLSConfigWithReloader(ctx context.Context, logger *slog.Logger, ho
 		return nil, err
 	}
 
-	return tlspkg.ApplyTLSPolicy(tlsconfig), nil
+	return tlsconfig, nil
+}
+
+// applyTLSPolicy runs first, so the overrides of a caller can still change the policy values.
+func applyTLSPolicy(cfg *tls.Config) error {
+	tlspkg.ApplyTLSPolicy(cfg)
+	return nil
 }
 
 // RegisterFlags for all sensitive Kafka TLS configs

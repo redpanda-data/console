@@ -33,6 +33,7 @@ import (
 	"github.com/redpanda-data/console/backend/pkg/proto"
 	schemacache "github.com/redpanda-data/console/backend/pkg/schema"
 	"github.com/redpanda-data/console/backend/pkg/serde"
+	tlspkg "github.com/redpanda-data/console/backend/pkg/tls"
 )
 
 var _ Servicer = (*Service)(nil)
@@ -152,7 +153,7 @@ func (s *Service) Start(ctx context.Context) error {
 	}
 
 	if err := s.testKafkaConnectivity(ctx); err != nil {
-		return fmt.Errorf("failed to test kafka connectivity: %w", err)
+		return fmt.Errorf("failed to test kafka connectivity: %w", tlspkg.WithPolicyHint(err))
 	}
 
 	return nil

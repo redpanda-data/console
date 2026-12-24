@@ -27,7 +27,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/redpanda-data/console/backend/pkg/config"
-	tlspkg "github.com/redpanda-data/console/backend/pkg/tls"
 )
 
 // Client is a wrapper around the Buf Schema Registry API for fetching protobuf descriptors.
@@ -83,8 +82,7 @@ func NewClient(cfg config.BSR, logger *slog.Logger) (*Client, error) {
 
 	// Create HTTP client with timeout
 	httpClient := &http.Client{
-		Timeout:   30 * time.Second,
-		Transport: tlspkg.NewHTTPTransport(),
+		Timeout: 30 * time.Second,
 	}
 
 	// Create Connect client with bearer token interceptor
