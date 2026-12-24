@@ -9,7 +9,6 @@
  * by the Apache License, Version 2.0
  */
 
-import { ConnectError } from '@connectrpc/connect';
 import { Link } from '@tanstack/react-router';
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon } from 'components/icons';
 import { Alert, AlertDescription } from 'components/redpanda-ui/components/alert';
@@ -20,32 +19,25 @@ import {
   DataTableColumnHeader,
 } from 'components/redpanda-ui/components/data-table';
 import { RefreshCcw } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
+import { useCallback, useMemo, useState } from 'react';
+import { showToast } from 'utils/toast.utils';
 
 import { openDeleteModal } from './modals';
 import { PipelineStatus } from './pipelines-list';
 import { cpuToTasks } from './tasks';
-import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
+import { useLogMessages } from '../../../hooks/use-log-messages';
 import {
   type Pipeline,
   type Pipeline_Resources,
   Pipeline_State,
 } from '../../../protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import { appGlobal } from '../../../state/app-global';
-import {
-  api,
-  createMessageSearch,
-  type MessageSearch,
-  type MessageSearchRequest,
-  pipelinesApi,
-} from '../../../state/backend-api';
+import { api, pipelinesApi } from '../../../state/backend-api';
 import type { TopicMessage } from '../../../state/rest-interfaces';
-import { PartitionOffsetOrigin } from '../../../state/ui';
-import { sanitizeString } from '../../../utils/filter-helper';
 import { isFilterMatch } from '../../../utils/message-table-helpers';
 import { DefaultSkeleton, quickTable, TimestampDisplay } from '../../../utils/tsx-utils';
-import { decodeURIComponentPercents, delay, encodeBase64 } from '../../../utils/utils';
+import { decodeURIComponentPercents, delay } from '../../../utils/utils';
+import { LogsError } from '../../misc/logs-error';
 import PageContent from '../../misc/page-content';
 import PipelinesYamlEditor from '../../misc/pipelines-yaml-editor';
 import { SearchInput } from '../../misc/search-input';
@@ -263,91 +255,12 @@ const LOGS_TABLE_OPTIONS = {
   getRowId: (message: TopicMessage) => `${message.partitionID}-${message.offset}`,
 };
 
-/**
- * Streams the last hours of the pipeline's log messages, re-running the search when `refresh` is
- * called, and loads a message's full content on demand.
- */
 const PIPELINE_LOGS_TOPIC = '__redpanda.connect.logs';
-
-function usePipelineLogMessages(pipelineId: string) {
-  const [logState, setLogState] = useState<{ messages: TopicMessage[]; isComplete: boolean }>({
-    messages: [],
-    isComplete: false,
-  });
-  const searchRef = useRef<MessageSearch | null>(null);
-  const [refreshCount, setRefreshCount] = useState(0);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional to force message search to re-run when pipeline.id and refreshCount changes
-  useEffect(() => {
-    searchRef.current?.stopSearch();
-    const search = createMessageSearch();
-    searchRef.current = search;
-    queueMicrotask(() => setLogState({ messages: [], isComplete: false }));
-    executeMessageSearch(search, PIPELINE_LOGS_TOPIC, pipelineId).finally(() => {
-      setLogState({ messages: [...search.messages], isComplete: true });
-    });
-    return () => {
-      search.stopSearch();
-    };
-  }, [refreshCount, pipelineId]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const search = searchRef.current;
-      if (search) {
-        setLogState((prev) => {
-          if (prev.messages.length === search.messages.length) {
-            return prev;
-          }
-          return { ...prev, messages: [...search.messages] };
-        });
-      }
-    }, 200);
-    return () => clearInterval(interval);
-  }, []);
-
-  const loadLargeMessage = useCallback(async (partitionID: number, offset: number) => {
-    const search = createMessageSearch();
-    const searchReq: MessageSearchRequest = {
-      filterInterpreterCode: '',
-      maxResults: 1,
-      partitionId: partitionID,
-      startOffset: offset,
-      startTimestamp: 0,
-      topicName: searchRef.current?.searchRequest?.topicName ?? '',
-      includeRawPayload: true,
-      ignoreSizeLimit: true,
-      keyDeserializer: PayloadEncoding.UNSPECIFIED,
-      valueDeserializer: PayloadEncoding.UNSPECIFIED,
-    };
-    const loadedMessages = await search.startSearch(searchReq);
-
-    if (loadedMessages && loadedMessages.length === 1) {
-      setLogState((prev) => {
-        const idx = prev.messages.findIndex((x) => x.partitionID === partitionID && x.offset === offset);
-        if (idx === -1) {
-          return prev;
-        }
-        const updated = [...prev.messages];
-        updated[idx] = loadedMessages[0];
-        return { ...prev, messages: updated };
-      });
-    } else {
-      throw new Error("LoadLargeMessage: Couldn't load the message content, the response was empty");
-    }
-  }, []);
-
-  return {
-    ...logState,
-    loadLargeMessage,
-    refresh: () => setRefreshCount((c) => c + 1),
-  };
-}
 
 export const LogsTab = ({ pipeline }: { pipeline: Pipeline }) => {
   const topic = api.topics?.first((x) => x.topicName === PIPELINE_LOGS_TOPIC);
 
-  const { messages, isComplete, loadLargeMessage, refresh } = usePipelineLogMessages(pipeline.id);
+  const { messages, isComplete, error, loadLargeMessage, refresh } = useLogMessages(PIPELINE_LOGS_TOPIC, pipeline.id);
   const [logsQuickSearch, setLogsQuickSearch] = useState('');
 
   const isCompactTopic = topic ? topic.cleanupPolicy.includes('compact') : false;
@@ -421,6 +334,7 @@ export const LogsTab = ({ pipeline }: { pipeline: Pipeline }) => {
   return (
     <>
       <div className="my-4">The logs below are for the last five hours.</div>
+      <LogsError message={error} />
 
       <Section className="min-w-[800px] overflow-y-auto">
         <div className="mb-6 flex items-center justify-between gap-2">
@@ -430,7 +344,7 @@ export const LogsTab = ({ pipeline }: { pipeline: Pipeline }) => {
             placeholder="Search..."
             value={logsQuickSearch}
           />
-          <Button onClick={refresh} size="icon" variant="ghost">
+          <Button aria-label="Refresh logs" onClick={refresh} size="icon" variant="ghost">
             <RefreshCcw />
           </Button>
         </div>
@@ -453,39 +367,6 @@ export const LogsTab = ({ pipeline }: { pipeline: Pipeline }) => {
     </>
   );
 };
-
-function executeMessageSearch(search: MessageSearch, topicName: string, pipelineId: string) {
-  const filterCode: string = `return key == "${pipelineId}";`;
-
-  const lastXHours = 5;
-  const startTime = new Date();
-  startTime.setHours(startTime.getHours() - lastXHours);
-
-  const request = {
-    topicName,
-    partitionId: -1,
-
-    startOffset: PartitionOffsetOrigin.Timestamp,
-    startTimestamp: startTime.getTime(),
-    maxResults: 1000,
-    filterInterpreterCode: encodeBase64(sanitizeString(filterCode)),
-    includeRawPayload: false,
-
-    keyDeserializer: PayloadEncoding.UNSPECIFIED,
-    valueDeserializer: PayloadEncoding.UNSPECIFIED,
-  } as MessageSearchRequest;
-
-  try {
-    return search.startSearch(request);
-  } catch (error) {
-    const connectError = ConnectError.from(error);
-    showToast({
-      status: 'error',
-      title: formatToastErrorMessageGRPC({ error: connectError, action: 'search', entity: 'pipeline logs' }),
-    });
-    return Promise.resolve([]);
-  }
-}
 
 export const PipelineResources = (p: { resources?: Pipeline_Resources }) => {
   const r = p.resources;

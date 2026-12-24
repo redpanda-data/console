@@ -5,9 +5,17 @@ import { act, render, screen } from 'test-utils';
 import KafkaConnectorDetails from './connector-details';
 import { type MessageSearchRequest, useApiStore } from '../../../state/backend-api';
 import { ConnectClusterStore } from '../../../state/connect/state';
-import type { ClusterConnectorInfo, ClusterConnectors, Topic, TopicMessage } from '../../../state/rest-interfaces';
+import type {
+  ClusterConnectorInfo,
+  ClusterConnectors,
+  Payload,
+  Topic,
+  TopicMessage,
+} from '../../../state/rest-interfaces';
+import { CompressionType } from '../../../state/rest-interfaces';
+import { decodeBase64 } from '../../../utils/utils';
 
-/** Every log search the page started, in order; each stays open until stopped, like the real stream. */
+/** Every search the page started, in order; each stays open until stopped or finished, like the real stream. */
 const { logSearches } = rs.hoisted(() => ({ logSearches: [] as FakeLogSearch[] }));
 
 rs.mock('../../../state/backend-api', () => ({
@@ -18,16 +26,18 @@ rs.mock('../../../state/backend-api', () => ({
 type FakeLogSearch = ReturnType<typeof createFakeLogSearch>;
 
 function createFakeLogSearch() {
+  const { promise, resolve, reject } = Promise.withResolvers<TopicMessage[]>();
   const search = {
     messages: [] as TopicMessage[],
     searchRequest: null as MessageSearchRequest | null,
     startSearch: rs.fn((request: MessageSearchRequest) => {
       search.searchRequest = request;
-      return new Promise<TopicMessage[]>(() => {
-        // stays open until stopped
-      });
+      return promise;
     }),
-    stopSearch: rs.fn(),
+    // A stopped stream still resolves, with what it had read so far.
+    stopSearch: rs.fn(() => resolve(search.messages)),
+    fail: (message: string) => reject(new Error(message)),
+    finish: (messages: TopicMessage[]) => resolve(messages),
   };
   logSearches.push(search);
   return search;
@@ -39,8 +49,31 @@ function lastLogFilter() {
   if (!request) {
     throw new Error('No log search was started');
   }
-  return atob(request.filterInterpreterCode);
+  return decodeBase64(request.filterInterpreterCode);
 }
+
+const textPayload = (text: string): Payload => ({
+  payload: text,
+  isPayloadNull: false,
+  encoding: 'text',
+  schemaId: 0,
+  size: text.length,
+});
+
+const logRecord = (value: Payload): TopicMessage => ({
+  partitionID: 0,
+  offset: 7,
+  timestamp: 1_700_000_000_000,
+  compression: CompressionType.Uncompressed,
+  isTransactional: false,
+  headers: [],
+  key: textPayload('example'),
+  value,
+  valueJson: JSON.stringify(value.payload),
+  valueBinHexPreview: '',
+  keyJson: '"example"',
+  keyBinHexPreview: '',
+});
 
 const connectorNamed = (name: string): ClusterConnectorInfo => ({
   name,
@@ -59,7 +92,7 @@ const connectorNamed = (name: string): ClusterConnectorInfo => ({
 
 /** A cluster store that has already loaded `example` and `other`. */
 class LoadedConnectClusterStore extends ConnectClusterStore {
-  private readonly remoteConnectors = [connectorNamed('example'), connectorNamed('other')];
+  private readonly remoteConnectors = ['example', 'other', '東京 "orders"'].map(connectorNamed);
 
   constructor() {
     super('cluster');
@@ -141,4 +174,51 @@ test('refreshing the logs stops the running search and starts a new one', async 
   expect(logSearches.at(-1)).not.toBe(firstSearch);
   expect(firstSearch?.stopSearch).toHaveBeenCalled();
   expect(lastLogFilter()).toBe('return key == "example";');
+});
+
+test('a stopped log search finishing late does not end the one that replaced it', async () => {
+  const user = userEvent.setup();
+  await openExampleLogs(user);
+
+  await user.click(screen.getByRole('button', { name: 'Refresh logs' }));
+
+  expect(logSearches[0].stopSearch).toHaveBeenCalled();
+  expect(screen.queryByText('No messages')).not.toBeInTheDocument();
+});
+
+/** Expands a record the stream sent truncated, and loads it in full. */
+async function loadLargeRecord(user: ReturnType<typeof userEvent.setup>) {
+  logSearches[0].messages.push(logRecord({ ...textPayload(''), isPayloadTooLarge: true }));
+  await user.click(await screen.findByRole('button', { name: 'Expand row' }));
+  await user.click(screen.getByTestId('load-anyway-button'));
+  await act(() => logSearches[1].finish([logRecord(textPayload('the whole stack trace'))]));
+  expect(screen.queryByTestId('load-anyway-button')).not.toBeInTheDocument();
+}
+
+test('says that the log search failed instead of only showing an empty table', async () => {
+  const user = userEvent.setup();
+  await openExampleLogs(user);
+
+  act(() => logSearches.at(-1)?.fail('broker unavailable'));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load logsbroker unavailable');
+});
+
+test('a large log record stays loaded after "Load anyway"', async () => {
+  const user = userEvent.setup();
+  await openExampleLogs(user);
+  await loadLargeRecord(user);
+
+  // The next record re-renders the table from the stream, which still holds the truncated one.
+  logSearches[0].messages.push({ ...logRecord(textPayload('a later record')), offset: 8 });
+  expect(await screen.findByText(/a later record/)).toBeInTheDocument();
+  expect(screen.queryByTestId('load-anyway-button')).not.toBeInTheDocument();
+});
+
+test('asks for the logs of a connector whose name has quotes and non-Latin characters', async () => {
+  const user = userEvent.setup();
+  render(<KafkaConnectorDetails clusterName="cluster" connector='東京 "orders"' matchedPath="/" />);
+  await user.click(await screen.findByRole('tab', { name: 'Logs' }));
+
+  expect(lastLogFilter()).toBe('return key == "東京 \\"orders\\"";');
 });

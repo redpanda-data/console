@@ -23,16 +23,17 @@ rs.mock('../../../state/backend-api', () => ({
 type FakeLogSearch = ReturnType<typeof createFakeLogSearch>;
 
 function createFakeLogSearch() {
+  const { promise, resolve, reject } = Promise.withResolvers<TopicMessage[]>();
   const search = {
     messages: [] as TopicMessage[],
     searchRequest: null as MessageSearchRequest | null,
     startSearch: rs.fn((request: MessageSearchRequest) => {
       search.searchRequest = request;
-      return new Promise<TopicMessage[]>(() => {
-        // stays open until stopped
-      });
+      return promise;
     }),
-    stopSearch: rs.fn(),
+    // A stopped stream still resolves, with what it had read so far.
+    stopSearch: rs.fn(() => resolve(search.messages)),
+    fail: (message: string) => reject(new Error(message)),
   };
   logSearches.push(search);
   return search;
@@ -137,4 +138,14 @@ test('refreshing the logs stops the running search and starts a new one', async 
   expect(logSearches.at(-1)).not.toBe(firstSearch);
   expect(firstSearch?.stopSearch).toHaveBeenCalled();
   expect(lastLogFilter()).toBe('return key == "example";');
+  expect(screen.queryByText('No messages')).not.toBeInTheDocument();
+});
+
+test('says that the log search failed instead of only showing an empty table', async () => {
+  const user = userEvent.setup();
+  await openExampleLogs(user);
+
+  act(() => logSearches.at(-1)?.fail('broker unavailable'));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load logsbroker unavailable');
 });
