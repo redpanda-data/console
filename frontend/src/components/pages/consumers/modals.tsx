@@ -1046,8 +1046,9 @@ function assignNewOffset(offsets: GroupOffset[], newOffset: number) {
 
 function shiftOffsets(offsets: GroupOffset[], shiftBy: number) {
   for (const x of offsets) {
-    if (x.offset) {
-      x.newOffset = x.offset + shiftBy;
+    if (typeof x.offset === 'number') {
+      // Kafka reads -1 as "latest" and -2 as "earliest", so a shift must stop at 0.
+      x.newOffset = Math.max(0, x.offset + shiftBy);
     }
   }
 }
