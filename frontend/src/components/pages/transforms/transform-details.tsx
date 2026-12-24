@@ -44,6 +44,8 @@ import { ExpandedMessage } from '../topics/Tab.Messages/message-display/expanded
 import { MessagePreview } from '../topics/Tab.Messages/message-display/message-preview';
 
 class TransformDetails extends PageComponent<{ transformName: string }> {
+  private isOnPage = false;
+
   initPage(p: PageInitHelper): void {
     const transformName = decodeURIComponentPercents(this.props.transformName);
     p.title = transformName;
@@ -57,8 +59,23 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
     appGlobal.onRefresh = () => this.refreshData(true);
   }
 
+  componentDidMount() {
+    super.componentDidMount();
+    this.isOnPage = true;
+  }
+
+  componentWillUnmount() {
+    super.componentWillUnmount();
+    this.isOnPage = false;
+  }
+
   refreshData(force: boolean) {
     transformsApi.refreshTransforms(force);
+  }
+
+  /** The user can move on to another page, or another transform, while a request runs. */
+  isShowing(transformName: string) {
+    return this.isOnPage && decodeURIComponentPercents(this.props.transformName) === transformName;
   }
 
   render() {
@@ -92,6 +109,10 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
                       title: 'Transform deleted',
                     });
                     transformsApi.refreshTransforms(true);
+                    // This page has nothing left to show. Replace it so Back does not return here.
+                    if (this.isShowing(transformName)) {
+                      appGlobal.historyReplace('/transforms');
+                    }
                   })
                   .catch((err) => {
                     showToast({
