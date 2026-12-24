@@ -36,11 +36,12 @@ import { PAYLOAD_ENCODING_LABELS } from '../messages/constants';
 const COLUMN_ORDER: DataColumnKey[] = ['timestamp', 'partitionID', 'offset', 'key', 'value', 'keySize', 'valueSize'];
 
 // A copied payload drops its normalized form, and its raw bytes become a plain array for JSON.
-function preparePayloadForCopy(payload: Payload) {
-  payload.normalizedPayload = undefined;
-  if (payload.rawBytes) {
-    payload.rawBytes = Array.from(payload.rawBytes) as Uint8Array & number[];
-  }
+function payloadForCopy(payload: Payload) {
+  return {
+    ...payload,
+    normalizedPayload: undefined,
+    rawBytes: payload.rawBytes && Array.from(payload.rawBytes),
+  };
 }
 
 function getMessageAsString(value: string | TopicMessage): string {
@@ -50,17 +51,13 @@ function getMessageAsString(value: string | TopicMessage): string {
 
   const obj = {
     ...value,
+    key: value.key && payloadForCopy(value.key),
+    value: value.value && payloadForCopy(value.value),
     keyBinHexPreview: undefined,
     valueBinHexPreview: undefined,
     keyJson: undefined,
     valueJson: undefined,
-  } as Partial<TopicMessage>;
-  if (obj.key) {
-    preparePayloadForCopy(obj.key);
-  }
-  if (obj.value) {
-    preparePayloadForCopy(obj.value);
-  }
+  };
 
   return JSON.stringify(obj, null, 4);
 }
