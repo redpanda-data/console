@@ -12,6 +12,7 @@ package api
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -42,7 +43,7 @@ func originsCheckFunc(allowedOrigins []string) func(r *http.Request) bool {
 
 		// Check if it matches any other of the allowed origins
 		for _, allowedOrigin := range allowedOrigins {
-			isEqual := equalASCIIFold(allowedOrigin, origin)
+			isEqual := equalASCIIFold(strings.TrimSpace(allowedOrigin), origin)
 			if isEqual {
 				return true
 			}
