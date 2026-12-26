@@ -227,4 +227,7 @@ type AdminAPIClient interface {
 	SingleKeyConfig(ctx context.Context, key string) (rpadmin.Config, error)
 
 	IcebergService(opts ...connect.ClientOption) adminv2connect.IcebergServiceClient
+
+	// FeaturesService returns a client for the FeaturesService of the Admin API V2.
+	FeaturesService(opts ...connect.ClientOption) adminv2connect.FeaturesServiceClient
 }
