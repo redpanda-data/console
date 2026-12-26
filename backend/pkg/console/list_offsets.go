@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
@@ -159,7 +160,7 @@ func (s *Service) listOffsets(ctx context.Context, kafkaCl *kgo.Client, topicPar
 					PartitionID: p.Partition,
 					Offset:      p.Offset,
 					Timestamp:   p.Timestamp,
-					Error:       errorToString(err),
+					Error:       errorToString(kerr.ErrorForCode(p.ErrorCode)),
 				}
 			}
 			partitionsByTopic[topic.Topic] = partitions

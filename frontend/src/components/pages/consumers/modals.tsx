@@ -1115,9 +1115,9 @@ function createEditRequest(offsets: GroupOffset[]): EditConsumerGroupOffsetsTopi
       return x;
     }
 
-    // from timestamp
+    // from timestamp; a failed lookup carries offset -1, which would move the group to the latest offset
     if (x && typeof x === 'object' && 'offset' in x) {
-      return x.offset;
+      return x.error ? undefined : x.offset;
     }
   };
 

@@ -494,14 +494,23 @@ async function deleteRecordsByTimestamp(
   { partitionOption, specifiedPartition }: WizardState
 ): Promise<DeleteRecordsResponse> {
   const [topicOffsets] = await api.getTopicOffsetsByTimestamp([topicName], timestamp);
-  const pairs = (topicOffsets?.partitions ?? []).flatMap(({ partitionId, offset }) =>
-    partitionOption === 'allPartitions' || partitionId === specifiedPartition ? [{ partitionId, offset }] : []
+  const selected = (topicOffsets?.partitions ?? []).filter(
+    ({ partitionId }) => partitionOption === 'allPartitions' || partitionId === specifiedPartition
   );
 
-  if (pairs.length === 0) {
+  if (selected.length === 0) {
     throw new Error('No partition offset was specified. Contact your administrator.');
   }
-  return api.deleteTopicRecordsFromMultiplePartitionOffsetPairs(topicName, pairs);
+  // A failed lookup carries offset -1, which the delete request reads as "every record".
+  const failed = selected.filter(({ error }) => !!error);
+  if (failed.length > 0) {
+    const reasons = failed.map(({ partitionId, error }) => `partition ${partitionId}: ${error}`).join('; ');
+    throw new Error(`No records were deleted because the offset lookup failed for ${reasons}`);
+  }
+  return api.deleteTopicRecordsFromMultiplePartitionOffsetPairs(
+    topicName,
+    selected.map(({ partitionId, offset }) => ({ partitionId, offset }))
+  );
 }
 
 function requestRecordDeletion(topicName: string, state: WizardState): Promise<DeleteRecordsResponse> {

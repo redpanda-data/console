@@ -96,6 +96,29 @@ describe('the DeleteRecordsModal', () => {
       expect(screen.getByRole('button', { name: 'Ok' })).toBeEnabled();
     });
 
+    test('deletes nothing when the lookup failed for one partition', async () => {
+      const deleteRequests: string[] = [];
+      const user = await openOffsetStep((url, init) => {
+        if (init?.method === 'DELETE') {
+          deleteRequests.push(url);
+        }
+        // Offset -1 asks the delete request for every record in the partition.
+        const failed = { partitionId: 1, offset: -1, timestamp: 1, error: 'broker 2 is unavailable' };
+        return Response.json({
+          topicOffsets: [
+            { topicName: 'test_topic', partitions: [{ partitionId: 0, offset: 4, timestamp: 1 }, failed] },
+          ],
+        });
+      });
+      await user.click(screen.getByText('Timestamp'));
+      await user.type(screen.getByPlaceholderText('Enter unix timestamp'), '1{Enter}');
+
+      await user.click(screen.getByRole('button', { name: 'Delete Records' }));
+
+      expect(await screen.findByText(/No records were deleted.*partition 1: broker 2 is unavailable/)).toBeVisible();
+      expect(deleteRequests).toEqual([]);
+    });
+
     test('says why the delete request itself failed', async () => {
       const user = await openOffsetStep(() =>
         Response.json({ statusCode: 503, message: 'no controller' }, { status: 503 })

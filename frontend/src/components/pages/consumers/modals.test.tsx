@@ -150,6 +150,38 @@ describe('editOffsetsModal', () => {
     expect(await screen.findByRole('group', { name: 'Timestamp' })).toBeVisible();
   });
 
+  test('leaves a partition alone when its timestamp lookup failed', async () => {
+    const user = userEvent.setup();
+    const editConsumerGroupOffsets = rs.fn(() => Promise.resolve([]));
+    useApiStore.setState({
+      editConsumerGroupOffsets,
+      refreshConsumerGroup: rs.fn(() => Promise.resolve()),
+      getTopicOffsetsByTimestamp: () =>
+        Promise.resolve([
+          {
+            topicName: 'orders',
+            partitions: [
+              { partitionId: 0, offset: 4, timestamp: 1, error: undefined },
+              // -1 without the error would mean "no newer record", which resets to the latest offset.
+              { partitionId: 1, offset: -1, timestamp: -1, error: 'broker 2 is unavailable' },
+            ],
+          },
+        ]),
+    });
+    renderModal();
+    await chooseStrategy(user, 'Specific Time');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(await screen.findByText('broker 2 is unavailable')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() =>
+      expect(editConsumerGroupOffsets).toHaveBeenCalledWith('test-group', [
+        { topicName: 'orders', partitions: [{ partitionId: 0, offset: 4 }] },
+      ])
+    );
+  });
+
   test('labels the copy mode radios', async () => {
     const user = userEvent.setup();
     renderModal();
