@@ -346,7 +346,7 @@
         }
       }
     },
-    // React Doctor checks every export in a changed file, and this one needs splitting first (#2723).
+    // React Doctor checks every export in a changed file, and this one has five that need to move out first.
     {
       "includes": ["src/components/pages/rp-connect/pipeline/pipeline-flow-canvas.tsx"],
       "linter": {
