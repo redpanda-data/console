@@ -18,8 +18,7 @@ import { api, brokerMap } from '../../state/backend-api';
 import type { Broker, Partition } from '../../state/rest-interfaces';
 
 type BrokerListProps =
-  | { brokerIds: number[]; addedIds?: number[]; removedIds?: number[]; leaderId?: number }
-  | { partition: Partition };
+  { brokerIds: number[]; addedIds?: number[]; removedIds?: number[]; leaderId?: number } | { partition: Partition };
 
 export class BrokerList extends Component<BrokerListProps> {
   constructor(p: BrokerListProps) {

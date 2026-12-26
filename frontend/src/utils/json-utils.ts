@@ -14,16 +14,7 @@ export type JsonValue = string | number | boolean | null | undefined | JsonValue
 export type JsonObject = { [key: string]: JsonValue };
 
 export type DataType =
-  | 'string'
-  | 'number'
-  | 'bigint'
-  | 'boolean'
-  | 'symbol'
-  | 'undefined'
-  | 'object'
-  | 'function'
-  | 'array'
-  | 'null';
+  'string' | 'number' | 'bigint' | 'boolean' | 'symbol' | 'undefined' | 'object' | 'function' | 'array' | 'null';
 
 const seen = new Set();
 // Serialize object to json, handling reference loops gracefully

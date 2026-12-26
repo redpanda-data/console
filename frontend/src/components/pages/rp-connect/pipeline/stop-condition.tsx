@@ -161,7 +161,7 @@ const ModeOption = ({
       <Label className={cn('items-start', disabled ? 'cursor-not-allowed' : 'cursor-pointer')} htmlFor={id}>
         {/* mr-0.5 widens the label's gap to line the text up with the fields below. */}
         <RadioGroupItem
-          aria-describedby={description ? `${id}-description` : undefined}
+          aria-describedby={description === undefined ? undefined : `${id}-description`}
           aria-label={title}
           className="mt-0.5 mr-0.5"
           disabled={disabled}
@@ -170,11 +170,11 @@ const ModeOption = ({
         />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-body leading-tight font-medium">{title}</span>
-          {description ? (
+          {description === undefined ? null : (
             <span className="text-body-sm font-normal text-muted-foreground" id={`${id}-description`}>
               {description}
             </span>
-          ) : null}
+          )}
         </span>
       </Label>
       {selected && children ? (

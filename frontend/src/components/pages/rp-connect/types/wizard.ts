@@ -37,9 +37,7 @@ export type BaseStepRef<T> = {
 };
 
 export type UserStepSubmissionData =
-  | AddUserFormData
-  | ServiceAccountSubmissionData
-  | ExistingServiceAccountSubmissionData;
+  AddUserFormData | ServiceAccountSubmissionData | ExistingServiceAccountSubmissionData;
 
 // User step-specific submission result
 export type UserStepSubmissionResult = {

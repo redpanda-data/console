@@ -24,8 +24,7 @@ export type SuggestionAction =
   | { type: 'open-js'; code?: string; name?: string };
 
 export type SuggestionItem =
-  | { kind: 'header'; label: string }
-  | { kind: 'item'; label: string; sub?: string; action: SuggestionAction };
+  { kind: 'header'; label: string } | { kind: 'item'; label: string; sub?: string; action: SuggestionAction };
 
 export type RecentSearch = { label: string; action: SuggestionAction };
 
