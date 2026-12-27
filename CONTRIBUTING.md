@@ -38,7 +38,7 @@ the first time you submit a pull request to the project.
 
 Prerequisites that should be installed before proceeding:
 
-- Latest Node.js v22 and Bun 1.4.4
+- Latest Node.js v22 and Bun 1.5.0
 - Latest Go version
 - Docker (required to start a local redpanda cluster)
 

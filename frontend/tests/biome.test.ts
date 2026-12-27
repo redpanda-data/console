@@ -176,7 +176,7 @@ test('accepts awaited, returned and rejection-handled promises', () => {
 
 function expectNoRuleDiagnostics(result: ReturnType<typeof lint>, rules: string[]) {
   const diagnostics = result.stdout.toString() + result.stderr.toString();
-  expect([0, 1]).toContain(result.exitCode);
+  expect(result.exitCode).toBeOneOf([0, 1]);
   expect(diagnostics).not.toContain('configuration ━');
   expect(diagnostics).not.toContain(' parse ━');
   for (const rule of rules) {
