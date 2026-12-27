@@ -11,11 +11,11 @@
 
 import { ElementTooltip } from 'components/misc/element-tooltip';
 import { InlineCode } from 'components/redpanda-ui/components/typography';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import { ConfigPage } from './dynamic-ui/components';
 import { appGlobal } from '../../../state/app-global';
-import { api, createMessageSearch, type MessageSearch, type MessageSearchRequest } from '../../../state/backend-api';
+import { api } from '../../../state/backend-api';
 import { ConnectClusterStore, type Property } from '../../../state/connect/state';
 import {
   type ClusterConnectorInfo,
@@ -53,10 +53,10 @@ import { cn } from 'components/redpanda-ui/lib/utils';
 
 import { getConnectorFriendlyName } from './connector-box-card';
 import { ConfirmModal, NotConfigured, statusColors, TaskState } from './helper';
-import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
-import { PartitionOffsetOrigin } from '../../../state/ui';
-import { sanitizeString } from '../../../utils/filter-helper';
-import { delay, encodeBase64, titleCase } from '../../../utils/utils';
+import { useLogMessages } from '../../../hooks/use-log-messages';
+import { isFilterMatch } from '../../../utils/message-table-helpers';
+import { delay, titleCase } from '../../../utils/utils';
+import { LogsError } from '../../misc/logs-error';
 import PageContent from '../../misc/page-content';
 import Section from '../../misc/section';
 import Tabs from '../../misc/tabs/tabs';
@@ -330,12 +330,11 @@ const ConnectorConfirmModals = ({
       }}
       content={(c) => (
         <>
-          {connectClusterStore.validateConnectorState(connectorName, ['RUNNING']) ? 'Pause' : 'Resume'} connector{' '}
-          <strong>{c.name}</strong>?
+          {c.state === 'RUNNING' ? 'Pause' : 'Resume'} connector <strong>{c.name}</strong>?
         </>
       )}
       onOk={async (c) => {
-        if (connectClusterStore.validateConnectorState(connectorName, ['RUNNING'])) {
+        if (c.state === 'RUNNING') {
           await api.pauseConnector(clusterName, c.name);
         } else {
           await api.resumeConnector(clusterName, c.name);
@@ -344,9 +343,9 @@ const ConnectorConfirmModals = ({
         await refreshData(true);
       }}
       successMessage={(c) => (
+        // `c` is the connector as it was when the dialog opened. The refreshed state can lag behind the request.
         <>
-          {connectClusterStore.validateConnectorState(connectorName, ['RUNNING']) ? 'Resumed' : 'Paused'} connector{' '}
-          <strong>{c.name}</strong>
+          {c.state === 'RUNNING' ? 'Paused' : 'Resumed'} connector <strong>{c.name}</strong>
         </>
       )}
       target={() => $state.pausingConnector}
@@ -736,103 +735,6 @@ const NoEditPermissionTooltip = ({
   );
 };
 
-type ConnectorLogs = {
-  messages: TopicMessage[];
-  isComplete: boolean;
-  loadLargeMessage: (partitionID: number, offset: number) => Promise<void>;
-  refresh: () => void;
-};
-
-type ConnectorLogState = { messages: TopicMessage[]; isComplete: boolean };
-
-const EMPTY_CONNECTOR_LOGS: ConnectorLogState = { messages: [], isComplete: false };
-
-// Stops the running log search and starts a fresh one for `connectorName`.
-function restartConnectorLogSearch(
-  searchRef: React.RefObject<MessageSearch | null>,
-  connectorName: string,
-  setLogState: React.Dispatch<React.SetStateAction<ConnectorLogState>>
-) {
-  searchRef.current?.stopSearch();
-  const search = createMessageSearch();
-  searchRef.current = search;
-  executeMessageSearch(search, LOGS_TOPIC_NAME, connectorName)
-    .catch((x) => {
-      // biome-ignore lint/suspicious/noConsole: intentional console usage
-      console.error('error loading connector logs', x);
-    })
-    .finally(() => {
-      setLogState({ messages: [...search.messages], isComplete: true });
-    });
-}
-
-// Streams the connector's log messages from the logs topic, restarting for another connector or on refresh.
-function useConnectorLogs(connectorName: string): ConnectorLogs {
-  const [logState, setLogState] = useState<ConnectorLogState>(EMPTY_CONNECTOR_LOGS);
-  const searchRef = useRef<MessageSearch | null>(null);
-
-  useEffect(() => {
-    queueMicrotask(() => setLogState(EMPTY_CONNECTOR_LOGS));
-    restartConnectorLogSearch(searchRef, connectorName, setLogState);
-    return () => {
-      // `refresh` may have replaced the search this run started, so stop whichever is current.
-      searchRef.current?.stopSearch();
-    };
-  }, [connectorName]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const search = searchRef.current;
-      if (search) {
-        setLogState((prev) => ({ ...prev, messages: [...search.messages] }));
-      }
-    }, 200);
-    return () => clearInterval(interval);
-  }, []);
-
-  const loadLargeMessage = async (partitionID: number, offset: number) => {
-    const search = createMessageSearch();
-    const searchReq: MessageSearchRequest = {
-      filterInterpreterCode: '',
-      maxResults: 1,
-      partitionId: partitionID,
-      startOffset: offset,
-      startTimestamp: 0,
-      topicName: searchRef.current?.searchRequest?.topicName ?? LOGS_TOPIC_NAME,
-      includeRawPayload: true,
-      ignoreSizeLimit: true,
-      keyDeserializer: PayloadEncoding.UNSPECIFIED,
-      valueDeserializer: PayloadEncoding.UNSPECIFIED,
-    };
-    const result = await search.startSearch(searchReq);
-
-    if (result && result.length === 1) {
-      setLogState((prev) => {
-        const updated = [...prev.messages];
-        const idx = updated.findIndex((x) => x.partitionID === partitionID && x.offset === offset);
-        if (idx > -1) {
-          updated[idx] = result[0];
-        }
-        return { ...prev, messages: updated };
-      });
-    } else {
-      // biome-ignore lint/suspicious/noConsole: intentional console usage
-      console.error('LoadLargeMessage: messages response is empty', { result });
-      throw new Error("LoadLargeMessage: Couldn't load the message content, the response was empty");
-    }
-  };
-
-  return {
-    messages: logState.messages,
-    isComplete: logState.isComplete,
-    loadLargeMessage,
-    refresh: () => {
-      setLogState(EMPTY_CONNECTOR_LOGS);
-      restartConnectorLogSearch(searchRef, connectorName, setLogState);
-    },
-  };
-}
-
 function useLogMessageColumns(topic: Topic | undefined): DataTableColumnDef<TopicMessage>[] {
   // Memoised: a new columns array per render makes the table re-create every header and cell, which
   // this tab would do every 200 ms while logs stream (the sort menu could never stay open).
@@ -897,7 +799,7 @@ const LogsTab = (p: {
   connector: ClusterConnectorInfo;
 }) => {
   const topic = api.topics?.first((x) => x.topicName === LOGS_TOPIC_NAME);
-  const { messages, isComplete, loadLargeMessage, refresh } = useConnectorLogs(p.connector.name);
+  const { messages, isComplete, error, loadLargeMessage, refresh } = useLogMessages(LOGS_TOPIC_NAME, p.connector.name);
   const [logsQuickSearch, setLogsQuickSearch] = useState('');
   const messageTableColumns = useLogMessageColumns(topic);
 
@@ -910,7 +812,8 @@ const LogsTab = (p: {
 
   return (
     <>
-      <div className="my-4">The logs below are for the last three hours.</div>
+      <div className="my-4">The logs below are for the last five hours.</div>
+      <LogsError message={error} />
 
       <Section className="min-w-[800px]">
         <div className="mb-6 flex">
@@ -945,52 +848,3 @@ const LogsTab = (p: {
     </>
   );
 };
-
-function isFilterMatch(str: string, m: TopicMessage) {
-  const lowerStr = str.toLowerCase();
-  if (m.offset.toString().toLowerCase().includes(lowerStr)) {
-    return true;
-  }
-  if (m.keyJson?.toLowerCase().includes(lowerStr)) {
-    return true;
-  }
-  if (m.valueJson?.toLowerCase().includes(lowerStr)) {
-    return true;
-  }
-  return false;
-}
-
-function executeMessageSearch(search: MessageSearch, topicName: string, connectorKey: string) {
-  const filterCode: string = `return key == "${connectorKey}";`;
-
-  const lastXHours = 5;
-  const startTime = new Date();
-  startTime.setHours(startTime.getHours() - lastXHours);
-
-  const request = {
-    topicName,
-    partitionId: -1,
-
-    startOffset: PartitionOffsetOrigin.Timestamp,
-    startTimestamp: startTime.getTime(),
-    maxResults: 1000,
-    filterInterpreterCode: encodeBase64(sanitizeString(filterCode)),
-    includeRawPayload: false,
-
-    keyDeserializer: PayloadEncoding.UNSPECIFIED,
-    valueDeserializer: PayloadEncoding.UNSPECIFIED,
-  } as MessageSearchRequest;
-
-  try {
-    return search.startSearch(request).catch((err) => {
-      const msg = (err as Error).message ?? String(err);
-      // biome-ignore lint/suspicious/noConsole: intentional console usage
-      console.error(`error in connectorLogsMessageSearch: ${msg}`);
-      return [];
-    });
-  } catch (error: unknown) {
-    // biome-ignore lint/suspicious/noConsole: intentional console usage
-    console.error(`error in connectorLogsMessageSearch: ${(error as Error).message ?? String(error)}`);
-    return Promise.resolve([]);
-  }
-}

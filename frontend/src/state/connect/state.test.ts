@@ -24,7 +24,25 @@ afterAll(() => {
   mockValidateConnectorConfig.mockRestore();
 });
 
-const { ConnectClusterStore, ConnectorPropertiesStore, SecretsStore } = await import('./state');
+const {
+  ConnectClusterStore,
+  ConnectorCreationError,
+  ConnectorPropertiesStore,
+  ConnectorValidationError,
+  SecretCreationError,
+  SecretsStore,
+} = await import('./state');
+
+// The wizard picks its error heading by name, and the production build renames classes like this.
+test.each([
+  { name: 'ConnectorValidationError', ErrorClass: ConnectorValidationError },
+  { name: 'ConnectorCreationError', ErrorClass: ConnectorCreationError },
+  { name: 'SecretCreationError', ErrorClass: SecretCreationError },
+])('$name keeps its name after minification', ({ name, ErrorClass }) => {
+  Object.defineProperty(ErrorClass, 'name', { value: 't' });
+
+  expect(new ErrorClass('rejected').name).toBe(name);
+});
 
 function createMockProperty(overrides: {
   name: string;

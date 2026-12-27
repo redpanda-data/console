@@ -25,7 +25,11 @@ import {
 import { Button } from 'components/redpanda-ui/components/button';
 import { Kbd } from 'components/redpanda-ui/components/kbd';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
-import { extractSecretReferences, getUniqueSecretNames } from 'components/ui/secret/secret-detection';
+import {
+  extractSecretReferences,
+  getUniqueSecretNames,
+  renameSecretReferences,
+} from 'components/ui/secret/secret-detection';
 import { Redo2, TriangleAlert, Undo2 } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import type { ComponentList } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
@@ -773,15 +777,22 @@ function useMissingSecrets(yamlContent: string, isEditing: boolean, onYamlChange
     return referenced.filter((name) => !existingSet.has(name));
   }, [isEditing, secretsResponse, yamlContent, existingSecrets]);
 
+  // A batch renames several secrets before the next render, so each rename builds on the last one.
+  const latestYamlRef = useRef(yamlContent);
+  useEffect(() => {
+    latestYamlRef.current = yamlContent;
+  }, [yamlContent]);
+
   // Rename a missing secret by rewriting references in the YAML (the visual lane has no text editor).
   const handleRenameSecretReferences = useCallback(
     (oldName: string, newName: string) => {
-      const updated = yamlContent.replaceAll(`\${secrets.${oldName}}`, `\${secrets.${newName}}`);
-      if (updated !== yamlContent) {
+      const updated = renameSecretReferences(latestYamlRef.current, oldName, newName);
+      if (updated !== latestYamlRef.current) {
+        latestYamlRef.current = updated;
         onYamlChange(updated);
       }
     },
-    [yamlContent, onYamlChange]
+    [onYamlChange]
   );
 
   return { existingSecrets, missingSecrets, isSecretsDialogOpen, setIsSecretsDialogOpen, handleRenameSecretReferences };

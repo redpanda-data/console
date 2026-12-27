@@ -61,6 +61,7 @@
     "rules": {
       "preset": "recommended",
       "complexity": {
+        "noPlaywrightUselessAwait": "error",
         "useMathMinMax": "error"
       },
       "correctness": {
@@ -81,15 +82,22 @@
         "noExcessiveStatementsPerFunction": "error",
         "noFloatingPromises": { "level": "error", "fix": "none" },
         "noInvalidThis": "error",
+        "noJsonUnsafeValues": "error",
+        "noMisplacedListElements": "error",
         "noMisusedPromises": { "level": "error", "fix": "none" },
+        "noNegationInEqualityCheck": "error",
         "noNestedSwitch": "error",
         "noNestedTemplateLiterals": "error",
+        "noNonScalableViewport": "error",
         "noObjectConstructor": "error",
         "noOctal": "error",
         "noProcessExit": "error",
         "noPromiseExecutorReturn": "error",
+        "noReturnInFinally": "error",
+        "noSelfImport": "error",
         "noTailwindLegacyUtilities": "error",
         "noTailwindRestyledComponents": "error",
+        "noUnsafeIframeSandbox": "error",
         "noUnsafeUnaryMinus": "error",
         "noUselessAssignment": "error",
         "noUselessCall": "error",
@@ -106,8 +114,13 @@
         "useTailwindStaticClassStrings": "error",
         "useUnaryMinus": "error"
       },
+      "security": {
+        "useIframeSandbox": "error"
+      },
       "style": {
         "noDefaultExport": "off",
+        "noPlaywrightElementHandle": "error",
+        "noPlaywrightWaitForSelector": "error",
         "noRestrictedImports": {
           "level": "error",
           "options": {
@@ -145,7 +158,13 @@
         "noFocusedTests": "error",
         "noReactForwardRef": "off",
         "noDeprecatedImports": "error",
-        "noImportCycles": "off"
+        "noImportCycles": "off",
+        "noDuplicateTestHooks": "error",
+        "noIdenticalTestTitle": "error",
+        "noJsxLeakedDollar": "error",
+        "noPlaywrightForceOption": "error",
+        "noPlaywrightPagePause": "error",
+        "noPlaywrightWaitForNavigation": "error"
       }
     }
   },

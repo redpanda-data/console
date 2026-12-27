@@ -26,7 +26,6 @@ import {
 } from '../../protogen/redpanda/api/console/v1alpha1/list_messages_pb';
 import type { TopicMessage } from '../../state/rest-interfaces';
 import { PartitionOffsetOrigin } from '../../state/ui';
-import { sanitizeString } from '../../utils/filter-helper';
 import { convertListMessageData } from '../../utils/message-converters';
 import { encodeBase64 } from '../../utils/utils';
 
@@ -73,7 +72,7 @@ const noop = () => {};
 
 // Serverful clusters filter by pipelineId with a pushdown filter; serverless has none.
 function logsFilterCode(pipelineId: string, serverless: boolean): string {
-  return serverless ? '' : encodeBase64(sanitizeString(`return key == "${pipelineId}";`));
+  return serverless ? '' : encodeBase64(`return key == ${JSON.stringify(pipelineId)};`);
 }
 
 function buildRequest(pipelineId: string, live: boolean, serverless: boolean) {

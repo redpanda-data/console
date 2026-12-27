@@ -874,8 +874,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         : [{ partitionId, offset }];
 
     if (!partitions || partitions.length === 0) {
-      addError(new Error(`Topic ${topicName} doesn't have partitions.`));
-      return;
+      throw new Error(`Topic ${topicName} doesn't have partitions.`);
     }
 
     return get().deleteTopicRecordsFromMultiplePartitionOffsetPairs(topicName, partitions);
@@ -890,8 +889,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
       }));
 
     if (!partitions || partitions.length === 0) {
-      addError(new Error(`Topic ${topicName} doesn't have partitions.`));
-      return;
+      throw new Error(`Topic ${topicName} doesn't have partitions.`);
     }
 
     return get().deleteTopicRecordsFromMultiplePartitionOffsetPairs(topicName, partitions);
@@ -908,7 +906,7 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
         headers: [['Content-Type', 'application/json']],
         body: JSON.stringify({ partitions: pairs }),
       }
-    ).catch(addError);
+    );
   },
 
   refreshPartitions(topics: 'all' | string[] = 'all', force?: boolean): Promise<void> {

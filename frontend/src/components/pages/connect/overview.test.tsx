@@ -12,6 +12,7 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core';
+import userEvent from '@testing-library/user-event';
 import { toast } from 'components/redpanda-ui/components/toast/manager';
 import { config, isEmbedded } from 'config';
 import { ListPipelinesResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/pipeline_pb';
@@ -25,10 +26,10 @@ rs.mock('config', () => ({
   isEmbedded: rs.fn(),
 }));
 
-import KafkaConnectOverview from './overview';
+import KafkaConnectOverview, { TabKafkaConnect } from './overview';
 import { appGlobal } from '../../../state/app-global';
 import { useApiStore } from '../../../state/backend-api';
-import type { KafkaConnectors } from '../../../state/rest-interfaces';
+import { ConnectorState, type KafkaConnectors } from '../../../state/rest-interfaces';
 import { useSupportedFeaturesStore } from '../../../state/supported-features';
 
 const NEW_LIST_CTA = 'Create a pipeline';
@@ -93,6 +94,49 @@ describe('connect overview mount', () => {
       expect(useApiStore.getState().connectConnectors).toEqual({ isConfigured: false, clusters: null })
     );
     expect(toasts).not.toHaveBeenCalledWith(anyToast('error'));
+  });
+
+  it('links each task to its connector', async () => {
+    const connectors: KafkaConnectors = {
+      isConfigured: true,
+      clusters: [
+        {
+          clusterName: 'prod eu',
+          clusterAddress: 'http://connect:8083',
+          clusterInfo: { version: '3.7.0', commit: 'abc', kafka_cluster_id: 'id' },
+          totalConnectors: 1,
+          runningConnectors: 1,
+          allowedActions: undefined,
+          canViewCluster: true,
+          canEditCluster: true,
+          canDeleteCluster: true,
+          connectors: [
+            {
+              name: 'orders/sink',
+              class: 'example.Sink',
+              type: 'sink',
+              topic: 'orders',
+              config: {},
+              state: ConnectorState.Running,
+              status: 'HEALTHY',
+              errors: [],
+              totalTasks: 1,
+              runningTasks: 1,
+              tasks: [{ taskId: 0, state: ConnectorState.Running, workerId: 'worker-1' }],
+              jsonConfig: '{}',
+            },
+          ],
+        },
+      ],
+    };
+    useApiStore.setState({ connectConnectors: connectors, refreshConnectClusters: rs.fn(() => Promise.resolve()) });
+    renderWithFileRoutes(<TabKafkaConnect />, { transport });
+    await userEvent.setup().click(await screen.findByRole('tab', { name: 'Tasks' }));
+
+    expect(await screen.findByRole('link', { name: 'orders/sink' })).toHaveAttribute(
+      'href',
+      '/connect-clusters/prod%20eu/orders%2Fsink'
+    );
   });
 
   it('closes the clusters load-error toast once a refresh gets through', async () => {

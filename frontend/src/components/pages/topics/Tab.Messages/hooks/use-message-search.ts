@@ -20,7 +20,6 @@ import { api, createMessageSearch, type MessageSearchRequest } from '../../../..
 import type { TopicMessage } from '../../../../../state/rest-interfaces';
 import type { FilterEntry } from '../../../../../state/ui';
 import { IsDev } from '../../../../../utils/env';
-import { sanitizeString } from '../../../../../utils/filter-helper';
 import { trimSlidingWindow } from '../../../../../utils/message-table-helpers';
 import { encodeBase64 } from '../../../../../utils/utils';
 import {
@@ -202,7 +201,7 @@ function buildMessageSearchRequest(params: SearchRequestParams): MessageSearchRe
     startTimestamp: params.startTimestamp,
     maxResults,
     pageSize: continuousPaginationEnabled ? maxResults : undefined,
-    filterInterpreterCode: encodeBase64(sanitizeString(filterCode)),
+    filterInterpreterCode: encodeBase64(filterCode),
     includeRawPayload: true,
     keyDeserializer: params.keyDeserializer,
     valueDeserializer: params.valueDeserializer,

@@ -12,7 +12,7 @@
 'use client';
 
 import { create } from '@bufbuild/protobuf';
-import type { ConnectError } from '@connectrpc/connect';
+import { ConnectError } from '@connectrpc/connect';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, AlertDescription, AlertTitle } from 'components/redpanda-ui/components/alert';
 import { Button } from 'components/redpanda-ui/components/button';
@@ -98,11 +98,11 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
   const createdSecretsSet = new Set(createdSecrets.map(normalizeSecretName));
 
   const missingSecretsMap = useMemo(() => {
-    const map = new Map<string, string>(); // normalized -> original
+    const map = new Map<string, string[]>(); // normalized -> every spelling the pipeline uses
     for (const secret of requiredSecrets) {
       const normalized = normalizeSecretName(secret);
       if (!existingSecretsSet.has(normalized) && !createdSecretsSet.has(normalized)) {
-        map.set(normalized, secret);
+        map.set(normalized, [...(map.get(normalized) ?? []), secret]);
       }
     }
     return map;
@@ -126,6 +126,9 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
     },
   });
 
+  // Finishing either form can close the dialog, so the other one waits.
+  const isSubmitting = form.formState.isSubmitting || newSecretForm.formState.isSubmitting;
+
   const handleCreateSecrets = async (data: SecretFormData) => {
     const secretEntries = Object.entries(data).filter(([normalizedSecretName]) => {
       return !(existingSecretsSet.has(normalizedSecretName) || createdSecretsSet.has(normalizedSecretName));
@@ -135,43 +138,45 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
       return;
     }
 
-    const errors: Array<{ secretName: string; error: ConnectError }> = [];
-    const successfulSecrets: string[] = [];
-
-    await Promise.allSettled(
-      secretEntries.map(([normalizedSecretName, { value }]) => {
-        const dataPlaneRequest = create(CreateSecretRequestSchemaDataPlane, {
-          id: normalizedSecretName,
-          secretData: base64ToUInt8Array(encodeBase64(value)),
-          scopes,
-          labels: {},
-        });
-
-        return createSecret(
+    // TanStack Query runs callbacks passed to mutateAsync only for the latest call, so a batch has to
+    // read the settled promises.
+    const results = await Promise.allSettled(
+      secretEntries.map(([normalizedSecretName, { value }]) =>
+        createSecret(
           create(CreateSecretRequestSchema, {
-            request: dataPlaneRequest,
-          }),
-          {
-            onSuccess: () => {
-              successfulSecrets.push(normalizedSecretName);
-
-              // Update editor content if the original name had incorrect casing
-              const originalName = missingSecretsMap.get(normalizedSecretName);
-              if (originalName && originalName !== normalizedSecretName && onUpdateEditorContent) {
-                onUpdateEditorContent(originalName, normalizedSecretName);
-              }
-            },
-            onError: (error) => {
-              errors.push({ secretName: normalizedSecretName, error });
-            },
-          }
-        );
-      })
+            request: create(CreateSecretRequestSchemaDataPlane, {
+              id: normalizedSecretName,
+              secretData: base64ToUInt8Array(encodeBase64(value)),
+              scopes,
+              labels: {},
+            }),
+          })
+        )
+      )
     );
 
-    if (successfulSecrets.length > 0) {
-      setCreatedSecrets((prev) => [...prev, ...successfulSecrets]);
-      onSecretsCreated?.(successfulSecrets);
+    const errors: Array<{ secretName: string; error: ConnectError }> = [];
+    const successfulSecrets: string[] = [];
+    for (const [index, result] of results.entries()) {
+      const [secretName] = secretEntries[index];
+      if (result.status === 'rejected') {
+        errors.push({ secretName, error: ConnectError.from(result.reason) });
+        continue;
+      }
+      successfulSecrets.push(secretName);
+      // The pipeline has to reference the stored, uppercase name.
+      for (const originalName of missingSecretsMap.get(secretName) ?? []) {
+        if (originalName !== secretName) {
+          onUpdateEditorContent?.(originalName, secretName);
+        }
+      }
+    }
+
+    setCreatedSecrets((prev) => [...prev, ...successfulSecrets]);
+
+    // Callers close on this callback, so wait until nothing is left to retry.
+    if (errors.length === 0) {
+      onSecretsCreated?.([...createdSecrets, ...successfulSecrets]);
     }
 
     if (errors.length > 0) {
@@ -272,7 +277,7 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
           );
         })}
 
-        <Button className="w-full" disabled={form.formState.isSubmitting} type="submit" variant="primary">
+        <Button className="w-full" disabled={isSubmitting} type="submit" variant="primary">
           {form.formState.isSubmitting ? (
             <div className="flex items-center gap-2">
               <Spinner />
@@ -352,7 +357,7 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
             )}
           </Field>
 
-          <Button className="w-full" disabled={newSecretForm.formState.isSubmitting} type="submit" variant="primary">
+          <Button className="w-full" disabled={isSubmitting} type="submit" variant="primary">
             {newSecretForm.formState.isSubmitting ? (
               <div className="flex items-center gap-2">
                 <Spinner />

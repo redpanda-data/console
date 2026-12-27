@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core'
 import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { useApiStore } from 'state/backend-api';
-import type { GroupDescription } from 'state/rest-interfaces';
+import type { GroupDescription, Partition } from 'state/rest-interfaces';
 import { aToast, spyOnToasts } from 'test-toasts';
 import { render, screen, waitFor, within } from 'test-utils';
 
@@ -29,13 +29,29 @@ const offsets: GroupOffset[] = [
   { topicName: 'orders', partitionId: 1, offset: 3 },
 ];
 
-function renderModal() {
+const partitionWithRange = (id: number, waterMarkLow: number, hasErrors: boolean): Partition => ({
+  id,
+  partitionError: null,
+  replicas: [],
+  offlineReplicas: null,
+  inSyncReplicas: [],
+  leader: 0,
+  partitionLogDirs: [],
+  waterMarksError: null,
+  waterMarkLow,
+  waterMarkHigh: 50,
+  replicaSize: 0,
+  topicName: 'orders',
+  hasErrors,
+});
+
+function renderModal(groupOffsets = offsets) {
   return render(
     <EditOffsetsModal
       group={group}
       initialPartition={null}
       initialTopic="orders"
-      offsets={offsets}
+      offsets={groupOffsets}
       onClose={() => {
         // no op - test callback
       }}
@@ -95,6 +111,36 @@ describe('editOffsetsModal', () => {
     expect(await screen.findByRole('spinbutton', { name: 'Shift by' })).toBeVisible();
   });
 
+  test.each([
+    { name: 'forward, including from offset 0', shiftBy: '2', expected: ['7', '5', '2'] },
+    // -1 and -2 mean "latest" and "earliest", so a shift must never produce them.
+    { name: 'back, stopping at offset 0', shiftBy: '-4', expected: ['1', '0', '0'] },
+    { name: 'back, stopping at the oldest kept record', shiftBy: '-4', low: 2, expected: ['2', '2', '2'] },
+    { name: 'forward, stopping at the end', shiftBy: '100', expected: ['50', '50', '50'] },
+    // The range is unknown, so only the start is a safe answer for a negative result.
+    {
+      name: 'back to the start when the range failed to load',
+      shiftBy: '-4',
+      hasErrors: true,
+      expected: ['1', '0(Earliest)', '0(Earliest)'],
+    },
+  ])('shifts every partition $name', async ({ shiftBy, low = 0, hasErrors = false, expected }) => {
+    const user = userEvent.setup();
+    useApiStore.setState({
+      topicPartitions: new Map([['orders', [0, 1, 2].map((id) => partitionWithRange(id, low, hasErrors))]]),
+    });
+    renderModal([...offsets, { topicName: 'orders', partitionId: 2, offset: 0 }]);
+    await chooseStrategy(user, 'Shift By');
+    const input = await screen.findByRole('spinbutton', { name: 'Shift by' });
+    await user.clear(input);
+    await user.type(input, shiftBy);
+
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+
+    const rows = (await screen.findAllByRole('row')).slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell').at(-1)?.textContent)).toEqual(expected);
+  });
+
   test('names the timestamp picker group', async () => {
     const user = userEvent.setup();
     renderModal();
@@ -102,6 +148,38 @@ describe('editOffsetsModal', () => {
     await chooseStrategy(user, 'Specific Time');
 
     expect(await screen.findByRole('group', { name: 'Timestamp' })).toBeVisible();
+  });
+
+  test('leaves a partition alone when its timestamp lookup failed', async () => {
+    const user = userEvent.setup();
+    const editConsumerGroupOffsets = rs.fn(() => Promise.resolve([]));
+    useApiStore.setState({
+      editConsumerGroupOffsets,
+      refreshConsumerGroup: rs.fn(() => Promise.resolve()),
+      getTopicOffsetsByTimestamp: () =>
+        Promise.resolve([
+          {
+            topicName: 'orders',
+            partitions: [
+              { partitionId: 0, offset: 4, timestamp: 1, error: undefined },
+              // -1 without the error would mean "no newer record", which resets to the latest offset.
+              { partitionId: 1, offset: -1, timestamp: -1, error: 'broker 2 is unavailable' },
+            ],
+          },
+        ]),
+    });
+    renderModal();
+    await chooseStrategy(user, 'Specific Time');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(await screen.findByText('broker 2 is unavailable')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() =>
+      expect(editConsumerGroupOffsets).toHaveBeenCalledWith('test-group', [
+        { topicName: 'orders', partitions: [{ partitionId: 0, offset: 4 }] },
+      ])
+    );
   });
 
   test('labels the copy mode radios', async () => {
