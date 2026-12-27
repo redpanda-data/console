@@ -58,6 +58,11 @@ describe('topic documentation code', () => {
 
   it.each([
     ['unknown language', '```not-a-language\nfirst\n  second\n```', 'first\n  second'],
+    [
+      'label that starts with a known language',
+      '```ansi-log\n\u001b[31mfirst\u001b[0m\n```',
+      '\u001b[31mfirst\u001b[0m',
+    ],
     ['unlabelled fence', '```\nfirst\n  second\n```', 'first\n  second\n'],
     ['inline code', 'An inline `value <tag>` example.', 'value <tag>'],
   ])('renders %s as readable text', (_name, markdown, expected) => {

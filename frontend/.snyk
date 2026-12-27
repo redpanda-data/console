@@ -127,7 +127,7 @@ ignore:
   SNYK-JS-PICOMATCH-23050693:
     - ultracite@8.0.2 > fast-glob@3.3.3 > micromatch@4.0.8 > picomatch@2.3.2:
         reason: >-
-          No published fix. File discovery in rsbuild.config.ts, tanstack-router.config.ts, rstest.config.integration.ts and rstest.config.federation.ts operates on repository-owned paths and patterns, not an access-control boundary for external filenames. Reassess before using these globs to authorize or filter untrusted files.
+          No published fix. The Ultracite command line uses it to find the tsconfig files of this repository. The result does not decide who may read a file. Reassess before using these globs to authorize or filter untrusted files.
         expires: 2027-03-22T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
     - "@rsbuild/plugin-sass@2.0.1 > sass-embedded@1.100.0 > sass-embedded-all-unknown@1.100.0 > sass@1.100.0 > @parcel/watcher@2.5.1 > micromatch@4.0.8 > picomatch@2.3.2":
