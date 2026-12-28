@@ -15,8 +15,8 @@ import {
 import { resendPasswordSetupEmail } from 'protogen/redpanda/api/console/v1alpha1/signup-SignupService_connectquery';
 import { connectQueryWrapper } from 'test-utils';
 
+import { claimFromSignup } from './claim-from-signup';
 import { ClaimLicenseStep, DEFAULT_CLAIM_URL } from './claim-license-step';
-import { claimFromSignup } from './register-modal';
 
 const CLAIM_URL = 'https://cloud.redpanda.com/try-enterprise/license?cluster_id=c1&platform=1&email=jane%40acme.com';
 
