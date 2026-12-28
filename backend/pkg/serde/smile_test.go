@@ -56,6 +56,17 @@ func TestSmileSerde_DeserializePayload(t *testing.T) {
 			},
 		},
 		{
+			// go-smile panicked on this payload.
+			name: "Smile header without a value",
+			record: &kgo.Record{
+				Value: []byte(":)\n\x03"),
+			},
+			payloadType: PayloadTypeValue,
+			validationFunc: func(t *testing.T, _ RecordPayload, err error) {
+				assert.ErrorContains(t, err, "no value")
+			},
+		},
+		{
 			name: "Invalid Smile",
 			record: &kgo.Record{
 				Value: []byte(`this is no valid Smile`),
