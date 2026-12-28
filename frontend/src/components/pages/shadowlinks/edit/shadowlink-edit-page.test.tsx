@@ -57,26 +57,27 @@ rs.mock('config', () => {
   };
 });
 
-// Mock toast notifications
-rs.mock('sonner', () => ({
-  toast: {
-    success: rs.fn(),
-    error: rs.fn(),
-  },
-}));
-
 const SHADOW_LINK_NAME = 'test-shadow-link';
+
+// Set by a test to keep a successful save from loading the details route.
+let stubNavigate: ReturnType<typeof rs.fn> | undefined;
 
 rs.mock('@tanstack/react-router', () => {
   const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
   return {
     ...actual,
     useParams: () => ({ name: SHADOW_LINK_NAME }),
+    useNavigate: () => {
+      const navigate = actual.useNavigate();
+      return stubNavigate ?? navigate;
+    },
   };
 });
 
+import { toast } from 'components/redpanda-ui/components/toast/manager';
 import { useEditShadowLink } from 'react-query/api/shadowlink';
 import { useSupportedFeaturesStore } from 'state/supported-features';
+import { aToast, spyOnToasts } from 'test-toasts';
 import { renderWithFileRoutes } from 'test-utils';
 
 import { buildDefaultFormValues } from '../mappers/dataplane';
@@ -283,7 +284,11 @@ const testCases: TestCase[] = [
   },
 ];
 
-const mockEditHook = (mockUpdateShadowLink: ReturnType<typeof rs.fn>, mockShadowLink: ShadowLink) => {
+const mockEditHook = (
+  mockUpdateShadowLink: ReturnType<typeof rs.fn>,
+  mockShadowLink: ShadowLink,
+  dataplaneUpdate: { isSuccess?: boolean; isError?: boolean; error?: Error | null } = {}
+) => {
   rs.mocked(useEditShadowLink).mockReturnValue({
     formValues: buildDefaultFormValues(mockShadowLink),
     isLoading: false,
@@ -297,6 +302,7 @@ const mockEditHook = (mockUpdateShadowLink: ReturnType<typeof rs.fn>, mockShadow
       isError: false,
       error: null,
       reset: rs.fn(),
+      ...dataplaneUpdate,
     } as any,
     controlplaneUpdate: {
       isPending: false,
@@ -345,11 +351,14 @@ const replaceInputValue = async (user: ReturnType<typeof userEvent.setup>, input
   await user.type(input, value);
 };
 
+const toasts = spyOnToasts();
+
 describe('the ShadowLinkEditPage', () => {
   const mockUpdateShadowLink = rs.fn();
 
   beforeEach(() => {
     rs.clearAllMocks();
+    stubNavigate = undefined;
     mockUpdateShadowLink.mockImplementation((_request) => Promise.resolve({}));
     // The SR and role sync feature gates default to closed; api-mode tests seed SR open.
     useSupportedFeaturesStore.setState({
@@ -471,6 +480,26 @@ describe('the ShadowLinkEditPage', () => {
       expect(mockUpdateShadowLink).not.toHaveBeenCalled();
     });
 
+    test('a valid save closes the validation summary toast', async () => {
+      const closedToasts = rs.spyOn(toast, 'close');
+      const { user } = await renderApiModeSyncBehavior();
+
+      await user.click(screen.getByText('Save'));
+      await waitFor(() => {
+        expect(toasts).toHaveBeenCalledWith(aToast('error', 'Found 1 validation error'));
+      });
+      expect(closedToasts).not.toHaveBeenCalled();
+
+      await user.type(screen.getByTestId('sr-basic-password-input'), 'retyped-secret');
+      await user.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockUpdateShadowLink).toHaveBeenCalledTimes(1);
+      });
+      expect(closedToasts).toHaveBeenCalledWith('shadowlink-validation-errors');
+      closedToasts.mockRestore();
+    });
+
     test('keeps the read-only card for an api-mode link when the gate is closed', async () => {
       const user = userEvent.setup();
       const mockShadowLink = createApiModeShadowLink();
@@ -498,6 +527,40 @@ describe('the ShadowLinkEditPage', () => {
 
       // Only the topic change goes out; the untouched SR slice emits no mask.
       expect(updateRequest.updateMask?.paths).toEqual(['configurations.topic_metadata_sync_options']);
+    });
+  });
+
+  describe('update feedback', () => {
+    const UPDATE_FAILED_TOAST_ID = `shadowlink-update-failed-${SHADOW_LINK_NAME}`;
+
+    test('a failed save reports under the link-scoped toast id', async () => {
+      const mockShadowLink = createMockShadowLink();
+      mockEditHook(mockUpdateShadowLink, mockShadowLink, { isError: true, error: new Error('broker unavailable') });
+      renderEditPage(mockShadowLink);
+
+      await waitFor(() => {
+        expect(toasts).toHaveBeenCalledWith(
+          aToast('error', 'Shadow link update failed', {
+            id: UPDATE_FAILED_TOAST_ID,
+            description: 'broker unavailable',
+          })
+        );
+      });
+    });
+
+    test('a successful save closes the failure toast', async () => {
+      const closedToasts = rs.spyOn(toast, 'close');
+      stubNavigate = rs.fn(() => Promise.resolve());
+      const mockShadowLink = createMockShadowLink();
+      mockEditHook(mockUpdateShadowLink, mockShadowLink, { isSuccess: true });
+      renderEditPage(mockShadowLink);
+
+      await waitFor(() => {
+        expect(toasts).toHaveBeenCalledWith(aToast('success', 'Shadow link updated'));
+      });
+      expect(closedToasts).toHaveBeenCalledWith(UPDATE_FAILED_TOAST_ID);
+      expect(stubNavigate).toHaveBeenCalledWith({ to: `/shadowlinks/${SHADOW_LINK_NAME}` });
+      closedToasts.mockRestore();
     });
   });
 });

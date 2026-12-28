@@ -13,8 +13,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { SortingState } from '@tanstack/react-table';
 import { ChevronLeftIcon, ChevronRightIcon, SkipIcon, TrashIcon, WarningIcon } from 'components/icons';
 import { Component, type ReactNode, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { columnMeta, readColumnMeta } from 'utils/data-table-column-meta';
+import { showToast } from 'utils/toast.utils';
 
 import { withProgressToast } from './with-progress-toast';
 import { appGlobal } from '../../../state/app-global';
@@ -447,8 +447,11 @@ export class EditOffsetsModal extends Component<{
   async loadOffsetsForTimestamp(requiredTopics: string[], selectedOffsets: GroupOffset[]) {
     let offsetsForTimestamp: TopicOffset[];
     try {
-      offsetsForTimestamp = await withProgressToast('Fetching offsets for timestamp', () =>
-        api.getTopicOffsetsByTimestamp(requiredTopics, this.state.timestampUtcMs)
+      // The error modal below reports a failure.
+      offsetsForTimestamp = await withProgressToast(
+        'Fetching offsets for timestamp',
+        () => api.getTopicOffsetsByTimestamp(requiredTopics, this.state.timestampUtcMs),
+        null
       );
     } catch (err) {
       showErrorModal(
@@ -557,7 +560,7 @@ export class EditOffsetsModal extends Component<{
         // in order to know earliest/latest offsets
         const topics = this.props.group.topicOffsets.map((x) => x.topic).distinct();
         api.refreshPartitions(topics, true).catch((error: unknown) => {
-          toast.error('Failed to load partition offsets', { description: String(error) });
+          showToast({ status: 'error', title: 'Failed to load partition offsets', description: String(error) });
         });
 
         // reset settings
@@ -584,7 +587,8 @@ export class EditOffsetsModal extends Component<{
 
     this.setState({ isApplyingEdit: true });
     try {
-      await withProgressToast('Applying offsets', () => applyOffsetEdit(group.groupId, topics));
+      // The error modal below reports a failure.
+      await withProgressToast('Applying offsets', () => applyOffsetEdit(group.groupId, topics), null);
     } catch (err) {
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error('failed to apply offset edit', err);
@@ -904,7 +908,7 @@ const useDeleteOffsets = ({
       api.refreshConsumerGroups(true);
       // Caught here so a failed refresh can't replace the delete's own outcome or escape the click.
       await queryClient.invalidateQueries({ queryKey: ['consumer-groups'] }).catch((error: unknown) => {
-        toast.error('Failed to refresh consumer groups', { description: String(error) });
+        showToast({ status: 'error', title: 'Failed to refresh consumer groups', description: String(error) });
       });
     }
   };

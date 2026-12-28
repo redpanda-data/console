@@ -45,3 +45,38 @@ export async function produceToPartition(topic: string, partition: number, value
   );
   return stdout;
 }
+
+/**
+ * Execute RPK command in the Redpanda container with `stdin` as its input.
+ * @param command - The RPK command to execute (without 'rpk' prefix)
+ */
+export async function execRpkWithStdin(command: string, stdin: string, variantName = 'console'): Promise<string> {
+  const containerId = getRedpandaContainerId(variantName);
+  const run = execAsync(`docker exec -i ${containerId} rpk ${command} ${SASL_FLAGS}`);
+  run.child.stdin?.end(stdin);
+  const { stdout } = await run;
+  return stdout;
+}
+
+/** A record as hex text, so the test controls every byte. */
+export type HexRecord = {
+  /** Plain text without spaces. */
+  key: string;
+  /** Hex text. */
+  value: string;
+  /** Header name to hex value. */
+  headers?: Record<string, string>;
+};
+
+/** Produce one record with exact value and header bytes. */
+export async function produceHexRecord(topic: string, record: HexRecord, variantName = 'console') {
+  const headers = Object.entries(record.headers ?? {});
+  const headerText = headers.map(([name, value]) => `${name}=${value} `).join('');
+  const headerFormat = headers.length > 0 ? `%H{${headers.length}}%h{%k=%v{hex} }` : '';
+  const format = `${headerFormat}%k %v{hex}\\n`;
+  return await execRpkWithStdin(
+    `topic produce ${topic} -f '${format}'`,
+    `${headerText}${record.key} ${record.value}\n`,
+    variantName
+  );
+}

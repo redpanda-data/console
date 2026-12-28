@@ -17,7 +17,8 @@ import (
 	"fmt"
 
 	"github.com/twmb/franz-go/pkg/kgo"
-	"github.com/zencoder/go-smile/smile"
+
+	"github.com/redpanda-data/console/backend/pkg/smile"
 )
 
 var _ Serde = (*SmileSerde)(nil)
@@ -44,7 +45,7 @@ func (SmileSerde) DeserializePayload(_ context.Context, record *kgo.Record, payl
 		return &RecordPayload{}, errors.New("first bytes indicate this it not valid Smile format")
 	}
 
-	obj, err := smile.DecodeToObject(payload)
+	obj, err := smile.Decode(payload)
 	if err != nil {
 		return &RecordPayload{}, fmt.Errorf("failed to decode Smile payload: %w", err)
 	}
@@ -64,7 +65,5 @@ func (SmileSerde) DeserializePayload(_ context.Context, record *kgo.Record, payl
 // SerializeObject serializes data into binary format ready for writing to Kafka as a record.
 // This is not supported for this type for now.
 func (SmileSerde) SerializeObject(_ context.Context, _ any, _ PayloadType, _ ...SerdeOpt) ([]byte, error) {
-	// go-smile does not support encoding yet
-	// https://github.com/zencoder/go-smile
 	return nil, errors.New("serializing for smile data format is not implemented")
 }

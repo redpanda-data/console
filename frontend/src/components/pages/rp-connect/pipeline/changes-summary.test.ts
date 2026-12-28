@@ -9,6 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
+import { config as appConfig } from 'config';
 import { Pipeline_State } from 'protogen/redpanda/api/dataplane/v1/pipeline_pb';
 
 import {
@@ -156,13 +157,24 @@ describe('summarizeSettingsChanges', () => {
   });
 
   it('names egress gateways it can look up, and shows the ID of any it cannot', () => {
-    const [change] = summarizeSettingsChanges(
-      { egressGatewayIds: ['gw-a'] },
-      { egressGatewayIds: ['gw-a', 'gw-gone'] },
-      new Map([['gw-a', 'preprod-pl']])
-    );
+    const wasServerless = appConfig.isServerless;
+    try {
+      for (const [isServerless, label] of [
+        [true, 'Egress gateways'],
+        [false, 'Egress connections'],
+      ] as const) {
+        appConfig.isServerless = isServerless;
+        const [change] = summarizeSettingsChanges(
+          { egressGatewayIds: ['gw-a'] },
+          { egressGatewayIds: ['gw-a', 'gw-gone'] },
+          new Map([['gw-a', 'preprod-pl']])
+        );
 
-    expect(change).toMatchObject({ label: 'Egress gateways', from: 'preprod-pl', to: 'preprod-pl, gw-gone' });
+        expect(change).toMatchObject({ label, from: 'preprod-pl', to: 'preprod-pl, gw-gone' });
+      }
+    } finally {
+      appConfig.isServerless = wasServerless;
+    }
   });
 });
 

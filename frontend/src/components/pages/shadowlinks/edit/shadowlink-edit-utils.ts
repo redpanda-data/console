@@ -43,6 +43,7 @@ import {
   TLSSettingsSchema,
 } from 'protogen/redpanda/core/common/v1/tls_pb';
 
+import { compareCodeUnits } from '../../../../utils/string';
 import type { FormValues } from '../create/model';
 import { AUTH_METHOD, TLS_MODE } from '../create/model';
 import { buildSchemaRegistrySyncOptions } from '../create/schema-registry-request';
@@ -86,8 +87,8 @@ export const arraysEqual = (a: string[], b: string[]): boolean => {
   }
 
   // Sort both arrays and compare element by element
-  const sortedA = [...a].sort();
-  const sortedB = [...b].sort();
+  const sortedA = a.toSorted(compareCodeUnits);
+  const sortedB = b.toSorted(compareCodeUnits);
 
   return sortedA.every((val, idx) => val === sortedB[idx]);
 };

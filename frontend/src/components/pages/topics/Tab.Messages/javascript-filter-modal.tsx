@@ -84,8 +84,9 @@ const JavascriptFilterModal: FC<{
                 <ListItem>
                   Available params are <InlineCode>offset</InlineCode>, <InlineCode>partitionID</InlineCode> (number),{' '}
                   <InlineCode>key</InlineCode> (any), <InlineCode>value</InlineCode> (any),{' '}
-                  <InlineCode>headers</InlineCode> (object), <InlineCode>keySchemaID</InlineCode> (number) and{' '}
-                  <InlineCode>valueSchemaID</InlineCode> (number).
+                  <InlineCode>headers</InlineCode> (object), <InlineCode>keySchemaID</InlineCode> (number),{' '}
+                  <InlineCode>valueSchemaID</InlineCode> (number), <InlineCode>keySchemaGUID</InlineCode> (string) and{' '}
+                  <InlineCode>valueSchemaGUID</InlineCode> (string, empty without a GUID).
                 </ListItem>
                 <ListItem>Multiple active filters are combined with 'and'.</ListItem>
               </List>

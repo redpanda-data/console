@@ -13,6 +13,7 @@ import { parse as parseYaml } from 'yaml';
 
 import { CONNECT_CONFIG_FIXTURES } from './connect-config-fixtures';
 import { describe, expect, test } from 'bun:test';
+import { compareCodeUnits } from '../../utils/string';
 import { type PipelineEndStatus, summarizePipelineEndYaml } from '../pages/rp-connect/utils/input-end-behavior';
 import { parsePipelineFlowTree } from '../pages/rp-connect/utils/pipeline-flow-parser';
 import { localStopConditionLintHints } from '../pages/rp-connect/utils/pipeline-lint';
@@ -56,7 +57,7 @@ describe('the Connect config fixtures', () => {
 
   test('each stop-condition fixture ends as it says', () => {
     const tagged = CONNECT_CONFIG_FIXTURES.filter((f) => f.tags.includes('stops')).map((f) => f.id);
-    expect(tagged.sort()).toEqual(Object.keys(EXPECTED_END).sort());
+    expect(tagged.toSorted(compareCodeUnits)).toEqual(Object.keys(EXPECTED_END).toSorted(compareCodeUnits));
     for (const [id, status] of Object.entries(EXPECTED_END)) {
       expect([id, summarizePipelineEndYaml(yamlOf(id)).status]).toEqual([id, status]);
     }

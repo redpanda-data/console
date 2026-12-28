@@ -88,8 +88,9 @@ export const JsFilterDialog = ({ filter, seedCode, seedName, onClose, onSave }: 
             <InlineCode>return true</InlineCode> allows messages, <InlineCode>return false</InlineCode> discards them.
             Available params: <InlineCode>offset</InlineCode>, <InlineCode>partitionID</InlineCode>,{' '}
             <InlineCode>key</InlineCode>, <InlineCode>value</InlineCode>, <InlineCode>headers</InlineCode>,{' '}
-            <InlineCode>keySchemaID</InlineCode>, <InlineCode>valueSchemaID</InlineCode>. Multiple active filters are
-            combined with <InlineCode>and</InlineCode>.
+            <InlineCode>keySchemaID</InlineCode>, <InlineCode>valueSchemaID</InlineCode>,{' '}
+            <InlineCode>keySchemaGUID</InlineCode>, <InlineCode>valueSchemaGUID</InlineCode>. Multiple active filters
+            are combined with <InlineCode>and</InlineCode>.
           </div>
 
           <div className="flex flex-col gap-1.5">

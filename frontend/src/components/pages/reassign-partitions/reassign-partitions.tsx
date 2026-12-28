@@ -54,6 +54,7 @@ import { uiSettings } from '../../../state/ui';
 import { animProps } from '../../../utils/animation-props';
 import { IsDev } from '../../../utils/env';
 import { clone, toJson } from '../../../utils/json-utils';
+import { compareCodeUnits } from '../../../utils/string';
 import { DefaultSkeleton } from '../../../utils/tsx-utils';
 import { scrollTo, scrollToTop } from '../../../utils/utils';
 import { FeatureLicenseNotification } from '../../license/feature-license-notification';
@@ -894,7 +895,7 @@ function throttledTopicNames(
   const newThrottledTopics = topicDescriptions
     .filter((t) => t.configEntries.any((x) => Boolean(x.value)))
     .map((t) => t.topicName)
-    .sort();
+    .sort(compareCodeUnits);
 
   // Filter topics that are still being reassigned
   return newThrottledTopics.filter((t) => !topicsInProgress.includes(t));

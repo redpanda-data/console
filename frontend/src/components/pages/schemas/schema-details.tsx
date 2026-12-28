@@ -16,7 +16,8 @@ import { useClusterFenceGuard } from 'components/cluster-fence/use-cluster-fence
 import { EditIcon } from 'components/icons';
 import { Alert, AlertDescription, AlertTitle } from 'components/redpanda-ui/components/alert';
 import { Button } from 'components/redpanda-ui/components/button';
-import { DynamicCodeBlock } from 'components/redpanda-ui/components/code-block-dynamic';
+import { SimpleCodeBlock } from 'components/redpanda-ui/components/code-block';
+import { CopyButton } from 'components/redpanda-ui/components/copy-button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from 'components/redpanda-ui/components/empty';
 import { Label } from 'components/redpanda-ui/components/label';
 import { Separator } from 'components/redpanda-ui/components/separator';
@@ -29,7 +30,7 @@ import { hoverableWhenDisabled } from 'components/ui/disabled-reason-tooltip';
 const routeApi = getRouteApi('/schema-registry/subjects/$subjectName/');
 
 import React, { useEffect, useId, useState } from 'react';
-import { toast } from 'sonner';
+import { showToast } from 'utils/toast.utils';
 
 import { DeleteDialog, PermanentDeleteDialog } from './modals';
 import { parseSubjectContext } from './schema-context-utils';
@@ -56,7 +57,7 @@ import { SmallStat } from '../../misc/small-stat';
 
 // These navigations run detached from effects and mutation callbacks, so report a failure instead of dropping it.
 function reportNavigationError(error: unknown) {
-  toast.error('Failed to navigate', { description: String(error) });
+  showToast({ status: 'error', title: 'Failed to navigate', description: String(error) });
 }
 
 // A `version` search param that names a specific version, else null ("latest" or missing).
@@ -146,13 +147,15 @@ function useSubjectDeletion(subjectNameRaw: string) {
       { subjectName: subjectNameRaw, permanent },
       {
         onSuccess: () => {
-          toast.success(permanent ? 'Subject permanently deleted' : 'Subject soft-deleted');
+          showToast({ status: 'success', title: permanent ? 'Subject permanently deleted' : 'Subject soft-deleted' });
           if (permanent) {
             navigate({ to: '/schema-registry' }).catch(reportNavigationError);
           }
         },
         onError: (err) => {
-          toast.error(permanent ? 'Failed to permanently delete subject' : 'Failed to soft-delete subject', {
+          showToast({
+            status: 'error',
+            title: permanent ? 'Failed to permanently delete subject' : 'Failed to soft-delete subject',
             description: String(err),
           });
         },
@@ -392,7 +395,9 @@ function useMissingVersionRedirect({
   const navigate = useNavigate({ from: '/schema-registry/subjects/$subjectName/' });
   useEffect(() => {
     if (versionNumber && !requestedVersionExists) {
-      toast.warning(`Version ${versionNumber} not found`, {
+      showToast({
+        status: 'warning',
+        title: `Version ${versionNumber} not found`,
         description: `Showing version ${fallbackVersion} instead`,
       });
       navigate({ search: { version: String(fallbackVersion) }, replace: true }).catch(reportNavigationError);
@@ -442,7 +447,7 @@ function useSchemaVersionActions(
       { subjectName: subjectData.name, version: schema.version, permanent: true },
       {
         onSuccess: async () => {
-          toast.success('Schema version permanently deleted');
+          showToast({ status: 'success', title: 'Schema version permanently deleted' });
 
           // Invalidate and refetch to get updated details
           await queryClient.invalidateQueries({
@@ -462,7 +467,11 @@ function useSchemaVersionActions(
           }
         },
         onError: (err) => {
-          toast.error('Failed to permanently delete schema version', { description: String(err) });
+          showToast({
+            status: 'error',
+            title: 'Failed to permanently delete schema version',
+            description: String(err),
+          });
         },
       }
     );
@@ -478,7 +487,9 @@ function useSchemaVersionActions(
       },
       {
         onSuccess: (result) => {
-          toast.success(`Schema ${subjectData.name} ${schema.version} has been recovered`, {
+          showToast({
+            status: 'success',
+            title: `Schema ${subjectData.name} ${schema.version} has been recovered`,
             description: `Schema ID: ${result.id}`,
           });
 
@@ -490,7 +501,9 @@ function useSchemaVersionActions(
           }).catch(reportNavigationError);
         },
         onError: (err) => {
-          toast.error(`Failed to recover schema ${subjectData.name} ${schema.version}`, {
+          showToast({
+            status: 'error',
+            title: `Failed to recover schema ${subjectData.name} ${schema.version}`,
             description: String(err),
           });
         },
@@ -503,10 +516,14 @@ function useSchemaVersionActions(
       { subjectName: subjectData.name, version: schema.version, permanent: false },
       {
         onSuccess: () => {
-          toast.success('Schema version deleted', { description: 'You can recover or permanently delete it.' });
+          showToast({
+            status: 'success',
+            title: 'Schema version deleted',
+            description: 'You can recover or permanently delete it.',
+          });
         },
         onError: (err) => {
-          toast.error('Failed to delete schema version', { description: String(err) });
+          showToast({ status: 'error', title: 'Failed to delete schema version', description: String(err) });
         },
       }
     );
@@ -530,6 +547,26 @@ const SubjectDefinition = (p: { subject: SchemaRegistrySubjectDetails }) => {
       setSelectedVersion={setSelectedVersion}
       subjectData={p.subject}
     />
+  );
+};
+
+// The GUID of a schema is the same in every context. A registry without schema
+// GUIDs reports none.
+const SchemaGuid = ({ guid, testId }: { guid: string | undefined; testId: string }) => {
+  if (!guid) {
+    return null;
+  }
+  return (
+    <div className="ml-4 flex min-h-9 min-w-0 items-center gap-1" data-testid={testId}>
+      <span>GUID:</span>
+      <span className="font-mono text-sm break-all">{guid}</span>
+      <Tooltip>
+        <TooltipTrigger
+          render={<CopyButton aria-label="Copy schema GUID" content={guid} size="icon" variant="ghost" />}
+        />
+        <TooltipContent side="top">Copy schema GUID</TooltipContent>
+      </Tooltip>
+    </div>
   );
 };
 
@@ -559,7 +596,7 @@ const SubjectVersionDefinition = ({
       {/* Left Side */}
       <div className="flex min-w-0 grow flex-col gap-4">
         {/* Version Select / Delete / Recover */}
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={versionSelectId}>Version</Label>
             <div className="w-[200px]">
@@ -579,9 +616,10 @@ const SubjectVersionDefinition = ({
               />
             </div>
           </div>
-          <div className="ml-4 flex h-9 items-center" data-testid="schema-definition-schema-id">
+          <div className="ml-4 flex h-9 items-center whitespace-nowrap" data-testid="schema-definition-schema-id">
             Schema ID: {schema.id}
           </div>
+          <SchemaGuid guid={schema.guid} testId="schema-definition-schema-guid" />
 
           {schema.isSoftDeleted ? (
             <>
@@ -667,10 +705,12 @@ const SubjectVersionDefinition = ({
         )}
 
         {/* Code Block */}
-        <DynamicCodeBlock
+        <SimpleCodeBlock
+          className="my-4"
           code={getFormattedSchemaText(schema)}
-          lang={schemaTypeToCodeBlockLanguage(schema.type)}
+          language={schemaTypeToCodeBlockLanguage(schema.type)}
           testId="schema-definition-code-block"
+          width="full"
         />
       </div>
       {/* References Box */}
@@ -742,7 +782,7 @@ const VersionDiff = (p: { subject: SchemaRegistrySubjectDetails }) => {
       {/* Two version selectors */}
       <div className="grid min-w-0 grid-cols-2 gap-4">
         <div className="w-full">
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={selectIdLeft}>Version</Label>
               <div className="w-[200px]">
@@ -764,14 +804,15 @@ const VersionDiff = (p: { subject: SchemaRegistrySubjectDetails }) => {
                 />
               </div>
             </div>
-            <div className="ml-4 flex h-9 items-center" data-testid="schema-diff-schema-id-left">
+            <div className="ml-4 flex h-9 items-center whitespace-nowrap" data-testid="schema-diff-schema-id-left">
               Schema ID: {schemaLeft.id}
             </div>
+            <SchemaGuid guid={schemaLeft.guid} testId="schema-diff-schema-guid-left" />
           </div>
         </div>
 
         <div className="w-full">
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={selectIdRight}>Version</Label>
               <div className="w-[200px]">
@@ -793,9 +834,10 @@ const VersionDiff = (p: { subject: SchemaRegistrySubjectDetails }) => {
                 />
               </div>
             </div>
-            <div className="ml-4 flex h-9 items-center" data-testid="schema-diff-schema-id-right">
+            <div className="ml-4 flex h-9 items-center whitespace-nowrap" data-testid="schema-diff-schema-id-right">
               Schema ID: {schemaRight.id}
             </div>
+            <SchemaGuid guid={schemaRight.guid} testId="schema-diff-schema-guid-right" />
           </div>
         </div>
       </div>

@@ -21,8 +21,8 @@ import { InlineCode, Link } from 'components/redpanda-ui/components/typography';
 import { WaitingRedpanda } from 'components/redpanda-ui/components/waiting-redpanda';
 import { Component, type FunctionComponent, useCallback, useMemo, useState } from 'react';
 import { useKafkaConnectConnectorsQuery } from 'react-query/api/kafka-connect';
-import { toast } from 'sonner';
 import { docsLinks } from 'utils/docs-links';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 import {
   ConnectorClass,
@@ -50,6 +50,8 @@ import { PageComponent, type PageInitHelper } from '../page';
 import { PipelineListPage } from '../rp-connect/pipeline/list';
 import RpConnectPipelinesList from '../rp-connect/pipelines-list';
 import { RedpandaConnectIntro } from '../rp-connect/redpanda-connect-intro';
+
+const CONNECT_CLUSTERS_ERROR_TOAST_ID = 'connect-clusters-load-error';
 
 // Legacy table parity: 50 rows a page, pager only past that. No column-visibility UI, so hiding is off.
 const TABLE_OPTIONS = {
@@ -126,10 +128,19 @@ class KafkaConnectOverview extends PageComponent<{
   }
 
   // HTTP errors land in api.connectConnectorsError; this reports requests that fail outright.
+  // Auto-refresh retries every few seconds: the id keeps one toast up, and a refresh that gets through closes it.
   refreshData() {
-    api.refreshConnectClusters().catch((error: unknown) => {
-      toast.error('Failed to load Kafka Connect clusters', { description: String(error) });
-    });
+    api.refreshConnectClusters().then(
+      () => closeToast(CONNECT_CLUSTERS_ERROR_TOAST_ID),
+      (error: unknown) => {
+        showToast({
+          id: CONNECT_CLUSTERS_ERROR_TOAST_ID,
+          status: 'error',
+          title: 'Failed to load Kafka Connect clusters',
+          description: String(error),
+        });
+      }
+    );
   }
 
   render() {

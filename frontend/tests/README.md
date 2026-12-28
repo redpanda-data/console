@@ -124,7 +124,7 @@ no pixel tolerance or bundle-size assertion was relaxed.
 
 ```sh
 bun run lint:fix
-bun run lint:policy
+bun run lint:oxlint
 bun run type:check
 bun run type:check:tests
 bun run test:coverage

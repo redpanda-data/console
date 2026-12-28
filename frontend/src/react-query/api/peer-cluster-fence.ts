@@ -83,10 +83,10 @@ const isMissingRoute = (error: ConnectError) => error.code === Code.Unimplemente
 /**
  * Answers that won't change by asking again soon read as a fence that can't be shown; the rest throw,
  * so the query retries and keeps the last fence it read. Only the code counts, never the message:
- * Redpanda's wording varies.
+ * Redpanda's wording varies. A cancelled query, as when its page closes, isn't a failed read.
  */
-const settledReading = (error: unknown): ShadowLinkPeerFence => {
-  if (error instanceof PeerFenceReadError) {
+const settledReading = (error: unknown, cancelled = false): ShadowLinkPeerFence => {
+  if (cancelled || error instanceof PeerFenceReadError) {
     throw error;
   }
   if (!(error instanceof ConnectError)) {
@@ -142,8 +142,7 @@ export const readPeerClusterFence = async (
     if (deadline.timedOut()) {
       throw new PeerFenceReadError(`No answer within ${timeoutMs} ms`, { reason: 'timeout', cause: error });
     }
-    // A query that was cancelled, as when its page closes, isn't a failed read.
-    return signal?.aborted ? Promise.reject(error) : settledReading(error);
+    return settledReading(error, signal?.aborted);
   } finally {
     deadline.dispose();
   }

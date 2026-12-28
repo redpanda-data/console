@@ -17,6 +17,7 @@ import {
 } from './topic-settings-store';
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { PayloadEncoding } from '../protogen/redpanda/api/console/v1alpha1/common_pb';
+import { compareCodeUnits } from '../utils/string';
 
 describe('useTopicSettingsStore perTopicSettings cap', () => {
   beforeEach(() => {
@@ -74,7 +75,9 @@ describe('useTopicSettingsStore messages view settings', () => {
     const result = useTopicSettingsStore.getState().getMessageColumns('topic-a');
     expect(result.slice(0, 2)).toEqual(columns);
     // columns absent from the stored value come back so they stay reachable in settings
-    expect(result.map((c) => c.id).sort()).toEqual(DEFAULT_MESSAGE_COLUMNS.map((c) => c.id).sort());
+    expect(result.map((c) => c.id).toSorted(compareCodeUnits)).toEqual(
+      DEFAULT_MESSAGE_COLUMNS.map((c) => c.id).toSorted(compareCodeUnits)
+    );
   });
 
   test('getMessageColumns heals persisted duplicates and restores lost columns', () => {

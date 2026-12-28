@@ -84,6 +84,20 @@ func rpcPublishMessagePayloadOptionsToSerializeInput(po *v1alpha.PublishMessageP
 	return input
 }
 
+// rpcHeadersToKgo keeps empty header values empty. Proto3 leaves empty bytes off the wire, so
+// they arrive as nil, and franz-go writes a nil header value as null.
+func rpcHeadersToKgo(headers []*v1alpha.KafkaRecordHeader) []kgo.RecordHeader {
+	recordHeaders := make([]kgo.RecordHeader, 0, len(headers))
+	for _, h := range headers {
+		value := h.GetValue()
+		if value == nil {
+			value = []byte{}
+		}
+		recordHeaders = append(recordHeaders, kgo.RecordHeader{Key: h.GetKey(), Value: value})
+	}
+	return recordHeaders
+}
+
 func rpcCompressionTypeToKgoCodec(compressionType v1alpha.CompressionType) []kgo.CompressionCodec {
 	switch compressionType {
 	case v1alpha.CompressionType_COMPRESSION_TYPE_UNCOMPRESSED, v1alpha.CompressionType_COMPRESSION_TYPE_UNSPECIFIED:
@@ -98,6 +112,48 @@ func rpcCompressionTypeToKgoCodec(compressionType v1alpha.CompressionType) []kgo
 		return []kgo.CompressionCodec{kgo.ZstdCompression(), kgo.NoCompression()}
 	default:
 		return []kgo.CompressionCodec{kgo.NoCompression()}
+	}
+}
+
+// toProtoRecordPayload maps the decoded key or value of a record.
+func toProtoRecordPayload(payload *serde.RecordPayload) *v1alpha.KafkaRecordPayload {
+	out := &v1alpha.KafkaRecordPayload{
+		OriginalPayload:    payload.OriginalPayload,
+		PayloadSize:        int32(payload.PayloadSizeBytes),
+		NormalizedPayload:  payload.NormalizedPayload,
+		IsPayloadTooLarge:  payload.IsPayloadTooLarge,
+		Encoding:           toProtoEncoding(payload.Encoding),
+		TroubleshootReport: make([]*v1alpha.TroubleshootReport, 0, len(payload.Troubleshooting)),
+		SchemaContext:      payload.SchemaContext,
+		SchemaIdLocation:   toProtoSchemaIDLocation(payload.SchemaIDLocation),
+	}
+
+	if payload.SchemaID != nil {
+		schemaID := int32(*payload.SchemaID)
+		out.SchemaId = &schemaID
+	}
+	if payload.SchemaGUID != "" {
+		out.SchemaGuid = &payload.SchemaGUID
+	}
+
+	for _, ts := range payload.Troubleshooting {
+		out.TroubleshootReport = append(out.TroubleshootReport, &v1alpha.TroubleshootReport{
+			SerdeName: ts.SerdeName,
+			Message:   ts.Message,
+		})
+	}
+
+	return out
+}
+
+func toProtoSchemaIDLocation(location serde.SchemaIDLocation) v1alpha.SchemaIdLocation {
+	switch location {
+	case serde.SchemaIDLocationPayload:
+		return v1alpha.SchemaIdLocation_SCHEMA_ID_LOCATION_PAYLOAD
+	case serde.SchemaIDLocationHeader:
+		return v1alpha.SchemaIdLocation_SCHEMA_ID_LOCATION_HEADER
+	default:
+		return v1alpha.SchemaIdLocation_SCHEMA_ID_LOCATION_UNSPECIFIED
 	}
 }
 

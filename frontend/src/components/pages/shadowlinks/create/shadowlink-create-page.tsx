@@ -29,9 +29,9 @@ import {
 } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'sonner';
 import { useSupportedFeaturesStore } from 'state/supported-features';
 import { uiState } from 'state/ui-state';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 import { ConfigurationStep } from './configuration/configuration-step';
 import { ConnectionStep } from './connection/connection-step';
@@ -188,6 +188,9 @@ const buildCreateShadowLinkRequest = (values: FormValues, { roleSyncSupported }:
   });
 };
 
+// One toast across attempts, closed by a successful create.
+const CREATE_FAILED_TOAST_ID = 'shadowlink-create-failed';
+
 export const ShadowLinkCreatePage = () => {
   const navigate = useNavigate();
 
@@ -202,14 +205,18 @@ export const ShadowLinkCreatePage = () => {
 
   const { mutateAsync: createShadowLink, isPending: isCreating } = useCreateShadowLinkMutation({
     onSuccess: () => {
-      toast.success('Shadow link created');
+      closeToast(CREATE_FAILED_TOAST_ID);
+      showToast({ status: 'success', title: 'Shadow link created' });
       // Handled here so a navigation failure is not reported as a failed create.
       navigate({ to: '/shadowlinks' }).catch((error: unknown) => {
-        toast.error('Failed to navigate', { description: String(error) });
+        showToast({ status: 'error', title: 'Failed to navigate', description: String(error) });
       });
     },
     onError: (error) => {
-      toast.error('Shadow link create failed', {
+      showToast({
+        id: CREATE_FAILED_TOAST_ID,
+        status: 'error',
+        title: 'Shadow link create failed',
         description: error.message,
       });
     },
@@ -217,7 +224,11 @@ export const ShadowLinkCreatePage = () => {
 
   const onSubmit = async (values: FormValues) => {
     const request = buildCreateShadowLinkRequest(values, { roleSyncSupported });
-    await createShadowLink(request);
+    // onError reports a failed create; settling here keeps the rejection inside the submit handler.
+    await createShadowLink(request).then(
+      () => true,
+      () => false
+    );
   };
 
   // Form setup
@@ -251,12 +262,8 @@ export const ShadowLinkCreatePage = () => {
           <div className="flex flex-col gap-4">
             <div className="xl:w-1/3">
               <Stepper.Navigation>
-                <Stepper.Step of="shadow-connection">
-                  <Stepper.Title>Connection</Stepper.Title>
-                </Stepper.Step>
-                <Stepper.Step of="shadow-configuration">
-                  <Stepper.Title>Configuration</Stepper.Title>
-                </Stepper.Step>
+                <Stepper.Step of="shadow-connection" title={<Stepper.Title>Connection</Stepper.Title>} />
+                <Stepper.Step of="shadow-configuration" title={<Stepper.Title>Configuration</Stepper.Title>} />
               </Stepper.Navigation>
             </div>
 

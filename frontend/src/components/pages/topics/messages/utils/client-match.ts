@@ -10,6 +10,7 @@
  */
 
 import type { TopicMessage } from '../../../../../state/rest-interfaces';
+import { compareCodeUnits } from '../../../../../utils/string';
 import type { FilterOp } from '../types';
 
 /**
@@ -139,7 +140,7 @@ const loadedValuePaths = (messages: TopicMessage[]): string[] => {
       collectPaths(msg.value.payload, '', 0, paths);
     }
   }
-  return [...paths].sort();
+  return [...paths].sort(compareCodeUnits);
 };
 
 /** Dotted paths that exist under the decoded value payloads of the loaded rows. */

@@ -95,27 +95,27 @@ function CertificateDropzone({ certType }: { certType: CertificateType }) {
         <span className="text-body font-medium">{label}</span>
         <span className="text-body-sm text-muted-foreground">· optional</span>
       </div>
-      <div className="relative">
-        <CertificateUploadRow
-          fileName={fileName || undefined}
-          onDrop={handleDrop}
-          testId={hasCert ? `${certType}-status` : `add-${certType}-button`}
-        />
-        {hasCert && (
-          <button
-            aria-label={`Remove ${label}`}
-            className="absolute top-1/2 right-2 z-10 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-            data-testid={`remove-${certType}-button`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleRemove();
-            }}
-            type="button"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+      <CertificateUploadRow
+        action={
+          hasCert ? (
+            <button
+              aria-label={`Remove ${label}`}
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              data-testid={`remove-${certType}-button`}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleRemove();
+              }}
+              type="button"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          ) : undefined
+        }
+        fileName={fileName || undefined}
+        onDrop={handleDrop}
+        testId={hasCert ? `${certType}-status` : `add-${certType}-button`}
+      />
     </div>
   );
 }

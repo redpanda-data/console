@@ -1,11 +1,10 @@
-import React from 'react';
-
-import { useAutoFormRuntimeContext } from '../context';
+import { useAutoForm } from '../context';
 import type { ParsedField } from '../core-types';
 import { getLabel, getPathInObject } from '../field-utils';
-import { getFieldUiConfig, resolveRenderFieldType } from '../helpers';
+import { resolveRenderFieldType } from '../helpers';
+import { getFieldUiConfig, isRecord } from '../ui-config';
 
-export function cloneFieldWithDisabled(field: ParsedField, disabled: boolean): ParsedField {
+export function cloneFieldWithDisabled(field: ParsedField, disabled: boolean) {
   if (!disabled) {
     return field;
   }
@@ -13,26 +12,27 @@ export function cloneFieldWithDisabled(field: ParsedField, disabled: boolean): P
   return {
     ...field,
     fieldConfig: {
-      ...(field.fieldConfig ?? {}),
+      ...field.fieldConfig,
       inputProps: {
-        ...(field.fieldConfig?.inputProps ?? {}),
+        ...field.fieldConfig?.inputProps,
         disabled: true,
       },
     },
-  };
+  } satisfies ParsedField;
 }
 
 export function useFieldPresentation(field: ParsedField, path: string[], inheritedDisabled = false) {
-  const { formValues, evaluateRules } = useAutoFormRuntimeContext();
+  const { formValues, evaluateRules } = useAutoForm();
   const fieldValue = getPathInObject(formValues, path);
   const uiConfig = getFieldUiConfig(field);
-  const customData = (field.fieldConfig?.customData ?? {}) as Record<string, unknown>;
-  const isHidden = Boolean(customData.hidden);
-  const isImmutable = Boolean(customData.immutable);
+  const customData = field.fieldConfig?.customData ?? {};
+  const isHidden = Boolean(customData['hidden']);
+  const isImmutable = Boolean(customData['immutable']);
   const isVisible = !isHidden && evaluateRules(uiConfig.visibleWhen, fieldValue);
-  const isDisabledByRule = uiConfig.disabledWhen?.length ? evaluateRules(uiConfig.disabledWhen, fieldValue) : false;
+  const isDisabledByRule =
+    (uiConfig.disabledWhen?.length ?? 0) > 0 ? evaluateRules(uiConfig.disabledWhen, fieldValue) : false;
   const isDisabled = inheritedDisabled || isDisabledByRule || isImmutable;
-  const renderField = React.useMemo(() => cloneFieldWithDisabled(field, isDisabled), [field, isDisabled]);
+  const renderField = cloneFieldWithDisabled(field, isDisabled);
 
   return {
     fieldValue,
@@ -43,16 +43,19 @@ export function useFieldPresentation(field: ParsedField, path: string[], inherit
   };
 }
 
-export function cloneFieldForCompactRow(field: ParsedField): ParsedField {
+export function cloneFieldForCompactRow(field: ParsedField) {
   const label = getLabel(field);
+  const fallbackPlaceholder =
+    field.type === 'select' || field.type === 'boolean' || typeof label !== 'string' ? undefined : label;
 
-  const existingCustomData = (field.fieldConfig?.customData ?? {}) as Record<string, unknown>;
-  const existingUi = (existingCustomData.ui ?? {}) as Record<string, unknown>;
+  const placeholder = field.fieldConfig?.inputProps?.['placeholder'];
+  const existingCustomData = field.fieldConfig?.customData ?? {};
+  const existingUi = isRecord(existingCustomData['ui']) ? existingCustomData['ui'] : {};
 
   return {
     ...field,
     fieldConfig: {
-      ...(field.fieldConfig ?? {}),
+      ...field.fieldConfig,
       label: '',
       description: '',
       customData: {
@@ -65,16 +68,14 @@ export function cloneFieldForCompactRow(field: ParsedField): ParsedField {
         },
       },
       inputProps: {
-        ...(field.fieldConfig?.inputProps ?? {}),
-        placeholder:
-          (field.fieldConfig?.inputProps?.placeholder as string | undefined) ||
-          (field.type === 'select' || field.type === 'boolean' ? undefined : label),
+        ...field.fieldConfig?.inputProps,
+        placeholder: typeof placeholder === 'string' && placeholder !== '' ? placeholder : fallbackPlaceholder,
       },
     },
-  };
+  } satisfies ParsedField;
 }
 
-export function getRenderedLabel(field: ParsedField): string {
+export function getRenderedLabel(field: ParsedField) {
   if (typeof field.fieldConfig?.label === 'string') {
     return field.fieldConfig.label;
   }
@@ -82,8 +83,8 @@ export function getRenderedLabel(field: ParsedField): string {
   return getLabel(field);
 }
 
-export function isComplexCollectionField(field: ParsedField | undefined): boolean {
-  if (!field) {
+export function isComplexCollectionField(field: ParsedField | undefined) {
+  if (field === undefined) {
     return false;
   }
 

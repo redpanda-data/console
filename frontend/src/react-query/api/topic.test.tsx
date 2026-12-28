@@ -9,12 +9,15 @@
  * by the Apache License, Version 2.0
  */
 
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, describe, expect, rs, test } from '@rstest/core';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { config } from 'config';
+import { createTopic } from 'protogen/redpanda/api/dataplane/v1/topic-TopicService_connectquery';
+import { spyOnToasts } from 'test-toasts';
 import { connectQueryWrapper } from 'test-utils';
 
-import { useLegacyListTopicsQuery, useUpdateTopicConfigMutation } from './topic';
+import { useCreateTopicMutation, useLegacyListTopicsQuery, useUpdateTopicConfigMutation } from './topic';
 import { useApiStore } from '../../state/backend-api';
 
 // Disable retries so a failing query settles into the error state immediately.
@@ -82,4 +85,27 @@ test('topic updates remain pending until their configuration cache refresh compl
     await update;
   });
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
+});
+
+describe('useCreateTopicMutation', () => {
+  test.each([
+    ['toasts a failure by default', undefined, 1],
+    ['leaves a failure to a caller that shows it', { toastErrors: false }, 0],
+  ])('%s', async (_case, options, errorToasts) => {
+    // Spied per test: afterEach restores every mock.
+    const toasts = spyOnToasts();
+    const transport = createRouterTransport(({ rpc }) => {
+      rpc(createTopic, () => {
+        throw new ConnectError('topic already exists', Code.AlreadyExists);
+      });
+    });
+    const { wrapper } = connectQueryWrapper(NO_RETRY, transport);
+    const { result } = renderHook(() => useCreateTopicMutation(options), { wrapper });
+
+    await act(async () => {
+      await expect(result.current.mutateAsync({ topic: { name: 'orders' } })).rejects.toThrow('topic already exists');
+    });
+
+    expect(toasts.mock.calls.filter(([toast]) => toast.type === 'error')).toHaveLength(errorToasts);
+  });
 });

@@ -27,7 +27,7 @@ export type DataType =
 
 const seen = new Set();
 // Serialize object to json, handling reference loops gracefully
-export function toJson(obj: unknown, space?: string | number | undefined): string {
+export function toJson(obj: unknown, space?: string | number): string {
   seen.clear();
   try {
     return JSON.stringify(
@@ -152,7 +152,7 @@ function updateArray(array: JsonValue[], path: string[], value: JsonValue): Json
 }
 
 function copyDenseArray(array: JsonValue[], length: number): JsonValue[] {
-  const copy: JsonValue[] = new Array(length).fill(null);
+  const copy: JsonValue[] = Array.from({ length }, () => null);
   for (let index = 0; index < array.length; index++) {
     copy[index] = index in array ? array[index] : null;
   }

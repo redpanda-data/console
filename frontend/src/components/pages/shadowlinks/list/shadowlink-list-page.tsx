@@ -27,9 +27,9 @@ import type { ListShadowLinksResponse_ShadowLink } from 'protogen/redpanda/api/c
 import React, { useEffect } from 'react';
 import { useClusterFenceStatusQuery } from 'react-query/api/cluster-fence';
 import { useListShadowLinksQuery } from 'react-query/api/shadowlink';
-import { toast } from 'sonner';
 import { uiState } from 'state/ui-state';
 import { useClusterFenceStore } from 'stores/cluster-fence-store';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 import {
   ShadowLinkEmptyState,
@@ -122,16 +122,25 @@ const useShadowLinksPageTitle = () => {
 
 type ShadowLinksQueryError = ReturnType<typeof useListShadowLinksQuery>['error'];
 
+const SHADOW_LINKS_ERROR_TOAST_ID = 'shadowlinks-load-error';
+
 // Show toast on error (except for feature-disabled or unavailable admin API errors)
 const useShadowLinksErrorToast = (error: ShadowLinksQueryError) => {
   useEffect(() => {
+    if (!error) {
+      closeToast(SHADOW_LINKS_ERROR_TOAST_ID);
+      return;
+    }
     if (
-      error &&
       error.code !== Code.FailedPrecondition &&
       error.code !== Code.Unavailable &&
       error.code !== Code.PermissionDenied
     ) {
-      toast.error('Failed to load shadowlinks', {
+      // Each refetch brings a new error; the id keeps one toast up until a refetch succeeds.
+      showToast({
+        id: SHADOW_LINKS_ERROR_TOAST_ID,
+        status: 'error',
+        title: 'Failed to load shadowlinks',
         description: error.message,
       });
     }
@@ -362,7 +371,7 @@ const useDefaultTabInUrl = (
   useEffect(() => {
     if (onThisPage && fenceTab && defaultTab && !requestedTab) {
       navigate({ to: '/shadowlinks', search: { tab: defaultTab }, replace: true }).catch((error: unknown) => {
-        toast.error('Failed to open the shadow links tab', { description: String(error) });
+        showToast({ status: 'error', title: 'Failed to open the shadow links tab', description: String(error) });
       });
     }
   }, [onThisPage, fenceTab, requestedTab, defaultTab, navigate]);
@@ -398,7 +407,7 @@ export const ShadowLinkListPage = () => {
       onValueChange={(value) => {
         navigate({ to: '/shadowlinks', search: { tab: value as ShadowLinksTab }, replace: true }).catch(
           (error: unknown) => {
-            toast.error('Failed to open the shadow links tab', { description: String(error) });
+            showToast({ status: 'error', title: 'Failed to open the shadow links tab', description: String(error) });
           }
         );
       }}

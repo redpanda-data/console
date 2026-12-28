@@ -14,7 +14,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { useQuery as useTanstackQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { NO_LIVED_CACHE_STALE_TIME, ONE_MINUTE, ONE_SECOND } from 'react-query/react-query.utils';
-import { toast as sonnerToast } from 'sonner';
+import { closeToast, showToast } from 'utils/toast.utils';
 
 import { config as appConfig } from '../../config';
 import { PayloadEncoding } from '../../protogen/redpanda/api/console/v1alpha1/common_pb';
@@ -136,10 +136,19 @@ type HistoryStreamOpts = {
   setPhase: React.Dispatch<React.SetStateAction<string | null>>;
 };
 
+// One toast per stream and pipeline, closed when that stream restarts.
+const historyErrorToastId = (pipelineId: string) => `pipeline-logs-history-error-${pipelineId}`;
+const liveErrorToastId = (pipelineId: string) => `pipeline-logs-live-error-${pipelineId}`;
+
 // A missing logs topic is expected before any pipeline has logged, so only other failures are toasted.
-function historyStreamError(errMsg: string): Error {
+function historyStreamError(errMsg: string, pipelineId: string): Error {
   if (!isMissingLogsTopic(errMsg)) {
-    sonnerToast.error('Failed to search pipeline logs', { description: errMsg });
+    showToast({
+      id: historyErrorToastId(pipelineId),
+      status: 'error',
+      title: 'Failed to search pipeline logs',
+      description: errMsg,
+    });
   }
   return new Error(errMsg);
 }
@@ -159,7 +168,7 @@ function handleHistoryMessage(res: ListMessagesResponse, opts: HistoryStreamOpts
       opts.setPhase(null);
       break;
     case 'error':
-      throw historyStreamError(res.controlMessage.value.message);
+      throw historyStreamError(res.controlMessage.value.message, opts.pipelineId);
     default:
       break;
   }
@@ -229,6 +238,7 @@ function useLogHistory(opts: { pipelineId: string; serverless: boolean; enabled:
   const query = useTanstackQuery<TopicMessage[]>({
     queryKey: logHistoryKey(opts.pipelineId),
     queryFn: ({ signal }) => {
+      closeToast(historyErrorToastId(opts.pipelineId));
       messagesRef.current = [];
       progressRef.current = ZERO_PROGRESS;
       setPhase('Searching...');
@@ -327,8 +337,13 @@ type LiveStreamOpts = {
   dispatch: React.Dispatch<LiveAction>;
 };
 
-function reportLiveError(errMsg: string, dispatch: React.Dispatch<LiveAction>) {
-  sonnerToast.error('Failed to search pipeline logs', { description: errMsg });
+function reportLiveError(errMsg: string, pipelineId: string, dispatch: React.Dispatch<LiveAction>) {
+  showToast({
+    id: liveErrorToastId(pipelineId),
+    status: 'error',
+    title: 'Failed to search pipeline logs',
+    description: errMsg,
+  });
   dispatch({ type: 'setError', error: errMsg });
 }
 
@@ -350,7 +365,7 @@ function handleLiveMessage(res: ListMessagesResponse, opts: LiveStreamOpts) {
       opts.dispatch({ type: 'done' });
       break;
     case 'error':
-      reportLiveError(res.controlMessage.value.message, opts.dispatch);
+      reportLiveError(res.controlMessage.value.message, opts.pipelineId, opts.dispatch);
       break;
     default:
       break;
@@ -370,12 +385,13 @@ async function streamLive(opts: LiveStreamOpts) {
 }
 
 async function runLiveStream(opts: LiveStreamOpts) {
+  closeToast(liveErrorToastId(opts.pipelineId));
   try {
     await streamLive(opts);
   } catch (e) {
     // An aborted tail was closed on purpose; there is nothing to report.
     if (!opts.abortController.signal.aborted && opts.isMountedRef.current) {
-      reportLiveError(e instanceof Error ? e.message : 'Unknown error', opts.dispatch);
+      reportLiveError(e instanceof Error ? e.message : 'Unknown error', opts.pipelineId, opts.dispatch);
     }
   } finally {
     if (opts.isMountedRef.current && !opts.abortController.signal.aborted) {

@@ -1,14 +1,13 @@
 'use client';
 
-import { animate } from 'motion/react';
+import { animate } from 'motion';
 import { useLayoutEffect, useState } from 'react';
 
-// Callback ref is state-backed so the effect re-runs once the node attaches inside the portal.
 export function useAnimatedAutoHeight<T extends HTMLElement>(enabled: boolean) {
   const [node, setNode] = useState<T | null>(null);
 
   useLayoutEffect(() => {
-    if (!(enabled && node)) {
+    if (!enabled || node === null) {
       return;
     }
 
@@ -19,7 +18,6 @@ export function useAnimatedAutoHeight<T extends HTMLElement>(enabled: boolean) {
     const observer = new ResizeObserver(() => {
       const measured = node.offsetHeight;
 
-      // Ignore echoes from heights we set ourselves during the animation.
       if (expectedHeight !== null && Math.abs(measured - expectedHeight) < 1) {
         return;
       }
@@ -32,7 +30,6 @@ export function useAnimatedAutoHeight<T extends HTMLElement>(enabled: boolean) {
       lastObserved = to;
 
       activeAnimation?.stop();
-      // Pin to the old height before the next paint so the animation has a start frame.
       node.style.height = `${from}px`;
       expectedHeight = from;
 

@@ -17,6 +17,7 @@ import { listServerlessEgressGateways } from '@buf/redpandadata_cloud.connectrpc
 import { create } from '@bufbuild/protobuf';
 import { config, isEmbedded } from 'config';
 import { useControlplaneTransport } from 'hooks/use-controlplane-transport';
+import { useMemo } from 'react';
 import { useInfiniteQueryWithAllPages } from 'react-query/use-infinite-query-with-all-pages';
 
 /** The API's largest page. */
@@ -47,9 +48,11 @@ export const useControlplaneListServerlessEgressGatewaysQuery = (opts?: { enable
     getNextPageParam: (lastPage) => lastPage.nextPageToken || undefined,
   });
 
-  const gateways: ServerlessEgressGateway[] | undefined = result.isLoading
-    ? undefined
-    : result.data?.pages.flatMap((page) => page.serverlessEgressGateways);
+  // Memoized: a new array each render would re-run every effect that depends on it.
+  const gateways: ServerlessEgressGateway[] | undefined = useMemo(
+    () => (result.isLoading ? undefined : result.data?.pages.flatMap((page) => page.serverlessEgressGateways)),
+    [result.isLoading, result.data]
+  );
 
   return { gateways, isLoading: result.isLoading, error: result.error };
 };

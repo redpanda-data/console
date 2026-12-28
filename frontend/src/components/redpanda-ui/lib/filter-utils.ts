@@ -1,4 +1,4 @@
-// ── Types ──────────────────────────────────────────────────────────────
+import { requireDefined } from './utils/require-defined';
 
 export type FilterType = 'text' | 'option' | 'multiOption';
 
@@ -34,8 +34,6 @@ export interface FilterModel<T extends FilterType = FilterType> {
 }
 
 export type FiltersState = FilterModel[];
-
-// ── Operator Configs ───────────────────────────────────────────────────
 
 export const textFilterOperators: FilterOperatorMap<'text'> = {
   contains: {
@@ -126,22 +124,20 @@ const DEFAULT_OPERATORS: Record<FilterType, Record<FilterOperatorTarget, string>
   multiOption: { single: 'include', multiple: 'include any of' },
 };
 
-export function getDefaultOperator(type: FilterType, target: FilterOperatorTarget = 'single'): string {
+export function getDefaultOperator(type: FilterType, target: FilterOperatorTarget = 'single') {
   return DEFAULT_OPERATORS[type][target];
 }
 
-export function getOperatorsForType(type: FilterType): FilterOperatorMap<FilterType> {
+export function getOperatorsForType(type: FilterType) {
   return filterTypeOperatorDetails[type];
 }
-
-// ── Operator Auto-Transition ───────────────────────────────────────────
 
 export function determineNewOperator(
   type: FilterType,
   oldValues: string[],
   nextValues: string[],
   currentOperator: string
-): string {
+) {
   const a = oldValues.length;
   const b = nextValues.length;
 
@@ -150,26 +146,22 @@ export function determineNewOperator(
   }
 
   const opDetails = filterTypeOperatorDetails[type][currentOperator];
-  if (!opDetails) {
+  if (opDetails === undefined) {
     return currentOperator;
   }
 
-  // Single → multiple
   if (a < b && b >= 2) {
-    return (opDetails.singularOf as string) ?? currentOperator;
+    return opDetails.singularOf ?? currentOperator;
   }
-  // Multiple → single
   if (a > b && b <= 1) {
-    return (opDetails.pluralOf as string) ?? currentOperator;
+    return opDetails.pluralOf ?? currentOperator;
   }
 
   return currentOperator;
 }
 
-// ── Filter Predicate Functions (for TanStack Table filterFn) ───────────
-
-export function optionFilterFn(rowValue: string, filterModel: FilterModel<'option'>): boolean {
-  if (!rowValue) {
+export function optionFilterFn(rowValue: string, filterModel: Pick<FilterModel, 'operator' | 'values'>) {
+  if (rowValue === '') {
     return false;
   }
   if (filterModel.values.length === 0) {
@@ -191,10 +183,7 @@ export function optionFilterFn(rowValue: string, filterModel: FilterModel<'optio
   }
 }
 
-export function multiOptionFilterFn(rowValue: string[], filterModel: FilterModel<'multiOption'>): boolean {
-  if (!rowValue) {
-    return false;
-  }
+export function multiOptionFilterFn(rowValue: string[], filterModel: Pick<FilterModel, 'operator' | 'values'>) {
   if (filterModel.values.length === 0) {
     return true;
   }
@@ -214,13 +203,15 @@ export function multiOptionFilterFn(rowValue: string[], filterModel: FilterModel
   }
 }
 
-export function textFilterFn(rowValue: string, filterModel: FilterModel<'text'>): boolean {
-  if (!filterModel.values.length) {
+export function textFilterFn(rowValue: string, filterModel: Pick<FilterModel, 'operator' | 'values'>) {
+  if (filterModel.values.length === 0) {
     return true;
   }
 
-  const value = rowValue?.toLowerCase().trim() ?? '';
-  const filterStr = filterModel.values[0].toLowerCase().trim();
+  const value = rowValue.toLowerCase().trim();
+  const filterStr = requireDefined(filterModel.values[0], 'index.ts: expected filterModel.values[0]')
+    .toLowerCase()
+    .trim();
 
   if (filterStr === '') {
     return true;
@@ -240,7 +231,7 @@ export function textFilterFn(rowValue: string, filterModel: FilterModel<'text'>)
 
 export function createFilterFn(type: FilterType) {
   return (row: { getValue: (id: string) => unknown }, columnId: string, filterModel: FilterModel) => {
-    if (!filterModel || filterModel.values.length === 0) {
+    if (filterModel.values.length === 0) {
       return true;
     }
 
@@ -248,11 +239,15 @@ export function createFilterFn(type: FilterType) {
 
     switch (type) {
       case 'option':
-        return optionFilterFn(value as string, filterModel as FilterModel<'option'>);
+        return typeof value === 'string' && optionFilterFn(value, filterModel);
       case 'multiOption':
-        return multiOptionFilterFn(value as string[], filterModel as FilterModel<'multiOption'>);
+        return (
+          Array.isArray(value) &&
+          value.every((entry: unknown): entry is string => typeof entry === 'string') &&
+          multiOptionFilterFn(value, filterModel)
+        );
       case 'text':
-        return textFilterFn(value as string, filterModel as FilterModel<'text'>);
+        return typeof value === 'string' && textFilterFn(value, filterModel);
       default:
         return true;
     }

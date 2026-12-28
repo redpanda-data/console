@@ -68,6 +68,7 @@ type Fixture = {
   tags?: Record<string, string>;
   createdBy?: string;
   updateTime?: ReturnType<typeof timestampFromDate>;
+  statusError?: string;
 };
 
 const FIXTURES: Fixture[] = [
@@ -146,6 +147,7 @@ const buildTransport = (opts?: {
               configYaml: yamlFor(f),
               createdBy: f.createdBy ?? '',
               updateTime: f.updateTime,
+              status: { error: f.statusError ?? '' },
             })
           ),
           nextPageToken: pageToken === '' ? 'page2' : '',
@@ -224,6 +226,29 @@ describe('the PipelineListPage', () => {
       expect(within(rowFor('orders-enrichment')).getByText('Running')).toBeInTheDocument();
       expect(within(rowFor('clickstream-sink')).getByText('Error')).toBeInTheDocument();
       expect(within(rowFor('nightly-export')).getByText('Stopped')).toBeInTheDocument();
+    });
+
+    it("puts a starting pipeline's status error on its status badge", async () => {
+      const starting: Fixture = {
+        id: 'eee555',
+        displayName: 'starting-export',
+        state: Pipeline_State.STARTING,
+        inputs: ['generate'],
+        outputs: ['s3'],
+        statusError: 'scaling capacity for the pipeline',
+      };
+      renderWithFileRoutes(<PipelineListPage />, { transport: buildTransport({ pipelines: [...FIXTURES, starting] }) });
+
+      await waitFor(() => {
+        expect(screen.getByText('starting-export')).toBeInTheDocument();
+      });
+
+      const badge = (name: string) =>
+        within(rowFor(name))
+          .getByText(/^(Starting|Running)$/)
+          .closest('[data-slot="status-badge"]');
+      expect(badge('starting-export')).toHaveAttribute('title', 'scaling capacity for the pipeline');
+      expect(badge('orders-enrichment')).not.toHaveAttribute('title');
     });
 
     it('collapses repeated connectors into a single badge with a multiplier', async () => {

@@ -16,6 +16,7 @@ import {
   DataPointSchema,
   ExecuteRangeQueryResponseSchema,
   ListQueriesResponseSchema,
+  type QueryMetadata,
   QueryMetadataSchema,
   TimeSeriesSchema,
 } from 'protogen/redpanda/api/dataplane/v1alpha3/observability_pb';
@@ -118,7 +119,7 @@ describe('the ObservabilityPage', () => {
 
     const listQueriesMock = rs.fn().mockReturnValue(listQueriesResponse);
     const executeRangeQueryMock = rs.fn().mockImplementation((request) => {
-      let metadata: typeof query1 | typeof query2 | undefined;
+      let metadata: QueryMetadata | undefined;
       if (request.queryName === 'cpu_usage') {
         metadata = query1;
       } else if (request.queryName === 'memory_usage') {

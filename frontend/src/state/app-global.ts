@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import type { ParsedLocation, Router } from '@tanstack/react-router';
+import type { ParsedLocation, RegisteredRouter } from '@tanstack/react-router';
 
 import { api } from './backend-api';
 import { uiState } from './ui-state';
@@ -22,8 +22,7 @@ const TRAILING_SLASH_REGEX = /\/+$/;
 class AppGlobal {
   private _navigate: NavigateFn | null = null;
   private _location: ParsedLocation | null = null;
-  // biome-ignore lint/suspicious/noExplicitAny: Router type is complex and varies based on route tree
-  private _router: Router<any, any, any> | null = null;
+  private _router: RegisteredRouter | null = null;
 
   /**
    * Normalizes a path by removing trailing slashes for consistent comparison.
@@ -68,8 +67,7 @@ class AppGlobal {
     this._navigate = fn;
   }
 
-  // biome-ignore lint/suspicious/noExplicitAny: Router type is complex and varies based on route tree
-  setRouter(router: Router<any, any, any>) {
+  setRouter(router: RegisteredRouter) {
     if (this._router === router || !router) {
       return;
     }
@@ -90,8 +88,7 @@ class AppGlobal {
     return this._location;
   }
 
-  // biome-ignore lint/suspicious/noExplicitAny: Router type is complex and varies based on route tree
-  get router(): Router<any, any, any> {
+  get router(): RegisteredRouter {
     if (!this._router) {
       throw new Error('Router is not initialized. Make sure RouterSync is mounted.');
     }

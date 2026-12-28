@@ -18,8 +18,7 @@ import {
 import queryClient from 'query-client';
 import { MAX_PAGE_SIZE, type MessageInit, type QueryOptions } from 'react-query/react-query.utils';
 import { useInfiniteQueryWithAllPages } from 'react-query/use-infinite-query-with-all-pages';
-import { toast } from 'sonner';
-import { formatToastErrorMessageGRPC } from 'utils/toast.utils';
+import { type ErrorToastOptions, formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
 export const useListUsersQuery = (
   input?: MessageInit<ListUsersRequest>,
@@ -72,13 +71,14 @@ export const useCreateUserMutation = () => {
       });
     },
     onError: (error) =>
-      toast.error(
-        formatToastErrorMessageGRPC({
+      showToast({
+        status: 'error',
+        title: formatToastErrorMessageGRPC({
           error,
           action: 'create',
           entity: 'user',
-        })
-      ),
+        }),
+      }),
   });
 };
 
@@ -96,17 +96,18 @@ export const useUpdateUserMutationWithToast = () => {
       });
     },
     onError: (error) =>
-      toast.error(
-        formatToastErrorMessageGRPC({
+      showToast({
+        status: 'error',
+        title: formatToastErrorMessageGRPC({
           error,
           action: 'update',
           entity: 'user',
-        })
-      ),
+        }),
+      }),
   });
 };
 
-export const useDeleteUserMutation = () => {
+export const useDeleteUserMutation = ({ toastErrors = true }: ErrorToastOptions = {}) => {
   const qc = useQueryClient();
 
   return useMutation(deleteUser, {
@@ -119,7 +120,12 @@ export const useDeleteUserMutation = () => {
         exact: false,
       });
     },
-    onError: (error) => toast.error(formatToastErrorMessageGRPC({ error, action: 'delete', entity: 'user' })),
+    onError: (error) => {
+      if (!toastErrors) {
+        return;
+      }
+      showToast({ status: 'error', title: formatToastErrorMessageGRPC({ error, action: 'delete', entity: 'user' }) });
+    },
   });
 };
 

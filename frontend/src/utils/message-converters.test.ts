@@ -15,7 +15,10 @@ import {
   PayloadEncoding,
   CompressionType as ProtoCompressionType,
 } from '../protogen/redpanda/api/console/v1alpha1/common_pb';
-import type { ListMessagesResponse_DataMessage } from '../protogen/redpanda/api/console/v1alpha1/list_messages_pb';
+import {
+  type ListMessagesResponse_DataMessage,
+  SchemaIdLocation,
+} from '../protogen/redpanda/api/console/v1alpha1/list_messages_pb';
 import { CompressionType, type TopicMessage } from '../state/rest-interfaces';
 
 const encoder = new TextEncoder();
@@ -155,6 +158,53 @@ describe('convertListMessageData', () => {
   test('empty headers array', () => {
     const result = convertListMessageData(makeMessage({ headers: [] }));
     expect(result.headers).toEqual([]);
+  });
+
+  describe('schema locator', () => {
+    test('reports no schema fields for a payload without a schema', () => {
+      const result = convertListMessageData(makeMessage());
+
+      expect(result.value.schemaId).toBe(0);
+      expect(result.value.schemaGuid).toBeUndefined();
+      expect(result.value.schemaContext).toBeUndefined();
+      expect(result.value.schemaIdLocation).toBeUndefined();
+    });
+
+    test('maps a schema ID in the payload, resolved in the default context', () => {
+      const msg = makeMessage({
+        value: makePayload('{}', PayloadEncoding.AVRO, {
+          schemaId: 2,
+          schemaContext: '',
+          schemaIdLocation: SchemaIdLocation.PAYLOAD,
+        }),
+      });
+
+      const { value } = convertListMessageData(msg);
+
+      expect(value.schemaId).toBe(2);
+      expect(value.schemaGuid).toBeUndefined();
+      expect(value.schemaContext).toBe('.');
+      expect(value.schemaIdLocation).toBe('payload');
+    });
+
+    test('maps a schema GUID in a record header, resolved in a named context', () => {
+      const guid = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
+      const msg = makeMessage({
+        key: makePayload('{}', PayloadEncoding.PROTOBUF, {
+          schemaId: 4,
+          schemaGuid: guid,
+          schemaContext: '.prod',
+          schemaIdLocation: SchemaIdLocation.HEADER,
+        }),
+      });
+
+      const { key } = convertListMessageData(msg);
+
+      expect(key.schemaId).toBe(4);
+      expect(key.schemaGuid).toBe(guid);
+      expect(key.schemaContext).toBe('.prod');
+      expect(key.schemaIdLocation).toBe('header');
+    });
   });
 
   describe('payload content', () => {

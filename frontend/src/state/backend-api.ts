@@ -168,6 +168,7 @@ import fetchWithTimeout from '../utils/fetch-with-timeout';
 import { toJson } from '../utils/json-utils';
 import { LazyMap } from '../utils/lazy-map';
 import { convertListMessageData } from '../utils/message-converters';
+import { compareCodeUnits } from '../utils/string';
 import { showToast } from '../utils/toast.utils';
 import { objToKv } from '../utils/tsx-utils';
 import { decodeBase64, getOidcSubject, TimeSince } from '../utils/utils';
@@ -316,8 +317,8 @@ class CacheEntry {
     _activeRequests.push(this);
   }
 
-  error: unknown | null = null;
-  lastResult: unknown | undefined; // set automatically
+  error: unknown = null;
+  lastResult: unknown; // set automatically
   isPending: boolean; // set automatically
 
   private readonly timeSinceRequestStarted = new TimeSince(); // set automatically
@@ -911,7 +912,9 @@ const _apiCreator = (set: SetApiState, get: GetApiState) => ({
   },
 
   refreshPartitions(topics: 'all' | string[] = 'all', force?: boolean): Promise<void> {
-    const processedTopics = Array.isArray(topics) ? topics.sort().map((t) => encodeURIComponent(t)) : topics;
+    const processedTopics = Array.isArray(topics)
+      ? topics.toSorted(compareCodeUnits).map((t) => encodeURIComponent(t))
+      : topics;
 
     const url =
       processedTopics === 'all'

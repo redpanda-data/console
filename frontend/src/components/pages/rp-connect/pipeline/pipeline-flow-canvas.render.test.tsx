@@ -16,6 +16,7 @@ import { useEffect } from 'react';
 import { render, screen, waitFor } from 'test-utils';
 
 import { MAX_REGION_PIECE_PX, PipelineFlowCanvas, PipelineMiniMap } from './pipeline-flow-canvas';
+import { compareCodeUnits } from '../../../../utils/string';
 
 // The merge/join node's tooltip title; matched loosely so wording tweaks don't break the test.
 const JOIN_NAME_RE = /branches reconverge/i;
@@ -368,13 +369,13 @@ output:
   it('gives every input card a row saying how it stops, and sums them up on the broker', async () => {
     render(<PipelineFlowCanvas configYaml={BROKER_YAML} />);
     const rows = await screen.findAllByTestId('stop-row');
-    expect(rows.map((r) => r.textContent).sort()).toEqual(
+    expect(rows.map((r) => r.textContent ?? '').toSorted(compareCodeUnits)).toEqual(
       [
         'Stopsafter 30s idle',
         'Stopswhen its data runs out',
         'Continuousno stop condition',
         'Continuous1 of 3 inputs never stops',
-      ].sort()
+      ].toSorted(compareCodeUnits)
     );
   });
 
