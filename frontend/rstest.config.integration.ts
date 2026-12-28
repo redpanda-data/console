@@ -21,8 +21,10 @@ export default defineConfig({
     prebundle: 'auto',
   },
   pool: {
-    type: 'threads',
+    type: 'vmThreads',
     maxWorkers: '50%',
+    // Recycle workers before finished test contexts pile up. Without a limit, coverage runs take 1.5-2x as long.
+    memoryLimit: '512MB',
   },
   include: ['src/**/*.test.tsx', 'src/**/*.integration.test.ts', 'tests/**/*.integration.test.ts'],
   exclude: ['src/**/*.federation.test.tsx'],
