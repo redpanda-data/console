@@ -29,7 +29,7 @@ import {
 import { showToast } from 'utils/toast.utils';
 
 import { openDeleteModal } from './modals';
-import { PartitionStatus } from './transforms-list';
+import { PartitionStatus } from './partition-status';
 import { PayloadEncoding } from '../../../protogen/redpanda/api/console/v1alpha1/common_pb';
 import {
   type PartitionTransformStatus,
@@ -46,8 +46,9 @@ import {
 } from '../../../state/backend-api';
 import type { TopicMessage } from '../../../state/rest-interfaces';
 import { PartitionOffsetOrigin } from '../../../state/ui';
+import { quickTable } from '../../../utils/display-utils';
 import { sanitizeString } from '../../../utils/filter-helper';
-import { DefaultSkeleton, quickTable, TimestampDisplay } from '../../../utils/tsx-utils';
+import { DefaultSkeleton, TimestampDisplay } from '../../../utils/tsx-utils';
 import { decodeURIComponentPercents, encodeBase64 } from '../../../utils/utils';
 import { DEFAULT_TABLE_PAGE_SIZE } from '../../constants';
 import PageContent from '../../misc/page-content';
@@ -108,7 +109,7 @@ class TransformDetails extends PageComponent<{ transformName: string }> {
                     });
                     transformsApi.refreshTransforms(true);
                   })
-                  .catch((err) => {
+                  .catch((err: unknown) => {
                     showToast({
                       status: 'error',
                       title: 'Failed to delete transform',
@@ -447,7 +448,7 @@ function executeMessageSearch(search: MessageSearch, topicName: string, transfor
   } as MessageSearchRequest;
 
   try {
-    return search.startSearch(request).catch((err) => {
+    return search.startSearch(request).catch((err: unknown) => {
       const msg = (err as Error).message ?? String(err);
       // biome-ignore lint/suspicious/noConsole: intentional console usage
       console.error(`error in transformLogsMessageSearch: ${msg}`);

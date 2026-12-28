@@ -27,13 +27,12 @@ import { closeToast, showToast } from 'utils/toast.utils';
 import {
   ConnectorClass,
   ConnectorsColumn,
-  errIcon,
-  mr05,
   NotConfigured,
   OverviewStatisticsCard,
   TaskState,
   TasksColumn,
 } from './helper';
+import { errIcon, mr05 } from './status-styles';
 import { isEmbedded, isServerless } from '../../../config';
 import { appGlobal } from '../../../state/app-global';
 import { api } from '../../../state/backend-api';

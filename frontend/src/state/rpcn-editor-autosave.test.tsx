@@ -15,11 +15,14 @@ import { beforeEach, describe, expect, it, rs } from '@rstest/core';
 const { mockConfig } = rs.hoisted(() => ({ mockConfig: { clusterId: 'cluster-a' } }));
 rs.mock('config', () => ({ config: mockConfig }));
 
+import { parseJson } from 'utils/json-utils';
+
 import {
   AUTOSAVE_ENTRY_VERSION,
   autosaveTargetKey,
   CREATE_AUTOSAVE_TARGET,
   EDITOR_AUTOSAVE_STORAGE_KEY,
+  type EditorAutosaveEntry,
   type EditorAutosaveInput,
   MAX_AUTOSAVE_AGE_MS,
   MAX_AUTOSAVE_BUFFERS,
@@ -43,7 +46,7 @@ const buffer = (overrides: Partial<EditorAutosaveInput> = {}): EditorAutosaveInp
 // Buffer ages are measured from this instant, which every test pins as the system time.
 const NOW = new Date(2026, 0, 15, 12);
 
-const stored = () => JSON.parse(localStorage.getItem(EDITOR_AUTOSAVE_STORAGE_KEY) ?? '[]');
+const stored = () => parseJson<EditorAutosaveEntry[]>(localStorage.getItem(EDITOR_AUTOSAVE_STORAGE_KEY) ?? '[]');
 
 // Saves a full per-cluster set of buffers for each cluster in turn, one second apart, oldest first.
 function saveFullBufferSetPerCluster(clusterIds: string[]) {

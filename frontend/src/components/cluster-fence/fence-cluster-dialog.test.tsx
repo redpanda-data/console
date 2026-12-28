@@ -95,6 +95,18 @@ const renderConfirmed = async () => {
   return user;
 };
 
+/** Opens the dialog while the cluster's name is still loading, types the fallback word, then loads the name. */
+const renderConfirmedBeforeTheNameLoads = async () => {
+  const user = userEvent.setup();
+  useClusterFenceStore.setState({
+    topology: { clusterName: undefined, readers: [], sources: {}, resolving: true, readersIncomplete: false },
+  });
+  renderDialog();
+  await user.type(await screen.findByTestId('fence-cluster-confirmation'), 'fence');
+  act(() => setReaders([]));
+  return user;
+};
+
 describe('the FenceClusterDialog', () => {
   beforeEach(() => {
     rs.clearAllMocks();
@@ -109,8 +121,7 @@ describe('the FenceClusterDialog', () => {
       ],
     };
     rs.mocked(useClusterFenceStatusQuery).mockImplementation(
-      () =>
-        useSyncExternalStore(subscribe, () => live.value) as unknown as ReturnType<typeof useClusterFenceStatusQuery>
+      () => useSyncExternalStore<unknown>(subscribe, () => live.value) as ReturnType<typeof useClusterFenceStatusQuery>
     );
     mockOwnLinks([]);
     setReaders([
@@ -187,14 +198,30 @@ describe('the FenceClusterDialog', () => {
     });
 
     test('keeps the word to type it opened with, even when the cluster’s name loads later', async () => {
-      const user = userEvent.setup();
-      useClusterFenceStore.setState({
-        topology: { clusterName: undefined, readers: [], sources: {}, resolving: true, readersIncomplete: false },
-      });
-      renderDialog();
-      await user.type(await screen.findByTestId('fence-cluster-confirmation'), 'fence');
-      act(() => setReaders([]));
+      await renderConfirmedBeforeTheNameLoads();
 
+      expect(screen.getByTestId('confirm-fence-cluster')).toBeEnabled();
+    });
+
+    test('asks for the cluster’s current name after Refresh', async () => {
+      const user = await renderConfirmedBeforeTheNameLoads();
+      live.set({ value: { summary: summaryAt(5), brokers: [] } });
+      await user.click(await screen.findByTestId('cluster-fence-changed-refresh'));
+
+      expect(screen.getByTestId('confirm-fence-cluster')).toBeDisabled();
+      const confirmation = screen.getByTestId('fence-cluster-confirmation');
+      await user.clear(confirmation);
+      await user.type(confirmation, 'prod-us-east-1');
+      expect(screen.getByTestId('confirm-fence-cluster')).toBeEnabled();
+    });
+
+    test('still asks for the cluster’s name when Refresh can’t read it', async () => {
+      const user = await renderConfirmed();
+      act(() => useClusterFenceStore.setState({ topology: null }));
+      live.set({ value: { summary: summaryAt(5), brokers: [] } });
+      await user.click(await screen.findByTestId('cluster-fence-changed-refresh'));
+
+      expect(screen.getByTestId('fence-cluster-confirmation')).toHaveAttribute('placeholder', 'prod-us-east-1');
       expect(screen.getByTestId('confirm-fence-cluster')).toBeEnabled();
     });
 

@@ -61,7 +61,7 @@ function makeMessage(id: number, keyJson = 'pipeline-1'): TopicMessage {
     valueBinHexPreview: '',
     keyJson,
     keyBinHexPreview: '',
-  } as TopicMessage;
+  };
 }
 
 function createWrapper({ retry = false }: { retry?: boolean | number } = {}) {

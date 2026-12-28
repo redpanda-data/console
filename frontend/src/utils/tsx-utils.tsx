@@ -14,46 +14,14 @@ import { SkeletonText } from 'components/redpanda-ui/components/skeleton';
 import { ToggleGroup, ToggleGroupItem } from 'components/redpanda-ui/components/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from 'components/redpanda-ui/components/tooltip';
 import { motion } from 'motion/react';
-import React, { Component, type CSSProperties, type JSX, useEffect, useId, useState } from 'react';
+import React, { Component, type CSSProperties, useEffect, useId, useState } from 'react';
 
 import { animProps } from './animation-props';
+import { objToKv } from './display-utils';
 import { toJson } from './json-utils';
 import { closeToast, showToast, updateToast } from './toast.utils';
 import { prettyMilliseconds, simpleUniqueId } from './utils';
 import type { TimestampDisplayFormat } from '../state/ui';
-
-const defaultLocale = 'en';
-const thousandsSeperator = (1234).toLocaleString(defaultLocale)[1];
-// const decimalSeperator = (0.123).toLocaleString(defaultLocale)[1];
-
-const nbsp = '\xA0'; // non breaking space
-
-export function numberToThousandsString(n: number): JSX.Element {
-  if (typeof n !== 'number') {
-    return <>{n}</>;
-  }
-
-  const parts = n.toLocaleString(defaultLocale).split(thousandsSeperator);
-
-  const result: JSX.Element[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const last = i === parts.length - 1;
-
-    // Add the number block itself; React.Fragment is used explicitly to avoid missing key warning
-    result.push(<React.Fragment key={i}>{parts[i]}</React.Fragment>);
-
-    // Add a dot
-    if (!last) {
-      result.push(
-        <span className="noSelect nbspSeparator" key={`${i}.`}>
-          {nbsp}
-        </span>
-      );
-    }
-  }
-
-  return <>{result}</>;
-}
 
 export function TimestampDisplay({
   unixEpochMillisecond: ts,
@@ -71,6 +39,10 @@ export function TimestampDisplay({
     return () => clearInterval(id);
   }, [format]);
 
+  return <span>{formatTimestamp(ts, format)}</span>;
+}
+
+function formatTimestamp(ts: number, format: TimestampDisplayFormat): string {
   switch (format) {
     case 'unixTimestamp':
       return new Date(ts).toUTCString();
@@ -82,113 +54,11 @@ export function TimestampDisplay({
       return ts.toString();
     case 'relative':
       return `${prettyMilliseconds(Date.now() - ts, { compact: true })} ago`;
+    case 'default':
     default:
       // format 'default' -> locale datetime
       return new Date(ts).toLocaleString();
   }
-}
-
-const DefaultQuickTableOptions = {
-  tableClassName: undefined as string | undefined,
-  keyAlign: 'left' as 'left' | 'right' | 'center',
-  valueAlign: 'left' as 'left' | 'right' | 'center',
-  gapWidth: '16px' as string | number,
-  gapHeight: 0 as string | number,
-  keyStyle: undefined as React.CSSProperties | undefined,
-  valueStyle: undefined as React.CSSProperties | undefined,
-  tableStyle: undefined as React.CSSProperties | undefined,
-};
-type QuickTableOptions = Partial<typeof DefaultQuickTableOptions>;
-
-// [ { key: 'a', value: 'b' } ]
-// { 'key1': 'value1', 'key2': 'value2' }
-// [ ['a', 'b'] ]
-export function quickTable(
-  data:
-    | [React.ReactNode, React.ReactNode][]
-    | { [key: string]: React.ReactNode }
-    | { key: React.ReactNode; value: React.ReactNode }[],
-  options?: QuickTableOptions
-): JSX.Element;
-
-export function quickTable(
-  data:
-    | { key: React.ReactNode; value: React.ReactNode }[]
-    | { [key: string]: React.ReactNode }
-    | [React.ReactNode, React.ReactNode][],
-  options?: QuickTableOptions
-): JSX.Element {
-  let entries: { key: React.ReactNode; value: React.ReactNode }[];
-
-  // plain object?
-  if (typeof data === 'object' && !Array.isArray(data)) {
-    // Convert to array of key value objects
-    entries = Object.entries(data).map(([key, value]) => ({ key, value }));
-  }
-  // array of [any, any] ?
-  else if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0])) {
-    // Convert to array of key-value objects
-    entries = (data as [React.ReactNode, React.ReactNode][]).map((ar) => ({ key: ar[0], value: ar[1] }));
-  }
-  // already correct? array of { key:any, value:any }
-  else {
-    // Cast to correct type directly
-    entries = data as { key: React.ReactNode; value: React.ReactNode }[];
-  }
-
-  const o = Object.assign({} as QuickTableOptions, DefaultQuickTableOptions, options);
-
-  const showVerticalGutter = (typeof o.gapHeight === 'number' && o.gapHeight > 0) || typeof o.gapHeight === 'string';
-  const classNames = [o.tableClassName, 'quickTable'].joinStr(' ');
-
-  return (
-    <table className={classNames} style={o.tableStyle}>
-      <tbody>
-        {entries.map((obj, i) => (
-          <React.Fragment key={`${toSafeString(obj.key)}-${i}`}>
-            <tr>
-              <td className="keyCell" style={{ textAlign: o.keyAlign, ...o.keyStyle }}>
-                {React.isValidElement(obj.key) ? obj.key : toSafeString(obj.key)}
-              </td>
-              <td style={{ minWidth: '0px', width: o.gapWidth, padding: '0px' }} />
-              <td className="valueCell" style={{ textAlign: o.valueAlign, ...o.valueStyle }}>
-                {React.isValidElement(obj.value) ? obj.value : toSafeString(obj.value)}
-              </td>
-            </tr>
-
-            {showVerticalGutter && i < entries.length - 1 && (
-              <tr>
-                <td style={{ padding: 0, paddingBottom: o.gapHeight }} />
-              </tr>
-            )}
-          </React.Fragment>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-export function toSafeString(x: unknown): string {
-  if (typeof x === 'undefined' || x === null) {
-    return '';
-  }
-  if (typeof x === 'string') {
-    return x;
-  }
-  if (typeof x === 'boolean' || typeof x === 'number') {
-    return String(x);
-  }
-  return toJson(x);
-}
-
-export function objToKv(obj: Record<string, unknown>): { key: string; value: unknown }[] {
-  const ar = [] as { key: string; value: unknown }[];
-  for (const k in obj) {
-    if (Object.hasOwn(obj, k)) {
-      ar.push({ key: k, value: obj[k] });
-    }
-  }
-  return ar;
 }
 
 function withChildId(child: React.ReactNode, id: string): React.ReactElement {
@@ -526,14 +396,4 @@ export const Ellipsis = (p: { children?: React.ReactNode; className?: string }) 
 export const Code = (p: { children?: React.ReactNode; nowrap?: boolean }) => {
   const className = p.nowrap ? 'codeBox nowrap' : 'codeBox';
   return <span className={className}>{p.children}</span>;
-};
-
-export const navigatorClipboardErrorHandler = (e: DOMException) => {
-  showToast({
-    status: 'error',
-    duration: 5000,
-    description: 'Unable to copy settings to clipboard. See console for more information.',
-  });
-  // biome-ignore lint/suspicious/noConsole: error logging for debugging clipboard failures
-  console.error('unable to copy settings to clipboard', { error: e });
 };

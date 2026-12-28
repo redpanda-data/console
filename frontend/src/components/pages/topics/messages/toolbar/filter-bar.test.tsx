@@ -127,7 +127,7 @@ const renderBar = (overrides: Partial<FilterBarProps> = {}) => {
   return spies;
 };
 
-const input = () => screen.getByTestId('messages-filter-input') as HTMLInputElement;
+const input = () => screen.getByTestId<HTMLInputElement>('messages-filter-input');
 
 describe('the FilterBar', () => {
   describe('suggestion popup', () => {

@@ -177,14 +177,14 @@ function logLeaderSkew(allExBrokers: ExBroker[], optimizationLog: LeaderOptimiza
   console.debug('leader skew in cluster', {
     actual: {
       skew: skewActual.range,
-      min: `${skewActual.minValue} partitions (brokerId ${skewActual.min?.brokerId})`,
-      max: `${skewActual.maxValue} partitions (brokerId ${skewActual.max?.brokerId})`,
+      min: `${skewActual.minValue} partitions (brokerId ${String(skewActual.min?.brokerId)})`,
+      max: `${skewActual.maxValue} partitions (brokerId ${String(skewActual.max?.brokerId)})`,
     },
 
     planned: {
       skew: skewPlannedInCluster.range,
-      min: `${skewPlannedInCluster.minValue} partitions (brokerId ${skewPlannedInCluster.min?.brokerId})`,
-      max: `${skewPlannedInCluster.maxValue} partitions (brokerId ${skewPlannedInCluster.max?.brokerId})`,
+      min: `${skewPlannedInCluster.minValue} partitions (brokerId ${String(skewPlannedInCluster.min?.brokerId)})`,
+      max: `${skewPlannedInCluster.maxValue} partitions (brokerId ${String(skewPlannedInCluster.max?.brokerId)})`,
     },
 
     log: optimizationLog,

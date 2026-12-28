@@ -106,6 +106,17 @@ const settledReading = (error: unknown, cancelled = false): ShadowLinkPeerFence 
       return { status: 'unavailable', reason: 'inactive' };
     case Code.Unavailable:
       throw new PeerFenceReadError(error.message, { reason: 'no-leader', cause: error });
+    case Code.Canceled:
+    case Code.Unknown:
+    case Code.InvalidArgument:
+    case Code.DeadlineExceeded:
+    case Code.AlreadyExists:
+    case Code.ResourceExhausted:
+    case Code.Aborted:
+    case Code.OutOfRange:
+    case Code.Internal:
+    case Code.DataLoss:
+    case Code.Unauthenticated:
     default:
       throw new PeerFenceReadError(error.message, { reason: 'error', cause: error });
   }

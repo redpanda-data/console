@@ -13,7 +13,7 @@ import type React from 'react';
 
 import type { UnifiedTLSSettings } from '../../model';
 
-const ConfigField = ({ label, value, testId }: { label: string; value: React.ReactNode; testId?: string }) => (
+const ConfigField = ({ label, value, testId }: { label: string; value: React.ReactNode; testId: string }) => (
   <div className="flex items-start justify-between border-b py-3 last:border-b-0">
     <div className="text-body text-muted-foreground" data-testid={`${testId}-label`}>
       {label}
@@ -74,6 +74,7 @@ const summarizeTlsCertificates = (tlsSettings?: UnifiedTLSSettings): TlsCertific
         hasClientCertificates: Boolean(cert || key),
       };
     }
+    case undefined:
     default:
       return NO_TLS_CERTIFICATES;
   }

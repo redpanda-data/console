@@ -58,12 +58,27 @@ export function clone<T>(obj: T): T {
   if (!obj) {
     return obj;
   }
-  return JSON.parse(toJson(obj));
+  return parseJson<T>(toJson(obj));
+}
+
+/**
+ * `JSON.parse`, typed as the caller expects. Like `JSON.parse` it doesn't check the shape; it
+ * states that trust here instead of letting `any` spread through the caller.
+ */
+export function parseJson<T>(text: string): T {
+  const value: unknown = JSON.parse(text);
+  return value as T;
+}
+
+/** A response body read as JSON, typed as the caller expects; see `parseJson`. */
+export async function readJson<T>(response: Response): Promise<T> {
+  const value: unknown = await response.json();
+  return value as T;
 }
 // Accesses all members of an object by serializing it
 
 export function touch(obj: unknown): void {
-  JSON.stringify(obj, (_k, v) => {
+  JSON.stringify(obj, (_k, v: unknown) => {
     if (typeof v === 'object') {
       return v;
     }
@@ -124,7 +139,7 @@ export function updateValueAtPath(obj: JsonValue, path: string[], value: JsonVal
     return updateArray(mutableObj, path, value);
   }
   if (typeof mutableObj === 'object' && mutableObj !== null) {
-    return updateObject(mutableObj as JsonObject, path, value);
+    return updateObject(mutableObj, path, value);
   }
   // biome-ignore lint/suspicious/noConsole: intentional console usage
   console.error(`Cannot update path ${path.join('.')} in non-object/array value:`, mutableObj);

@@ -17,8 +17,8 @@ import type { ToastStatus } from 'utils/toast.utils';
 export const spyOnToasts = () => rs.spyOn(toast, 'add');
 
 /** Matches a `toast.add` call by status and title, plus any other fields given (e.g. `description`). */
-export const aToast = (status: ToastStatus | undefined, title: unknown, rest: Record<string, unknown> = {}) =>
+export const aToast = (status: ToastStatus | undefined, title: unknown, rest: Record<string, unknown> = {}): unknown =>
   expect.objectContaining({ type: status, title, ...rest });
 
 /** Matches any `toast.add` call with this status. */
-export const anyToast = (status: ToastStatus) => expect.objectContaining({ type: status });
+export const anyToast = (status: ToastStatus): unknown => expect.objectContaining({ type: status });

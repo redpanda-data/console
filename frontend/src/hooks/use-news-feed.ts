@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { readJson } from 'utils/json-utils';
 
 type NewsItem = {
   id: string;
@@ -27,7 +28,7 @@ const fetchNews = async (segment?: 'redpanda' | 'kafka'): Promise<NewsItem[]> =>
   if (!response.ok) {
     throw new Error('Failed to fetch news');
   }
-  return response.json();
+  return readJson<NewsItem[]>(response);
 };
 
 export const useNewsFeed = (segment?: 'redpanda' | 'kafka') => {

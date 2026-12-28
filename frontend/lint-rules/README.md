@@ -12,8 +12,9 @@ bun run test:file:integration tests/lint-policy.integration.test.ts
 ```
 
 The test runs `bun run lint:oxlint` in an OS-temp project whose `oxlint.config.ts` re-exports
-the checked-in one, so the real script, config, plugin and type-aware rules run. Each enabled
-stock rule has a failing and a passing fixture. `type:check:tests` type-checks both TS configs.
+the checked-in one, so the real script, config, plugin and type-aware rules run. Every rule the
+config enables needs a failing fixture, or the test fails; passing fixtures show the fixed code
+lints clean. `type:check:tests` type-checks both TS configs.
 
 React Doctor has its own config, `../doctor.config.ts`, which shares ADP UI's rules. It does not
 adopt this config (`adoptExistingLintConfig: false`), so `bun run lint` is the one gate for these
@@ -23,20 +24,24 @@ React Doctor rules apply to new code without failing on existing issues.
 ## Differences from ADP UI
 
 - **Waiting on existing violations**: `strict-boolean-expressions`, `no-unsafe-assignment`,
-  `no-unsafe-member-access`, `no-unsafe-argument`, `no-unsafe-call`, `no-unsafe-return`,
-  `no-unsafe-type-assertion`, `no-unnecessary-type-assertion`, `restrict-template-expressions`,
-  `switch-exhaustiveness-check`, `use-unknown-in-catch-callback-variable` and
-  `no-unsafe-enum-assignment`.
+  `no-unsafe-member-access` and `no-unsafe-type-assertion`.
 - **Owned by another check**: Biome's `noFloatingPromises` and `noMisusedPromises` own promise
   misuse, so `no-floating-promises` is off and `no-misused-promises` skips void-return callbacks.
   Biome's `noVoid` and `useLiteralKeys` cover `no-meaningless-void-operator` and `dot-notation`.
   `console/require-suppression-reason` covers `ban-ts-comment` and keeps reasoned
-  `@ts-expect-error` (`../AGENTS.md`).
+  `@ts-expect-error` (`../AGENTS.md`). In the other direction, `switch-exhaustiveness-check`
+  owns switch cases: like ADP UI, Biome's `noUselessSwitchCase` is off, because a `default`
+  doesn't excuse unnamed union members.
 - **Console only**: `no-unmodified-loop-condition` (a loop whose condition never changes inside
   it), `no-unreachable-loop` (a loop whose body always exits on the first pass),
   `await-thenable`, `restrict-plus-operands`, `no-misused-spread`,
   `no-unsafe-class-instance-assignment`, `no-generated-empty-object-type`,
   `related-getter-setter-pairs` and `no-await-in-promise-methods`.
+- `restrict-template-expressions`, `no-unsafe-argument`, `no-unsafe-call` and `no-unsafe-return`
+  run on TypeScript files only, as `restrict-plus-operands` does. Values in the JavaScript
+  tooling scripts are mostly untyped, so these rules would flag them throughout.
+- `no-unsafe-enum-assignment` is off in two shadow-link test files whose controlplane fixtures need
+  the cloud package's own copy of the core enums, which Console can't import.
 - ADP's shadcn, landmines and quality plugins and its ADP-specific import and comment
   restrictions are not adopted.
 
@@ -59,6 +64,9 @@ Oxlint ignores `eslint-*` directives (`respectEslintDisableDirectives: false`), 
 The root `tsconfig.json` gives these rules type information for the app, tests, policy
 plugin and tooling. Files outside its scope can only use inferred types. Full compiler
 diagnostics still use the separate app and test type-check commands.
+`tsrs-lint` types everything a `.test.tsx` imports as `error` when a `.test.ts` shares its module
+path, which hides that file from every type-aware rule. `tests/rstest-migration.test.ts` rejects
+such pairs, so name each test file after what it covers.
 Oxlint finds `tsrs-lint` through the `tsrs` package and fails when it is missing.
 `TSRS_FAST=1` opts lint and compiler scripts into the [fast preset](https://github.com/oxc-project/tsrs/blob/v7.1.0-rc.3/docs/USAGE.md#performance-options).
 App checks retain incremental caches; test checks store checker-cost estimates under

@@ -41,6 +41,7 @@ describe('computeRecordName', () => {
   test.each([
     ['parsed Avro', editorState(), 'car'],
     ['incomplete JSON, by regex', editorState({ format: 'JSON', schemaText: '{ "name": "draft", ' }), 'draft'],
+    ['parsed JSON without a name', editorState({ format: 'JSON', schemaText: '{ "type": "object" }' }), ''],
     ['a Protobuf message', editorState({ format: 'PROTOBUF', schemaText: PROTO_CAR }), 'Car'],
     ['no name at all', editorState({ format: 'PROTOBUF', schemaText: 'syntax = "proto3";' }), ''],
   ])('reads %s', (_label, state, name) => {

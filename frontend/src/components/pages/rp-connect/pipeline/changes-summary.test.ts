@@ -76,13 +76,13 @@ describe('summarizeComponentChanges', () => {
       config({ processors: ['log: {}'] })
     );
 
-    expect(changes).toEqual([expect.objectContaining({ kind: 'removed', id: 'proc-0' })]);
+    expect(changes).toMatchObject([{ kind: 'removed', id: 'proc-0' }]);
   });
 
   it('reports a component inserted ahead of the others as added, not as a change to them', () => {
     const changes = summarize(config(), config({ processors: ['log: {}', 'mapping: root = this'] }));
 
-    expect(changes).toEqual([expect.objectContaining({ kind: 'added', id: 'proc-0' })]);
+    expect(changes).toMatchObject([{ kind: 'added', id: 'proc-0' }]);
   });
 
   // The section headings exist to hold children; counting them would double-report every change.

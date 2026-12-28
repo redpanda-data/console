@@ -31,6 +31,7 @@ const getScramMechanismLabel = (mechanism: number | undefined): string => {
       return 'SCRAM-SHA-256';
     case ScramMechanism.SCRAM_SHA_512:
       return 'SCRAM-SHA-512';
+    case undefined:
     default:
       return '-';
   }
@@ -40,7 +41,7 @@ export type ConfigurationSourceProps = {
   shadowLink: UnifiedShadowLink;
 };
 
-const ConfigField = ({ label, value, testId }: { label: string; value: React.ReactNode; testId?: string }) => (
+const ConfigField = ({ label, value, testId }: { label: string; value: React.ReactNode; testId: string }) => (
   <div className="flex items-start justify-between border-b py-3 last:border-b-0">
     <div className="text-body text-muted-foreground" data-testid={`${testId}-label`}>
       {label}

@@ -29,6 +29,7 @@ import {
 import type { FC } from 'react';
 
 import { PayloadEncoding } from '../../../../../protogen/redpanda/api/console/v1alpha1/common_pb';
+import { toEnumMember } from '../../../../../utils/enum';
 import { TopicSchemaContextSelect, useSchemaContextsSupported } from '../../schema-context-select';
 
 const payloadEncodingPairs = [
@@ -81,7 +82,9 @@ export const DeserializersModal: FC<{
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="key-deserializer">Key Deserializer</Label>
             <Select
-              onValueChange={(val) => setKeyDeserializer(Number(val) as PayloadEncoding)}
+              onValueChange={(val) =>
+                setKeyDeserializer(toEnumMember(PayloadEncoding, val) ?? PayloadEncoding.UNSPECIFIED)
+              }
               value={
                 payloadEncodingPairs.some((p) => p.value === keyDeserializer)
                   ? String(keyDeserializer)
@@ -105,7 +108,9 @@ export const DeserializersModal: FC<{
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="value-deserializer">Value Deserializer</Label>
             <Select
-              onValueChange={(val) => setValueDeserializer(Number(val) as PayloadEncoding)}
+              onValueChange={(val) =>
+                setValueDeserializer(toEnumMember(PayloadEncoding, val) ?? PayloadEncoding.UNSPECIFIED)
+              }
               value={
                 payloadEncodingPairs.some((p) => p.value === valueDeserializer)
                   ? String(valueDeserializer)

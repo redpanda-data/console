@@ -14,6 +14,7 @@ import userEvent from '@testing-library/user-event';
 import { Form } from 'components/redpanda-ui/components/form';
 import { useForm, useWatch } from 'react-hook-form';
 import { render, screen, waitFor } from 'test-utils';
+import { parseJson } from 'utils/json-utils';
 
 import { TopicConfigTab } from './topic-config-tab';
 import { getDefaultProperties } from './topic-properties-config';
@@ -44,7 +45,7 @@ const renderTopicConfigTab = (overrides: Partial<FormValues>) => {
 };
 
 // The form state the wrapper mirrors into the DOM
-const readFormState = () => JSON.parse(screen.getByTestId('form-state').textContent || '{}');
+const readFormState = () => parseJson<FormValues>(screen.getByTestId('form-state').textContent || '{}');
 
 describe('the TopicConfigTab', () => {
   describe('exclude default properties toggle', () => {

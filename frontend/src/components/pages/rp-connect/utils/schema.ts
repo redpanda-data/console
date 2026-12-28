@@ -178,6 +178,14 @@ function redpandaCommonConfig(
         [componentSpec.name]: connectionConfig,
       };
       break;
+    case 'buffer':
+    case 'cache':
+    case 'custom':
+    case 'metrics':
+    case 'processor':
+    case 'rate_limit':
+    case 'scanner':
+    case 'tracer':
     default:
       break;
   }
@@ -232,6 +240,7 @@ function componentSectionConfig(
       // Scanners are embedded in inputs, so return the config directly.
       return { [componentSpec.name]: connectionConfig };
 
+    case 'custom':
     default:
       break;
   }

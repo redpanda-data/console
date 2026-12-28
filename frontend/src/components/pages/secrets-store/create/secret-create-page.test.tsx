@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { createRouterTransport } from '@connectrpc/connect';
+import { createRouterTransport, type Interceptor } from '@connectrpc/connect';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { ListSecretsResponseSchema } from 'protogen/redpanda/api/console/v1alpha1/secret_pb';
 import { createSecret, listSecrets } from 'protogen/redpanda/api/console/v1alpha1/secret-SecretService_connectquery';
@@ -12,7 +12,7 @@ rs.mock('config', () => ({
     controlplaneUrl: 'http://localhost:9090',
   },
   isFeatureFlagEnabled: rs.fn(() => false),
-  addBearerTokenInterceptor: rs.fn((next) => async (request: unknown) => await next(request)),
+  addBearerTokenInterceptor: rs.fn<Interceptor>((next) => async (request) => await next(request)),
 }));
 
 rs.mock('state/ui-state', () => ({

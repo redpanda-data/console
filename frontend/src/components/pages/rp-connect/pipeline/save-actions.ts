@@ -130,6 +130,7 @@ export function runIntentLabel(intent: SaveRunIntent, context: SaveContext): str
       return 'Save and start';
     case 'stopped':
       return context.mode === 'create' ? 'Save' : 'Save and stop';
+    case 'keep':
     default:
       return isStoppableState(context.state) ? 'Apply and restart' : 'Save';
   }

@@ -17,7 +17,7 @@ import type { Payload, TopicMessage } from '../../../../../state/rest-interfaces
 import type { PreviewTagV2, TimestampDisplayFormat } from '../../../../../state/ui';
 import { TimestampDisplay } from '../../../../../utils/tsx-utils';
 import { prettyBytes } from '../../../../../utils/utils';
-import { getPreviewTags } from '../../Tab.Messages/preview-settings';
+import { getPreviewTags } from '../../Tab.Messages/preview-tags';
 import type { RowDensity } from '../types';
 
 export type ValuePreviewConfig = {

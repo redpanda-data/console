@@ -5,6 +5,7 @@ import { parsePipelineFlowTree } from './pipeline-flow-parser';
 import { schemaToConfig } from './schema';
 import {
   appendResource,
+  asRecord,
   buildInsertableComponent,
   configComponentsOf,
   configToYaml,
@@ -1339,7 +1340,7 @@ input:
 `;
           const result = patchRedpandaConfig(yaml, 'output', 'redpanda', { sasl });
           const component = parseYaml(result ?? '').output.redpanda;
-          expect(Object.keys(component)[0]).toBe('seed_brokers');
+          expect(Object.keys(asRecord(component) ?? {})[0]).toBe('seed_brokers');
           expect(component).toEqual({
             seed_brokers: [brokersVariable],
             tls: { enabled: true },

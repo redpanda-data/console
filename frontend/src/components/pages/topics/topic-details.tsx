@@ -504,6 +504,8 @@ function addBaseFavs(topicConfig: ConfigEntry[]): void {
     case 'compact,delete':
       favs.pushDistinct('retention.ms', 'retention.bytes', 'min.cleanable.dirty.ratio', 'delete.retention.ms');
       break;
+    case undefined:
+    case null:
     default:
       break;
   }

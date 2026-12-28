@@ -12,6 +12,7 @@
 import { beforeEach, describe, expect, rs, test } from '@rstest/core';
 import { act, type RenderHookResult, renderHook, waitFor } from '@testing-library/react';
 import { toast } from 'components/redpanda-ui/components/toast/manager';
+import type { ListMessagesRequest } from 'protogen/redpanda/api/console/v1alpha1/list_messages_pb';
 import { aToast, spyOnToasts } from 'test-toasts';
 
 import { type MessageSearchParams, type MessageSearchResult, useMessageSearch } from './use-message-search';
@@ -30,7 +31,8 @@ type Frame =
   | { case: 'error'; value: { message: string } }
   | { case: 'data'; value: { partitionID: number; offset: number } };
 
-const listMessagesMock = rs.fn();
+const listMessagesMock =
+  rs.fn<(request: ListMessagesRequest, options: { signal?: AbortSignal; timeoutMs: number }) => unknown>();
 
 rs.mock('../../../../../config', () => ({
   config: {
@@ -225,10 +227,11 @@ describe('useMessageSearch', () => {
       const replaced = result.current.messages[1] as { reloaded?: boolean };
       expect(replaced.reloaded).toBe(true);
       // The one-off fetch must lift the size limit and request the raw payload
-      const req = listMessagesMock.mock.calls.at(-1)?.[0];
-      expect(req.ignoreMaxSizeLimit).toBe(true);
-      expect(req.includeOriginalRawPayload).toBe(true);
-      expect(req.maxResults).toBe(1);
+      expect(listMessagesMock.mock.calls.at(-1)?.[0]).toMatchObject({
+        ignoreMaxSizeLimit: true,
+        includeOriginalRawPayload: true,
+        maxResults: 1,
+      });
     });
   });
 

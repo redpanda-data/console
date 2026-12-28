@@ -14,7 +14,7 @@ import type { ReactNode } from 'react';
 
 import type { PreviewTagV2 } from '../../../../../state/ui';
 import { uiState } from '../../../../../state/ui-state';
-import { getPreviewTags } from '../preview-settings';
+import { getPreviewTags } from '../preview-tags';
 
 export type PreviewDisplayMode = 'single' | 'wrap' | 'rows';
 

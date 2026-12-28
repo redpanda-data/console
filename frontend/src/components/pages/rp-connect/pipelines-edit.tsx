@@ -26,7 +26,7 @@ import { docsLinks } from 'utils/docs-links';
 import { showToast } from 'utils/toast.utils';
 
 import { formatPipelineError } from './errors';
-import { PipelineEditor } from './pipelines-create';
+import { PipelineEditor } from './pipeline-editor';
 import { clampTasks, cpuToTasks, MAX_TASKS, MIN_TASKS, tasksToCPU } from './tasks';
 import { appGlobal } from '../../../state/app-global';
 import { pipelinesApi, rpcnSecretManagerApi } from '../../../state/backend-api';
@@ -118,7 +118,7 @@ const useUpdatePipeline = (pipeline: Pipeline, pipelineId: string) => {
         await pipelinesApi.refreshPipelines(true);
         appGlobal.historyPush(`/rp-connect/${pipelineId}`);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         showToast({
           status: 'error',
           title: 'Failed to update pipeline',

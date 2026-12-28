@@ -9,7 +9,8 @@
  * by the Apache License, Version 2.0
  */
 
-import { removeNamespace } from '../../components/pages/connect/helper';
+import { removeNamespace } from '../../components/pages/connect/connector-metadata';
+import { parseJson } from '../../utils/json-utils';
 import { encodeBase64, retrier } from '../../utils/utils';
 import { api } from '../backend-api';
 import {
@@ -782,7 +783,7 @@ export class ConnectorPropertiesStore {
       lastErrors: [],
       showErrors: p.value.errors.length > 0,
       currentErrorIndex: 0,
-      lastErrorValue: undefined as unknown,
+      lastErrorValue: undefined,
       propertyGroup: undefined as unknown as PropertyGroup,
       crud: this.crud,
       isDisabled: undefined,
@@ -863,7 +864,7 @@ function withSecretValues(
 
 function parseConfigJson(jsonText: string): Record<string, unknown> {
   try {
-    return JSON.parse(jsonText);
+    return parseJson<Record<string, unknown>>(jsonText);
   } catch {
     // no op - JSON may be invalid during editing
     return {};

@@ -88,7 +88,7 @@ const RpConnectSecretCreateContent = () => {
         pipelinesApi.refreshPipelines(true);
         appGlobal.historyPush(returnToListTab);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         showToast({
           status: 'error',
           title: 'Failed to create secret',

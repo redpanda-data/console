@@ -35,6 +35,8 @@ describe('topic details route', () => {
   });
 
   test('does not redirect a real topic name', () => {
-    expect(() => Route.options.beforeLoad?.({ params: { topicName: 'my-real-topic' } } as never)).not.toThrow();
+    expect(() => {
+      Route.options.beforeLoad?.({ params: { topicName: 'my-real-topic' } } as never);
+    }).not.toThrow();
   });
 });

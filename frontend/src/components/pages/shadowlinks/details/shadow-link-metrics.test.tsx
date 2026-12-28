@@ -15,12 +15,11 @@ import { render, screen } from '@testing-library/react';
 import { ShadowLinkMetrics } from './shadow-link-metrics';
 import { type UnifiedShadowLink, UnifiedShadowLinkState } from '../model';
 
-// Mock the useGetShadowMetricsQuery hook
+// Stands in for useGetShadowMetricsQuery; tests hand it only the result fields the component reads.
+const useGetShadowMetricsQuery = rs.fn();
 rs.mock('react-query/api/shadowlink', () => ({
-  useGetShadowMetricsQuery: rs.fn(),
+  useGetShadowMetricsQuery: (...args: unknown[]): unknown => useGetShadowMetricsQuery(...args),
 }));
-
-import { useGetShadowMetricsQuery } from 'react-query/api/shadowlink';
 
 const mockShadowLink: UnifiedShadowLink = {
   name: 'test-link',
@@ -33,7 +32,7 @@ const mockShadowLink: UnifiedShadowLink = {
 
 describe('the ShadowLinkMetrics', () => {
   test('should display metrics when data is loaded', () => {
-    rs.mocked(useGetShadowMetricsQuery).mockReturnValue({
+    useGetShadowMetricsQuery.mockReturnValue({
       data: {
         totalTopicsReplicated: 100n,
         failedOverTopics: 5n,
@@ -41,7 +40,7 @@ describe('the ShadowLinkMetrics', () => {
       },
       isFetching: false,
       error: null,
-    } as any);
+    });
 
     render(<ShadowLinkMetrics shadowLink={mockShadowLink} />);
 
@@ -52,11 +51,11 @@ describe('the ShadowLinkMetrics', () => {
   });
 
   test('should display error state when metrics fail to load', () => {
-    rs.mocked(useGetShadowMetricsQuery).mockReturnValue({
+    useGetShadowMetricsQuery.mockReturnValue({
       data: null,
       isFetching: false,
       error: new Error('Failed to fetch metrics'),
-    } as any);
+    });
 
     render(<ShadowLinkMetrics shadowLink={mockShadowLink} />);
 

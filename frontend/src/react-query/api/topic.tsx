@@ -21,6 +21,7 @@ import {
   TOPIC_CONFIG_CACHE_STALE_TIME,
 } from 'react-query/react-query.utils';
 import type { GetTopicsResponse, TopicDescription } from 'state/rest-interfaces';
+import { readJson } from 'utils/json-utils';
 import { type ErrorToastOptions, formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 
 import { api } from '../../state/backend-api';
@@ -74,7 +75,7 @@ export const useLegacyListTopicsQuery = (
         throw new Error(`Failed to fetch topics: ${response.status} ${response.statusText}`);
       }
 
-      return response.json();
+      return readJson<GetTopicsResponse>(response);
     },
     staleTime,
     refetchOnWindowFocus,

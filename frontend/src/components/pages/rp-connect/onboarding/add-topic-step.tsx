@@ -382,7 +382,7 @@ function TopicNameSection({
               if (!value) {
                 return;
               }
-              onTopicSelectionTypeChange(value as CreatableSelectionType);
+              onTopicSelectionTypeChange(value);
             }}
             value={[topicSelectionType]}
             variant="outline"

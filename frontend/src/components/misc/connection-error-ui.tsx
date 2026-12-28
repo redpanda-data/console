@@ -37,6 +37,19 @@ function getErrorMessage(error: ConnectError): { title: string; description: str
         title: 'Internal Server Error',
         description: 'An unexpected error occurred on the server. Try again.',
       };
+    case Code.Canceled:
+    case Code.Unknown:
+    case Code.InvalidArgument:
+    case Code.NotFound:
+    case Code.AlreadyExists:
+    case Code.PermissionDenied:
+    case Code.ResourceExhausted:
+    case Code.FailedPrecondition:
+    case Code.Aborted:
+    case Code.OutOfRange:
+    case Code.Unimplemented:
+    case Code.DataLoss:
+    case Code.Unauthenticated:
     default:
       return {
         title: 'Connection Error',

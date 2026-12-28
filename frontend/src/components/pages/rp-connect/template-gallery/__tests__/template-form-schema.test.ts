@@ -9,10 +9,9 @@
  * by the Apache License, Version 2.0
  */
 
-import { describe, expect, test } from '@rstest/core';
-
+import { describe, expect, test } from 'bun:test';
 import type { TemplateSlot } from '../pipeline-template-types';
-import { buildSchema } from '../template-form-panel';
+import { buildSchema } from '../template-form-schema';
 import { mysqlCdcTemplate } from '../templates/mysql-cdc';
 
 const NAME = { __pipelineName: 'p' };

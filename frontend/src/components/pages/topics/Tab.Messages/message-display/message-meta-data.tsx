@@ -13,7 +13,7 @@ import type React from 'react';
 
 import { MessageSchemaTable } from './message-schema-table';
 import type { TopicMessage } from '../../../../../state/rest-interfaces';
-import { numberToThousandsString } from '../../../../../utils/tsx-utils';
+import { numberToThousandsString } from '../../../../../utils/display-utils';
 import { prettyBytes, titleCase } from '../../../../../utils/utils';
 
 export const MessageMetaData = (props: { msg: TopicMessage }) => {

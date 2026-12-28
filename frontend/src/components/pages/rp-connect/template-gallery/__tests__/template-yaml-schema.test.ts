@@ -153,7 +153,7 @@ describe('the PIPELINE_TEMPLATES produce schema-valid YAML', () => {
         const comp = findComponentByName(componentList, componentName, type);
         expect(comp, `template "${template.id}": ${type} "${componentName}" not in schema snapshot`).toBeDefined();
 
-        const unknownPaths = collectUnknownFieldPaths(config, comp?.config as FieldNode | undefined, '');
+        const unknownPaths = collectUnknownFieldPaths(config, comp?.config, '');
         expect(
           unknownPaths,
           `template "${template.id}": ${type} "${componentName}" has fields not in schema: ${unknownPaths.join(', ')}`
@@ -206,7 +206,7 @@ describe('the PIPELINE_TEMPLATES produce schema-valid YAML', () => {
     const endpoint = endpointForSection(template, slot.section);
     const comp = endpoint && findComponentByName(componentList, endpoint.component, endpoint.type);
     const field = comp && resolveFieldByPath(comp.config, slot.schemaField);
-    return field ? checkRequired(toRawFieldSpec(field as unknown as SnapshotField)) : false;
+    return field ? checkRequired(toRawFieldSpec(field)) : false;
   };
 
   // Fill only the form-required slots; blank the rest (defaultWhenBlank slots still emit a value).

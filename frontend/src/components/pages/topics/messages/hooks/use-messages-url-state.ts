@@ -66,6 +66,7 @@ export function offsetForReadScopeMode(mode: ReadScopeMode, customOffset: number
       return PartitionOffsetOrigin.Timestamp;
     case 'offset':
       return Math.max(0, customOffset);
+    case 'newest':
     default:
       return PartitionOffsetOrigin.EndMinusResults;
   }

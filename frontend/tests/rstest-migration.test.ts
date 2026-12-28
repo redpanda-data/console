@@ -34,6 +34,7 @@ function findVitestUsages(files: URL[]): string[] {
 }
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+const TEST_OR_SPEC_FILE = /\.(?:test|spec)\.tsx?$/;
 
 // Exact pins, no ranges, because pre-1.0 Rstest minors break; coverage-v8 must match core.
 function expectExactRstestPins(devDependencies: PackageJson['devDependencies']) {
@@ -77,6 +78,17 @@ describe('test runner policy', () => {
     expect(packageJson.devDependencies?.vitest).toBeUndefined();
     expect(packageJson.devDependencies?.['@vitest/ui']).toBeUndefined();
     expect(packageJson.devDependencies?.['@vitest/coverage-v8']).toBeUndefined();
+  });
+
+  // tsrs-lint types everything a `.test.tsx` imports as `error` when a `.test.ts` shares its module
+  // path, which hides that file from every type-aware Oxlint rule. Name each file after what it covers.
+  test('gives each test file its own module path', () => {
+    const testFiles = [new URL('src/', frontendRoot), new URL('tests/', frontendRoot)]
+      .flatMap((directory) => findFiles(directory, TEST_OR_SPEC_FILE))
+      .map((file) => fileURLToPath(file));
+    const tsxModules = new Set(testFiles.filter((file) => file.endsWith('.tsx')).map((file) => file.slice(0, -4)));
+
+    expect(testFiles.filter((file) => file.endsWith('.ts') && tsxModules.has(file.slice(0, -3)))).toEqual([]);
   });
 
   test('removes legacy Vitest configuration', () => {

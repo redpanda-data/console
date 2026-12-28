@@ -44,7 +44,7 @@ import { formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 import { SecretScopeBadge } from './secret-scope-badge';
 import { SecretsStoreActionsCell } from './secrets-store-actions';
 
-export const updatePageTitle = () => {
+const updatePageTitle = () => {
   uiState.pageTitle = 'Secrets Store';
   uiState.pageBreadcrumbs.pop();
   uiState.pageBreadcrumbs.push({
@@ -90,7 +90,7 @@ type CreateColumnsOptions = {
   isDeletingSecret: boolean;
 };
 
-export const createColumns = (options: CreateColumnsOptions): DataTableColumnDef<SecretTableRow>[] => {
+const createColumns = (options: CreateColumnsOptions): DataTableColumnDef<SecretTableRow>[] => {
   const { handleEdit, handleDelete, isDeletingSecret } = options;
   return [
     {
@@ -102,7 +102,7 @@ export const createColumns = (options: CreateColumnsOptions): DataTableColumnDef
       accessorKey: 'labels',
       header: 'Labels',
       cell: ({ row }) => {
-        const labels = row.getValue('labels') as Record<string, string>;
+        const labels = row.getValue<Record<string, string>>('labels');
         const filteredLabels = Object.entries(labels).filter(
           ([key, value]) => !(key === 'owner' && value === 'console')
         );

@@ -4,6 +4,7 @@ import {
   type SchemaRegistryVersionedSchema,
   SchemaType,
 } from '../../../state/rest-interfaces';
+import { parseJson } from '../../../utils/json-utils';
 
 // Regex for extracting record names from schema text
 const JSON_NAME_REGEX = /"name"\s*:\s*"(.*)"/;
@@ -49,8 +50,10 @@ function matchRecordName(schemaText: string, regex: RegExp): string {
 // Avro and JSON schemas carry the record name in a top-level `name` field.
 function jsonRecordName(schemaText: string): string {
   try {
-    const { name } = JSON.parse(schemaText);
-    return name;
+    const { name } = parseJson<{ name?: unknown }>(schemaText);
+    if (typeof name === 'string') {
+      return name;
+    }
   } catch {
     // no op - schema may be incomplete during editing
   }
@@ -140,7 +143,7 @@ export function addVersionEditorState(
     strategy: 'CUSTOM',
     userInput,
     keyOrValue: undefined,
-    format: schema.type as 'AVRO' | 'PROTOBUF',
+    format: schema.type,
     schemaText,
     references: schema.references.map((r) => ({ ...r, id: crypto.randomUUID(), context: contextId })),
     normalize: false,

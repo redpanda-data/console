@@ -34,6 +34,7 @@ import { showToast } from 'utils/toast.utils';
 
 import { DeleteDialog, PermanentDeleteDialog } from './modals';
 import { parseSubjectContext } from './schema-context-utils';
+import { getFormattedSchemaText, schemaTypeToCodeBlockLanguage } from './schema-text';
 import { SchemaRegistryCapability } from '../../../protogen/redpanda/api/console/v1alpha1/authentication_pb';
 import { useGetIdentityQuery } from '../../../react-query/api/authentication';
 import {
@@ -328,25 +329,6 @@ const SchemaDetailsView: React.FC<{ subjectName: string }> = ({ subjectName: sub
   );
 };
 
-export function schemaTypeToCodeBlockLanguage(type: string) {
-  const lower = type.toLowerCase();
-  switch (lower) {
-    case 'json':
-    case 'avro':
-      return 'json';
-    default:
-      return 'protobuf';
-  }
-}
-
-export function getFormattedSchemaText(schema: SchemaRegistryVersionedSchema) {
-  const lower = schema.type.toLowerCase();
-  if (lower === 'avro' || lower === 'json') {
-    return JSON.stringify(JSON.parse(schema.schema), undefined, 4);
-  }
-  return schema.schema;
-}
-
 // Version shown when the URL doesn't pick one that exists: the latest active
 // version, or the newest one when every version is soft-deleted.
 function schemaVersionDefaults(subjectData: SchemaRegistrySubjectDetails, queryVersion: string | undefined) {
@@ -398,9 +380,12 @@ function useMissingVersionRedirect({
       showToast({
         status: 'warning',
         title: `Version ${versionNumber} not found`,
-        description: `Showing version ${fallbackVersion} instead`,
+        description: fallbackVersion === undefined ? undefined : `Showing version ${fallbackVersion} instead`,
       });
-      navigate({ search: { version: String(fallbackVersion) }, replace: true }).catch(reportNavigationError);
+      navigate({
+        search: { version: fallbackVersion === undefined ? undefined : String(fallbackVersion) },
+        replace: true,
+      }).catch(reportNavigationError);
     }
   }, [versionNumber, requestedVersionExists, fallbackVersion, navigate]);
 }

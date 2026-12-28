@@ -47,6 +47,18 @@ describe('renderPreviewTags', () => {
     expect(screen.getByText('shipped').closest('.previewTags')).toHaveClass('previewTags-wrap');
   });
 
+  test('removes stale matches when repeated paths overlap another field name', () => {
+    const data = { a: { x: 'one', 'x-1': 'two' } };
+    const tag = { ...valueTag, pattern: '**.**.*' };
+    const { rerender } = render(renderPreviewTags(data, () => [tag]));
+
+    rerender(renderPreviewTags(data, () => [{ ...tag, pattern: '**.**.x-1' }]));
+
+    expect(screen.queryByText('one')).not.toBeInTheDocument();
+    expect(screen.getAllByText('two')).toHaveLength(2);
+    expect(screen.getAllByText('a.x-1')).toHaveLength(2);
+  });
+
   test('prefers the display mode passed by the caller', () => {
     render(<>{renderPreviewTags(payload, () => [valueTag], 'rows')}</>);
 

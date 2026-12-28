@@ -9,7 +9,7 @@
  * by the Apache License, Version 2.0
  */
 
-import { ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from 'components/redpanda-ui/components/tooltip';
@@ -51,7 +51,7 @@ describe('the ChangeRolesModal', () => {
   test('stays open without a success toast when a membership update fails', async () => {
     const toasts = spyOnToasts();
     const user = userEvent.setup();
-    updateRoleMembershipMock.mockRejectedValue(new ConnectError('permission denied', 7));
+    updateRoleMembershipMock.mockRejectedValue(new ConnectError('permission denied', Code.PermissionDenied));
     const setIsOpen = renderModal();
 
     await user.click(await screen.findByRole('button', { name: 'Remove readers' }));

@@ -26,7 +26,7 @@ export default function AnnouncementBar() {
           setContent(fetchedContent);
         }
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         // biome-ignore lint/suspicious/noConsole: error logging for debugging fetch failures
         console.error('Failed to fetch announcement bar content:', error);
       });

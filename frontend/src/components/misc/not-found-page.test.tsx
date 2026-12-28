@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 
 const { mockConfig, mockLocation, mockRouter } = rs.hoisted(() => ({
   mockConfig: {
-    clusterId: 'cluster-123' as string | undefined,
+    clusterId: 'cluster-123',
   },
   mockLocation: {
     pathname: '/agents/agent-123',

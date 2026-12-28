@@ -12,7 +12,7 @@
 import type { LintHint } from '@buf/redpandadata_common.bufbuild_es/redpanda/api/common/v1/linthint_pb';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { Monaco } from '@monaco-editor/react';
-import { useBlocker, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { type RegisteredRouter, useBlocker, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { getUserTagEntries } from 'components/constants';
 import { ArrowLeftIcon } from 'components/icons';
 import { ElementTooltip } from 'components/misc/element-tooltip';
@@ -802,7 +802,7 @@ type PipelineForm = UseFormReturn<PipelineFormValues>;
 /** Route and feature-flag inputs the page branches on. */
 function usePipelinePageConfig() {
   const { mode, pipelineId } = usePipelineMode();
-  const search = useSearch({ strict: false }) as { serverless?: string };
+  const search = useSearch({ strict: false });
   return {
     mode,
     pipelineId,
@@ -1366,7 +1366,7 @@ function leaveEditor(
   mode: PipelineMode,
   pipelineId: string | undefined,
   navigate: ReturnType<typeof useNavigate>,
-  router: ReturnType<typeof useRouter>
+  router: RegisteredRouter
 ) {
   if (mode === 'edit' && pipelineId) {
     navigate({ to: `/rp-connect/${pipelineId}` });

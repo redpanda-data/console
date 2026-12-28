@@ -354,7 +354,7 @@ function useCmdkInputAutoFocus(clickOutsideRef: ReturnType<typeof useClickOutsid
           if (abortFocusRef.current) {
             return;
           }
-          const input = node.querySelector('input[cmdk-input]') as HTMLInputElement | null;
+          const input = node.querySelector<HTMLInputElement>('input[cmdk-input]');
           if (input && document.activeElement !== input) {
             input.focus();
           }
