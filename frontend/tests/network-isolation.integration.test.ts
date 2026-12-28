@@ -17,7 +17,7 @@ function writeNetworkIsolationProject(directory: string) {
       export default {
         ...config, root: ${JSON.stringify(directory)}, include: ['*.test.ts'],
         setupFiles: [${JSON.stringify(resolve('rstest.setup.ts'))}], plugins: [],
-        pool: { type: 'threads', maxWorkers: 1 }, performance: { buildCache: false },
+        pool: { ...config.pool, maxWorkers: 1 }, performance: { buildCache: false },
         onConsoleLog(content) { process.stderr.write(content); },
       };
       `

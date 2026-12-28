@@ -74,7 +74,7 @@ ignore:
           patterns or runtime matching.
         expires: 2027-01-20T00:00:00.000Z
         created: 2026-10-22T14:32:15.965Z
-    - '@rstest/coverage-v8@0.12.4 > picomatch@4.0.7':
+    - '@rstest/coverage-v8@1.0.0 > picomatch@4.0.7':
         reason: >-
           Router route discovery, Rstest coverage, Sass watchers and Ultracite
           use repository-defined file patterns. No application picomatch import

@@ -44,7 +44,7 @@ function writeCoverageConfig(directory: string, include: string[]) {
     export default {
       ...config, root: ${JSON.stringify(directory)}, include: ['*.test.ts'],
       testEnvironment: 'node', setupFiles: [], plugins: [],
-      pool: { type: 'threads', maxWorkers: 1 }, performance: { buildCache: false },
+      pool: { ...config.pool, maxWorkers: 1 }, performance: { buildCache: false },
       reporters: process.argv.some(arg => arg.startsWith('--shard'))
         ? [['blob', { outputDir: ${JSON.stringify(resolve(directory, 'blobs'))} }]]
         : [['md', { preset: 'compact' }]],
