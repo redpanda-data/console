@@ -33,6 +33,14 @@ ignore:
           No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
         expires: 2027-03-22T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-CSSSELECT-24785834:
+    - "@rsbuild/plugin-svgr@2.0.5 > @svgr/plugin-svgo@8.1.0 > svgo@3.3.5 > css-select@5.2.2":
+        reason: >-
+          No published fix. pluginSvgr in rsbuild.config.ts and
+          rsbuild.config.federation-test.ts parses repository SVG imports only,
+          not uploaded SVGs. Reassess if external SVG build inputs are accepted.
+        expires: 2027-03-22T00:00:00.000Z
+        created: 2026-12-28T00:00:00.000Z
   SNYK-JS-CSSWHAT-24019606:
     - "@rsbuild/plugin-svgr@2.0.5 > @svgr/plugin-svgo@8.1.0 > svgo@3.3.5 > css-what@6.2.2":
         reason: >-
