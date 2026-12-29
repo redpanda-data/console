@@ -68,6 +68,11 @@ func TestCreateSecurityHeadersMiddleware(t *testing.T) {
 			wantPolicy: "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://a.example.com https://b.example.com",
 		},
 		{
+			name:       "origins with non-ASCII characters are skipped and the others still apply",
+			origins:    []string{"https://münchen.example.com", "https://a.example.com\u200b", "https://b.example.com"},
+			wantPolicy: "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://b.example.com",
+		},
+		{
 			name: "origins the API would never match cannot frame Console",
 			origins: []string{
 				"",

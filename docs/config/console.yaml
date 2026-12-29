@@ -316,8 +316,9 @@ server:
     # certFilepath: "/path/to/https-cert.pem"
     # keyFilepath: "/path/to/https-key.pem"
   # Other origins that may call the Console API from a browser and show Console in a frame.
+  # Use only scheme, host and port, such as https://portal.example.com, without a wildcard, path or trailing slash.
   allowedOrigins: []
-  # Other origins that may show Console in a frame but not call the Console API.
+  # Other origins, in the same format, that may show Console in a frame but not call the Console API.
   frameAncestors: []
 
 #----------------------------------------------------------------------------

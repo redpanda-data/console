@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cloudhut/common/rest"
 	"github.com/go-chi/chi/v5"
@@ -159,6 +160,8 @@ func createHSTSHeaderMiddleware(tlsEnabled bool) func(next http.Handler) http.Ha
 	}
 }
 
+func isNonASCII(r rune) bool { return r > unicode.MaxASCII }
+
 // createSecurityHeadersMiddleware creates a middleware that stops other sites from showing Console in
 // a frame, where a disguised click could change a cluster. Only the given origins may frame it.
 func createSecurityHeadersMiddleware(logger *slog.Logger, origins []string) func(next http.Handler) http.Handler {
@@ -167,9 +170,11 @@ func createSecurityHeadersMiddleware(logger *slog.Logger, origins []string) func
 		// Lists set through environment variables keep the space after each comma.
 		origin = strings.TrimSpace(origin)
 		// The API matches origins exactly, so skip wildcards, paths and anything that could add directives.
+		// One non-ASCII character would make browsers ignore the whole list and let every site frame Console.
 		u, err := url.Parse(origin)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-			strings.ContainsAny(u.Host, "*;,") || !strings.EqualFold(origin, u.Scheme+"://"+u.Host) {
+			strings.ContainsAny(u.Host, "*;,") || strings.ContainsFunc(u.Host, isNonASCII) ||
+			!strings.EqualFold(origin, u.Scheme+"://"+u.Host) {
 			logger.Warn("entry in server.frameAncestors or server.allowedOrigins is not a plain origin and cannot show Console in a frame", slog.String("origin", origin))
 			continue
 		}
