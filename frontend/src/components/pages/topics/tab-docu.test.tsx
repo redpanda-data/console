@@ -56,6 +56,14 @@ describe('topic documentation code', () => {
     expect(container.querySelector('[data-slot="code-block-token"]')).not.toBeNull();
   });
 
+  it('colors code when options follow the language in the label', async () => {
+    const { container } = renderDocumentation('```json{1,3}\n{"hello": "world"}\n```');
+    await waitFor(() => {
+      expect(container.querySelector('[data-slot="code-block-token"]')).not.toBeNull();
+    });
+    expect(container.querySelector('code')?.textContent).toBe('{"hello": "world"}');
+  });
+
   it.each([
     ['unknown language', '```not-a-language\nfirst\n  second\n```', 'first\n  second'],
     [
