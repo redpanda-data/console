@@ -4,34 +4,34 @@ ignore:
   SNYK-JS-ADMZIP-21707815:
     - "@module-federation/enhanced@2.9.7 > @module-federation/cli@2.9.7 > @module-federation/dts-plugin@2.9.7 > adm-zip@0.6.1":
         reason: >-
-          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
-        expires: 2027-03-22T00:00:00.000Z
+          Version 0.6.2 fixes it, but was published on 28 December 2026, so our 72-hour rule for new packages still blocks it. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-01-08T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
     - "@module-federation/rsbuild-plugin@2.9.7 > @module-federation/enhanced@2.9.7 > @module-federation/cli@2.9.7 > @module-federation/dts-plugin@2.9.7 > adm-zip@0.6.1":
         reason: >-
-          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
-        expires: 2027-03-22T00:00:00.000Z
+          Version 0.6.2 fixes it, but was published on 28 December 2026, so our 72-hour rule for new packages still blocks it. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-01-08T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
     - "@module-federation/rstest@2.9.7 > @module-federation/enhanced@2.9.7 > @module-federation/cli@2.9.7 > @module-federation/dts-plugin@2.9.7 > adm-zip@0.6.1":
         reason: >-
-          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
-        expires: 2027-03-22T00:00:00.000Z
+          Version 0.6.2 fixes it, but was published on 28 December 2026, so our 72-hour rule for new packages still blocks it. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-01-08T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
   SNYK-JS-ADMZIP-23787353:
     - "@module-federation/enhanced@2.9.7 > @module-federation/cli@2.9.7 > @module-federation/dts-plugin@2.9.7 > adm-zip@0.6.1":
         reason: >-
-          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
-        expires: 2027-03-22T00:00:00.000Z
+          Version 0.6.2 fixes it, but was published on 28 December 2026, so our 72-hour rule for new packages still blocks it. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-01-08T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
     - "@module-federation/rsbuild-plugin@2.9.7 > @module-federation/enhanced@2.9.7 > @module-federation/cli@2.9.7 > @module-federation/dts-plugin@2.9.7 > adm-zip@0.6.1":
         reason: >-
-          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
-        expires: 2027-03-22T00:00:00.000Z
+          Version 0.6.2 fixes it, but was published on 28 December 2026, so our 72-hour rule for new packages still blocks it. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-01-08T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
     - "@module-federation/rstest@2.9.7 > @module-federation/enhanced@2.9.7 > @module-federation/cli@2.9.7 > @module-federation/dts-plugin@2.9.7 > adm-zip@0.6.1":
         reason: >-
-          No published fix. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
-        expires: 2027-03-22T00:00:00.000Z
+          Version 0.6.2 fixes it, but was published on 28 December 2026, so our 72-hour rule for new packages still blocks it. Module Federation uses adm-zip for remote type archives; dts is disabled in rsbuild.config.ts and rsbuild.config.federation-test.ts. No untrusted ZIP extraction occurs. Reassess before enabling remote type downloads.
+        expires: 2027-01-08T00:00:00.000Z
         created: 2026-12-23T00:00:00.000Z
   SNYK-JS-CSSSELECT-24785834:
     - "@rsbuild/plugin-svgr@2.0.5 > @svgr/plugin-svgo@8.1.0 > svgo@3.3.5 > css-select@5.2.2":
