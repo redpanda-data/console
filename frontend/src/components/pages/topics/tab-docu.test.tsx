@@ -76,6 +76,11 @@ describe('topic documentation code', () => {
       '```ansi.log\n\u001b[31mfirst\u001b[0m\n```',
       '\u001b[31mfirst\u001b[0m',
     ],
+    [
+      'attribute label that contains a language class',
+      '```{#language-ansi .text}\n\u001b[31mfirst\u001b[0m\n```',
+      '\u001b[31mfirst\u001b[0m\n',
+    ],
     ['unlabelled fence', '```\nfirst\n  second\n```', 'first\n  second\n'],
     ['inline code', 'An inline `value <tag>` example.', 'value <tag>'],
   ])('renders %s as readable text', (_name, markdown, expected) => {

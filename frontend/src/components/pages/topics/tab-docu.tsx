@@ -37,7 +37,7 @@ import { animProps } from '../../../utils/animation-props';
 import { DefaultSkeleton } from '../../../utils/tsx-utils';
 
 // Regex for extracting language from code blocks
-const CODE_LANGUAGE_REGEX = /language-([^\s{,:+]+)/;
+const CODE_LANGUAGE_REGEX = /^language-([^\s{,:+]+)/;
 
 // Test for link sanitizer
 /*
