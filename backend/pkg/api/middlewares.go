@@ -14,9 +14,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cloudhut/common/rest"
 	"github.com/go-chi/chi/v5"
@@ -153,6 +155,38 @@ func createHSTSHeaderMiddleware(tlsEnabled bool) func(next http.Handler) http.Ha
 			if tlsEnabled {
 				w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func isNonASCII(r rune) bool { return r > unicode.MaxASCII }
+
+// createSecurityHeadersMiddleware creates a middleware that stops other sites from showing Console in
+// a frame, where a disguised click could change a cluster. Only the given origins may frame it.
+func createSecurityHeadersMiddleware(logger *slog.Logger, origins []string) func(next http.Handler) http.Handler {
+	frameAncestors := []string{"'self'"}
+	for _, origin := range origins {
+		// Lists set through environment variables keep the space after each comma.
+		origin = strings.TrimSpace(origin)
+		// The API matches origins exactly, so skip wildcards, paths and anything that could add directives.
+		// One non-ASCII character would make browsers ignore the whole list and let every site frame Console.
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			strings.ContainsAny(u.Host, "*;,") || strings.ContainsFunc(u.Host, isNonASCII) ||
+			!strings.EqualFold(origin, u.Scheme+"://"+u.Host) {
+			logger.Warn("entry in server.frameAncestors or server.allowedOrigins is not a plain origin and cannot show Console in a frame", slog.String("origin", origin))
+			continue
+		}
+		frameAncestors = append(frameAncestors, origin)
+	}
+	policy := "base-uri 'self'; object-src 'none'; frame-ancestors " + strings.Join(frameAncestors, " ")
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Security-Policy", policy)
+			w.Header().Set("Referrer-Policy", "same-origin")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
 			next.ServeHTTP(w, r)
 		})
 	}

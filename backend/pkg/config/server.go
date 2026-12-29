@@ -24,8 +24,12 @@ type Server struct {
 
 	// AllowedOrigins is a list of origins that can send requests from a browser to the Console
 	// API. By default, a same-site policy is enforced. This setting is required to prevent
-	// CSRF-attacks.
+	// CSRF-attacks. These origins may also show Console in a frame.
 	AllowedOrigins []string `yaml:"allowedOrigins"`
+
+	// FrameAncestors is a list of origins that can show Console in a frame but cannot send requests
+	// to the Console API. By default, only Console itself can.
+	FrameAncestors []string `yaml:"frameAncestors"`
 
 	// Debug allows to configure the pprof debug handler options.
 	Debug DebugConfig `yaml:"debug"`
@@ -52,6 +56,7 @@ func (s *Server) SetDefaults() {
 	// 2. https://github.com/connectrpc/connect-go/issues/356
 	s.HTTPServerWriteTimeout = 32 * time.Minute
 	s.AllowedOrigins = nil
+	s.FrameAncestors = nil
 	// Debug is enabled by default for backward compatibility.
 	s.Debug.Enabled = true
 	// Forcing loopback by default on debug is better security-wise.
