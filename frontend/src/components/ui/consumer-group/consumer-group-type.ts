@@ -16,7 +16,7 @@ export const groupTypeLabels: Record<GroupType, string> = {
   consumer: 'Consumer',
 };
 
-export const formatGroupType = (groupType: GroupType): string => groupTypeLabels[groupType];
+export const formatGroupType = (groupType: GroupType) => groupTypeLabels[groupType];
 
 export const consumerGroupTypeFilterOptions: { label: string; value: GroupType }[] = [
   { label: groupTypeLabels.classic, value: 'classic' },

@@ -1,6 +1,6 @@
 // Copyright 2026 Redpanda Data, Inc.
 
-import { expect, rs, test } from '@rstest/core';
+import { expect, test } from '@rstest/core';
 import { waitFor } from '@testing-library/react';
 
 import { createRequire } from 'node:module';
@@ -15,22 +15,27 @@ const container: {
 test('keeps legacy exports isolated from a React 18 host share scope', async () => {
   const host = createLegacyHost();
   await container.init(host.scope);
-  const getAccessToken = rs.fn(
-    () =>
-      new Promise<string>(() => {
-        // Keep backend initialization pending while exercising the real renderer.
-      })
-  );
+  const { tokenRequests, getAccessToken } = pendingHostToken();
   const fixture = await mountLegacyEntries(getAccessToken);
   try {
-    await waitFor(() => expect(getAccessToken).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(tokenRequests).toHaveLength(2));
     expect(fixture.legacyElement.$$typeof).toBe(Symbol.for('react.element'));
-    expect(host.consumeHostReact).not.toHaveBeenCalled();
+    expect(host.reactReads).toEqual([]);
     await verifyLegacyApis();
   } finally {
     await fixture.dispose();
   }
 });
+
+function pendingHostToken() {
+  const tokenRequests: Promise<string>[] = [];
+  const getAccessToken = () => {
+    const token = Promise.withResolvers<string>().promise;
+    tokenRequests.push(token);
+    return token;
+  };
+  return { tokenRequests, getAccessToken };
+}
 
 async function verifyLegacyApis() {
   const config = (await container.get<typeof import('../config')>('./config'))();
@@ -63,9 +68,12 @@ async function mountLegacyEntries(getAccessToken: () => Promise<string>) {
 }
 
 function createLegacyHost() {
-  const consumeHostReact = rs.fn(() => {
-    throw new Error('Legacy Console must not consume host React 18');
-  });
+  const reactReads: Error[] = [];
+  const consumeHostReact = () => {
+    const error = new Error('Legacy Console must not consume host React 18');
+    reactReads.push(error);
+    throw error;
+  };
   const hostReact18 = { '18.3.1': { get: consumeHostReact, loaded: true, from: 'legacy-host' } };
   const scope = {
     react: hostReact18,
@@ -74,5 +82,5 @@ function createLegacyHost() {
     'react/jsx-runtime': hostReact18,
     'react/jsx-dev-runtime': hostReact18,
   };
-  return { scope, consumeHostReact };
+  return { scope, reactReads };
 }

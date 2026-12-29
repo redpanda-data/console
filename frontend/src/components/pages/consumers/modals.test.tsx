@@ -1,9 +1,13 @@
-import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
-import { QueryClient } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
+import { restUrl, setupRestServer } from 'backend.test-utils';
+import { Toaster } from 'components/redpanda-ui/components/toast';
+import { toast } from 'components/redpanda-ui/components/toast/manager';
+import { HttpResponse, http } from 'msw';
+import { useState } from 'react';
+import { useLegacyListConsumerGroupsFullQuery } from 'react-query/api/consumer-group';
 import { useApiStore } from 'state/backend-api';
-import type { GroupDescription } from 'state/rest-interfaces';
-import { aToast, spyOnToasts } from 'test-toasts';
+import type { GetAllPartitionsResponse, GroupDescription } from 'state/rest-interfaces';
 import { render, screen, waitFor, within } from 'test-utils';
 
 import { DeleteOffsetsModal, EditOffsetsModal, type GroupOffset } from './modals';
@@ -29,6 +33,15 @@ const offsets: GroupOffset[] = [
   { topicName: 'orders', partitionId: 1, offset: 3 },
 ];
 
+const groupsUrl = restUrl('/consumer-groups');
+const partitionsUrl = restUrl('/operations/topic-details');
+const server = setupRestServer();
+
+afterEach(() => {
+  toast.close();
+  useApiStore.setState(useApiStore.getInitialState(), true);
+});
+
 function renderModal() {
   return render(
     <EditOffsetsModal
@@ -36,9 +49,7 @@ function renderModal() {
       initialPartition={null}
       initialTopic="orders"
       offsets={offsets}
-      onClose={() => {
-        // no op - test callback
-      }}
+      onClose={() => {}}
     />
   );
 }
@@ -49,31 +60,24 @@ async function chooseStrategy(user: ReturnType<typeof userEvent.setup>, strategy
 }
 
 describe('editOffsetsModal', () => {
-  const initialApiState = useApiStore.getState();
-
   beforeEach(() => {
-    useApiStore.setState({
-      consumerGroups: new Map(),
-      refreshConsumerGroups: rs.fn(),
-      refreshPartitions: rs.fn(() => Promise.resolve()),
-    });
+    server.use(
+      http.get(groupsUrl, () => HttpResponse.json({ consumerGroups: [] })),
+      http.get(partitionsUrl, () => HttpResponse.json({ topics: [] } satisfies GetAllPartitionsResponse))
+    );
   });
 
-  afterEach(() => {
-    rs.restoreAllMocks();
-    useApiStore.setState(initialApiState, true);
-  });
-
-  test('reports a failed watermark refresh when the modal opens', async () => {
-    const toasts = spyOnToasts();
-    useApiStore.setState({ refreshPartitions: rs.fn(() => Promise.reject(new Error('watermarks unavailable'))) });
+  test('adds a failed watermark refresh to the app errors when the modal opens', async () => {
+    server.use(
+      http.get(partitionsUrl, () =>
+        HttpResponse.text('watermarks unavailable', { status: 503, statusText: 'Unavailable' })
+      )
+    );
 
     renderModal();
 
     await waitFor(() =>
-      expect(toasts).toHaveBeenCalledWith(
-        aToast('error', 'Failed to load partition offsets', { description: 'Error: watermarks unavailable' })
-      )
+      expect(useApiStore.getState().errors.map(String)).toEqual([expect.stringContaining('watermarks unavailable')])
     );
   });
 
@@ -115,58 +119,71 @@ describe('editOffsetsModal', () => {
   });
 });
 
+function DeleteGroupHarness() {
+  const [open, setOpen] = useState(true);
+  const { data } = useLegacyListConsumerGroupsFullQuery();
+  return (
+    <>
+      <Toaster />
+      <p>Loaded consumer group: {data.consumerGroups[0]?.groupId}</p>
+      <DeleteOffsetsModal group={group} mode="group" offsets={open ? offsets : null} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+function serveGroupDeletion(rejectDelete: boolean) {
+  const requests: string[] = [];
+  let deletionSent = false;
+  server.use(
+    http.get(groupsUrl, () => {
+      requests.push('GET');
+      return deletionSent
+        ? HttpResponse.text('refresh failed', { status: 503, statusText: 'Refresh unavailable' })
+        : HttpResponse.json({ consumerGroups: [group] });
+    }),
+    http.delete(`${groupsUrl}/test-group`, () => {
+      requests.push('DELETE');
+      deletionSent = true;
+      return rejectDelete
+        ? HttpResponse.text('delete denied', { status: 403 })
+        : new HttpResponse(null, { status: 204 });
+    })
+  );
+  return requests;
+}
+
+async function confirmDelete(rejectDelete: boolean) {
+  const requests = serveGroupDeletion(rejectDelete);
+  const user = userEvent.setup();
+  render(<DeleteGroupHarness />);
+  await screen.findByText('Loaded consumer group: test-group');
+  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  return requests;
+}
+
+async function expectRefreshReported(requests: string[]) {
+  expect(await screen.findByText('Failed to refresh consumer groups')).toBeVisible();
+  expect(screen.getByText('Error: Failed to fetch consumer groups: Refresh unavailable')).toBeVisible();
+  expect(requests).toEqual(['GET', 'DELETE', 'GET', 'GET']);
+}
+
+const deleteFailureMessage = /Could not delete selected offsets in consumer group test-group/u;
+
 describe('deleteOffsetsModal', () => {
-  const initialApiState = useApiStore.getState();
-
-  beforeEach(() => {
-    useApiStore.setState({ refreshConsumerGroups: rs.fn() });
-  });
-
-  afterEach(() => {
-    rs.restoreAllMocks();
-    useApiStore.setState(initialApiState, true);
-  });
-
-  const refreshFailure = { description: 'Error: refresh failed' };
-
-  // Confirms a group delete whose follow-up consumer-group refresh rejects; resolves to the modal's onClose.
-  async function confirmDeleteWithFailingRefresh(deleteConsumerGroup: () => Promise<void>) {
-    const user = userEvent.setup();
-    const onClose = rs.fn();
-    useApiStore.setState({ deleteConsumerGroup: rs.fn(deleteConsumerGroup) });
-    rs.spyOn(QueryClient.prototype, 'invalidateQueries').mockRejectedValue(new Error('refresh failed'));
-    render(<DeleteOffsetsModal group={group} mode="group" offsets={offsets} onClose={onClose} />);
-    await user.click(await screen.findByTestId('delete-offsets-confirm-button'));
-    return onClose;
-  }
-
   test('keeps a successful delete when refreshing the groups fails', async () => {
-    const toasts = spyOnToasts();
+    const requests = await confirmDelete(false);
 
-    const onClose = await confirmDeleteWithFailingRefresh(() => Promise.resolve());
-
-    await waitFor(() =>
-      expect(toasts).toHaveBeenCalledWith(aToast('error', 'Failed to refresh consumer groups', refreshFailure))
-    );
-    expect(toasts).toHaveBeenCalledWith(aToast('success', 'Deleting offsets - done'));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(useApiStore.getState().refreshConsumerGroups).toHaveBeenCalledWith(true);
+    expect(await screen.findByText('Deleting offsets - done')).toBeVisible();
+    await expectRefreshReported(requests);
+    expect(screen.queryByRole('alertdialog', { name: 'Delete consumer group' })).not.toBeInTheDocument();
   });
 
   test('still reports the delete failure when refreshing the groups also fails', async () => {
-    const toasts = spyOnToasts();
-    const consoleError = rs.spyOn(console, 'error').mockImplementation(() => undefined);
-    const deleteFailure = new Error('delete denied');
+    const requests = await confirmDelete(true);
 
-    const onClose = await confirmDeleteWithFailingRefresh(() => Promise.reject(deleteFailure));
-
-    await waitFor(() =>
-      expect(toasts).toHaveBeenCalledWith(aToast('error', 'Failed to refresh consumer groups', refreshFailure))
-    );
-    expect(toasts).toHaveBeenCalledWith(
-      aToast('error', expect.stringContaining('Could not delete selected offsets in consumer group test-group'))
-    );
-    expect(consoleError).toHaveBeenCalledWith(deleteFailure);
-    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByText(deleteFailureMessage)).toBeVisible();
+    await expectRefreshReported(requests);
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete consumer group' });
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
 });

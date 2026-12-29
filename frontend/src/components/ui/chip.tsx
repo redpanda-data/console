@@ -2,6 +2,7 @@ import { XIcon } from 'lucide-react';
 import type React from 'react';
 import type { MouseEventHandler } from 'react';
 
+import { ElementTooltip } from 'components/misc/element-tooltip';
 import { cn, type SharedProps } from 'components/redpanda-ui/lib/utils';
 
 export type ChipProps = React.ComponentProps<'span'> &
@@ -20,9 +21,7 @@ export type ChipProps = React.ComponentProps<'span'> &
  * supplies the label content and decides what editing or removing actually means.
  */
 function Chip({ className, children, title, onEdit, onRemove, removeLabel = 'Remove', testId, ...props }: ChipProps) {
-  // Chips commonly sit inside a clickable row/container (e.g. a filter bar that focuses its
-  // input on container click) — without stopping propagation, clicking edit/remove also
-  // triggers whatever the ancestor's own click handler does.
+  // WARNING: Chips sit inside clickable containers, whose own click handler runs too unless this stops the event.
   const handleEdit: MouseEventHandler<HTMLButtonElement> = (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -44,31 +43,31 @@ function Chip({ className, children, title, onEdit, onRemove, removeLabel = 'Rem
       data-testid={testId}
       {...props}
     >
-      {onEdit ? (
-        <button
-          aria-label={title}
-          className="cursor-pointer rounded-sm px-0.5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          onClick={handleEdit}
-          title={title}
-          type="button"
-        >
-          {children}
-        </button>
-      ) : (
-        <span className="px-0.5" title={title}>
-          {children}
-        </span>
-      )}
+      <ElementTooltip content={title}>
+        {onEdit ? (
+          <button
+            aria-label={title}
+            className="cursor-pointer rounded-sm px-0.5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={handleEdit}
+            type="button"
+          >
+            {children}
+          </button>
+        ) : (
+          <span className="px-0.5">{children}</span>
+        )}
+      </ElementTooltip>
       {onRemove ? (
-        <button
-          aria-label={removeLabel}
-          className="flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive-wash hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring"
-          onClick={handleRemove}
-          title={removeLabel}
-          type="button"
-        >
-          <XIcon className="size-3" />
-        </button>
+        <ElementTooltip content={removeLabel}>
+          <button
+            aria-label={removeLabel}
+            className="flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive-wash hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={handleRemove}
+            type="button"
+          >
+            <XIcon className="size-3" />
+          </button>
+        </ElementTooltip>
       ) : null}
     </span>
   );

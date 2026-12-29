@@ -20,7 +20,7 @@ export async function withProgressToast<T>(
   label: string,
   task: () => Promise<T>,
   failureMessage: ((err: unknown) => string) | null = () => `${label} - failed`
-): Promise<T> {
+) {
   const toastId = showToast({ status: 'loading', title: `${label}...` });
   try {
     const result = await task();

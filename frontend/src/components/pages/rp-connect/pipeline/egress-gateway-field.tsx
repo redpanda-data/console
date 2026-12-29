@@ -29,7 +29,6 @@ import { useControlplaneListServerlessEgressGatewaysQuery } from 'react-query/ap
 
 import type { EgressGatewayNames } from './changes-summary';
 import {
-  type EgressTarget,
   egressGatewayOptions,
   egressTargetFromConnection,
   egressTargetFromGateway,
@@ -37,17 +36,8 @@ import {
   isEgressGatewayPickerEnabled,
 } from './egress-gateways';
 
-/**
- * What this cluster's pipelines can list in their egress: Serverless egress gateways, or on BYOC the
- * egress connections on the cluster's network. Only the cluster's own kind is fetched. `shown` is false
- * for a cluster without egress connections, or until it loads.
- */
-function useEgressTargets(enabled: boolean): {
-  targets: EgressTarget[] | undefined;
-  isLoading: boolean;
-  error: ConnectError | null;
-  shown: boolean;
-} {
+// WARNING: `shown` stays false on a cluster without egress connections, and until that is known.
+function useEgressTargets(enabled: boolean) {
   const serverless = isServerless();
   const gateways = useControlplaneListServerlessEgressGatewaysQuery({ enabled: enabled && serverless });
   const connections = useControlplaneListEgressConnectionsQuery({ enabled: enabled && !serverless });
@@ -63,12 +53,15 @@ function useEgressTargets(enabled: boolean): {
 }
 
 /** Names of the gateways this cluster's pipelines can use, by ID; empty unless the picker is enabled. */
-export function useEgressGatewayNames(): EgressGatewayNames {
+export function useEgressGatewayNames() {
   const { targets } = useEgressTargets(isEgressGatewayPickerEnabled());
-  return useMemo(() => new Map((targets ?? []).map((target) => [target.id, target.displayName])), [targets]);
+  return useMemo<EgressGatewayNames>(
+    () => new Map((targets ?? []).map((target) => [target.id, target.displayName])),
+    [targets]
+  );
 }
 
-/** A failed list must not read as an empty one; the selection stays, labelled by ID. */
+// WARNING: Keep the selected gateway by ID when the list fails; a failed load is not an empty list.
 function LoadError({ error }: { error: ConnectError | null }) {
   return error ? (
     <p className="text-sm text-destructive">
@@ -86,8 +79,6 @@ export function EgressGatewayField({ readonly }: { readonly?: boolean }) {
   const isEnabled = isEgressGatewayPickerEnabled();
   const { targets, isLoading, error, shown } = useEgressTargets(isEnabled);
 
-  // The select's chips read labels its items cache in their effects, after the render that showed the
-  // chips; render once more when the gateways arrive so the chips show names rather than IDs.
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     if (targets) {

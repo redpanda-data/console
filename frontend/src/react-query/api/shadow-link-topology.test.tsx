@@ -32,68 +32,35 @@ import {
   listShadowLinks,
 } from '@buf/redpandadata_cloud.connectrpc_query-es/redpanda/api/controlplane/v1/shadow_link-ShadowLinkService_connectquery';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
-import { Code, ConnectError, createRouterTransport, type Transport } from '@connectrpc/connect';
-import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { describe, expect, test } from '@rstest/core';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { connectHandlers, setupRestServer } from 'backend.test-utils';
 import type { ShadowLinkSource } from 'components/cluster-fence/shadow-link-topology';
-import {
-  ClusterFenceState,
-  GetClusterFenceStatusResponseSchema,
-} from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
-import { getClusterFenceStatus } from 'protogen/redpanda/api/dataplane/v1/cluster_fence-ClusterFenceService_connectquery';
-import { connectQueryWrapper } from 'test-utils';
-
-import { compareCodeUnits } from '../../utils/string';
-
-const flags = rs.hoisted(() => ({ enableClusterFencing: true }));
-const host = rs.hoisted(() => ({ embedded: true }));
-const transports = rs.hoisted(() => ({
-  controlplane: undefined as Transport | undefined,
-  peers: new Map<string, Transport>(),
-  peerCalls: [] as string[],
-}));
-
-rs.mock('config', () => {
-  const actual = rs.requireActual<typeof import('config')>('config');
-  return {
-    ...actual,
-    isEmbedded: rs.fn(() => host.embedded),
-    isFeatureFlagEnabled: rs.fn((key: string) => flags[key as keyof typeof flags] ?? false),
-    isServerless: rs.fn(() => false),
-  };
-});
-
-rs.mock('hooks/use-controlplane-transport', () => ({
-  useControlplaneTransport: () => transports.controlplane,
-}));
-
-rs.mock('./peer-console-transport', () => ({
-  ...rs.requireActual<typeof import('./peer-console-transport')>('./peer-console-transport'),
-  peerConsoleTransport: (url: string) => {
-    transports.peerCalls.push(url);
-    const transport = transports.peers.get(url);
-    if (!transport) {
-      throw new Error(`no Console at ${url}`);
-    }
-    return transport;
-  },
-}));
-
 import {
   type CloudSource,
   getFailoverReadiness,
   getSourceFenceStep,
 } from 'components/pages/shadowlinks/details/failover-model';
 import { config } from 'config';
+import { delay, HttpResponse, type HttpResponseResolver, http } from 'msw';
+import {
+  ClusterFenceState,
+  GetClusterFenceStatusResponseSchema,
+} from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
+import { getClusterFenceStatus } from 'protogen/redpanda/api/dataplane/v1/cluster_fence-ClusterFenceService_connectquery';
 import { ShadowTopicState } from 'protogen/redpanda/core/admin/v2/shadow_link_pb';
+import { overrideForTest } from 'scoped-override.test-utils';
+import { connectQueryWrapper } from 'test-utils';
+import { compareCodeUnits } from 'utils/string';
 
 import { PeerFenceReadError, readPeerClusterFence } from './peer-cluster-fence';
-import { createPeerConsoleTransport } from './peer-console-transport';
 import { useShadowLinkTopology } from './shadow-link-topology';
 
+const CONTROLPLANE = 'https://controlplane.test';
 const PROD_CONSOLE = 'https://console-prod.example.com';
 
-const cluster = (id: string, name: string, seed: string, state = Cluster_State.READY): Cluster =>
+const cluster = (id: string, name: string, seed: string, state = Cluster_State.READY) =>
   create(ClusterSchema, {
     id,
     name,
@@ -110,7 +77,7 @@ const CLUSTERS = [
 
 type LinkInit = MessageInitShape<typeof ShadowLinkSchema>;
 
-const link = (id: string, shadowRedpandaId: string, clientOptions: LinkInit['clientOptions']): ShadowLink =>
+const link = (id: string, shadowRedpandaId: string, clientOptions: LinkInit['clientOptions']) =>
   create(ShadowLinkSchema, { id, name: id, shadowRedpandaId, state: ShadowLink_State.ACTIVE, clientOptions });
 
 const LINKS = [
@@ -134,9 +101,11 @@ type Backend = {
   failDetails?: string[];
 };
 
+const server = setupRestServer();
+
 const controlplane = ({ links = LINKS, clusters = CLUSTERS, failList, failDetails = [] }: Backend = {}) => {
   const calls: string[] = [];
-  transports.controlplane = createRouterTransport(({ rpc }) => {
+  const handlers = connectHandlers(CONTROLPLANE, ({ rpc }) => {
     rpc(listShadowLinks, () => {
       calls.push('ListShadowLinks');
       if (failList) {
@@ -169,17 +138,32 @@ const controlplane = ({ links = LINKS, clusters = CLUSTERS, failList, failDetail
       return create(GetClusterResponseSchema, { cluster: found });
     });
   });
+  server.use(...handlers);
   return calls;
 };
 
-const peerConsole = (url: string, answer: () => MessageInitShape<typeof GetClusterFenceStatusResponseSchema>) => {
-  transports.peers.set(
-    url,
-    createRouterTransport(({ rpc }) => {
-      rpc(getClusterFenceStatus, () => create(GetClusterFenceStatusResponseSchema, answer()));
-    })
-  );
+const peerConsole = (answer: () => MessageInitShape<typeof GetClusterFenceStatusResponseSchema>) => {
+  const reads: (string | null)[] = [];
+  const handlers = connectHandlers(PROD_CONSOLE, ({ rpc }) => {
+    rpc(getClusterFenceStatus, (_request, { requestHeader }) => {
+      reads.push(requestHeader.get('Authorization'));
+      return create(GetClusterFenceStatusResponseSchema, answer());
+    });
+  });
+  server.use(...handlers);
+  return reads;
 };
+
+const refuseWith = (code: Code) => () => {
+  throw new ConnectError('refused', code);
+};
+
+const answerWith = (resolver: HttpResponseResolver) => {
+  server.use(http.post(`${PROD_CONSOLE}/*`, resolver));
+};
+
+const peerReadFailure = (...args: Parameters<typeof readPeerClusterFence>) =>
+  readPeerClusterFence(...args).catch((error: unknown) => error);
 
 const fencedProd = () => ({
   fence: {
@@ -194,8 +178,16 @@ const fencedProd = () => ({
   ],
 });
 
-const renderTopology = (clusterId: string) => {
-  config.clusterId = clusterId;
+const inCloud = (values: Partial<typeof config> = {}) =>
+  overrideForTest(config, {
+    jwt: 'test-token',
+    controlplaneUrl: CONTROLPLANE,
+    featureFlags: { ...config.featureFlags, enableClusterFencing: true },
+    ...values,
+  });
+
+const renderTopology = (clusterId: string, values?: Partial<typeof config>) => {
+  inCloud({ clusterId, ...values });
   const { wrapper, queryClient } = connectQueryWrapper({ defaultOptions: { queries: { retry: false } } });
   return { ...renderHook(() => useShadowLinkTopology(), { wrapper }), queryClient };
 };
@@ -203,7 +195,7 @@ const renderTopology = (clusterId: string) => {
 const settled = (result: { current: ReturnType<typeof useShadowLinkTopology> }) =>
   waitFor(() => expect(result.current?.resolving).toBe(false));
 
-function requireCloudSource(source: ShadowLinkSource | undefined): CloudSource {
+function requireCloudSource(source: ShadowLinkSource | undefined) {
   if (source?.kind !== 'cloud') {
     throw new Error('Expected a Cloud source');
   }
@@ -228,22 +220,10 @@ function expectUnreadableSource(source: ShadowLinkSource | undefined, lastKnown:
 }
 
 describe('useShadowLinkTopology', () => {
-  const originalClusterId = config.clusterId;
-
-  beforeEach(() => {
-    flags.enableClusterFencing = true;
-    host.embedded = true;
-    transports.peers.clear();
-    transports.peerCalls.length = 0;
-  });
-
-  afterEach(() => {
-    config.clusterId = originalClusterId;
-  });
-
   describe('on a source', () => {
     test('lists the links that read from it, with how each authenticates', async () => {
       controlplane();
+      const fenceReads = peerConsole(fencedProd);
       const { result } = renderTopology('prod');
 
       await settled(result);
@@ -269,7 +249,7 @@ describe('useShadowLinkTopology', () => {
         resolving: false,
         readersIncomplete: false,
       });
-      expect(transports.peerCalls).toEqual([]);
+      expect(fenceReads).toEqual([]);
     });
 
     test('says the readers may be incomplete when a link’s details don’t load', async () => {
@@ -285,7 +265,7 @@ describe('useShadowLinkTopology', () => {
   describe('on a shadow', () => {
     test('finds each link’s source and reads its fence from the source’s own Console', async () => {
       controlplane();
-      peerConsole(PROD_CONSOLE, fencedProd);
+      const fenceReads = peerConsole(fencedProd);
       const { result } = renderTopology('dr');
 
       await waitFor(() => expect(result.current?.sources['orders-dr']).toMatchObject({ fence: { status: 'known' } }));
@@ -311,13 +291,13 @@ describe('useShadowLinkTopology', () => {
         'vendor-dr': { kind: 'external', bootstrapServers: ['kafka.vendor.example.org:9092'] },
       });
       expect(result.current?.readers).toEqual([]);
-      expect(transports.peerCalls).toContain(PROD_CONSOLE);
+      expect(fenceReads).toEqual(['Bearer test-token']);
     });
 
     test('a failed refresh invalidates a previously fenced source and prevents ready failover', async () => {
       controlplane();
       const peer = { failed: false };
-      peerConsole(PROD_CONSOLE, () => {
+      peerConsole(() => {
         if (peer.failed) {
           throw new ConnectError('no controller leader', Code.Unavailable);
         }
@@ -340,14 +320,7 @@ describe('useShadowLinkTopology', () => {
 
     test('a source’s fence that its Console doesn’t serve, or won’t show this viewer, reads as unavailable', async () => {
       controlplane();
-      transports.peers.set(
-        PROD_CONSOLE,
-        createRouterTransport(({ rpc }) => {
-          rpc(getClusterFenceStatus, () => {
-            throw new ConnectError('denied', Code.PermissionDenied);
-          });
-        })
-      );
+      peerConsole(refuseWith(Code.PermissionDenied));
       const { result } = renderTopology('dr');
 
       await waitFor(() =>
@@ -363,6 +336,7 @@ describe('useShadowLinkTopology', () => {
           entry.id === 'prod' ? create(ClusterSchema, { ...entry, state: Cluster_State.SUSPENDED }) : entry
         ),
       });
+      const fenceReads = peerConsole(fencedProd);
       const { result } = renderTopology('dr');
 
       await settled(result);
@@ -370,7 +344,7 @@ describe('useShadowLinkTopology', () => {
         kind: 'cloud',
         fence: { status: 'unavailable', reason: 'not-running' },
       });
-      expect(transports.peerCalls).toEqual([]);
+      expect(fenceReads).toEqual([]);
     });
   });
 
@@ -383,19 +357,15 @@ describe('useShadowLinkTopology', () => {
       await waitFor(() => expect(result.current).toBeNull());
     });
 
-    test('asks nothing outside Cloud, or with fencing off', async () => {
+    test.each([
+      ['outside Cloud', { jwt: undefined }],
+      ['with fencing off', { featureFlags: { ...config.featureFlags, enableClusterFencing: false } }],
+    ])('asks nothing %s', (_case, values) => {
       const calls = controlplane();
-      host.embedded = false;
-      const standalone = renderTopology('prod');
-      flags.enableClusterFencing = false;
-      host.embedded = true;
-      const flagOff = renderTopology('prod');
+      const { result, queryClient } = renderTopology('prod', values);
 
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(standalone.result.current).toBeNull();
-      expect(flagOff.result.current).toBeNull();
+      expect(result.current).toBeNull();
+      expect(queryClient.isFetching()).toBe(0);
       expect(calls).toEqual([]);
     });
 
@@ -411,31 +381,14 @@ describe('useShadowLinkTopology', () => {
   });
 });
 
-/** The peer Console refuses every fence read with `code`. */
-const failingWith = (code: Code) => {
-  transports.peers.set(
-    PROD_CONSOLE,
-    createRouterTransport(({ rpc }) => {
-      rpc(getClusterFenceStatus, () => {
-        throw new ConnectError('refused', code);
-      });
-    })
-  );
-};
-
 describe('readPeerClusterFence', () => {
-  beforeEach(() => {
-    transports.peers.clear();
-    transports.peerCalls.length = 0;
-  });
-
   test.each([
     [Code.Unimplemented, 'unsupported'],
     [Code.NotFound, 'unsupported'],
     [Code.PermissionDenied, 'forbidden'],
     [Code.FailedPrecondition, 'inactive'],
   ] as const)('reads %s as a fence it can’t show: %s', async (code, reason) => {
-    failingWith(code);
+    peerConsole(refuseWith(code));
     expect(await readPeerClusterFence(PROD_CONSOLE)).toEqual({ status: 'unavailable', reason });
   });
 
@@ -444,20 +397,14 @@ describe('readPeerClusterFence', () => {
     [Code.Unauthenticated, 'error'],
     [Code.Internal, 'error'],
   ] as const)('fails a %s read for the query to try again: %s', async (code, reason) => {
-    failingWith(code);
-    const failure = await readPeerClusterFence(PROD_CONSOLE).catch((error: unknown) => error);
+    peerConsole(refuseWith(code));
+    const failure = await peerReadFailure(PROD_CONSOLE);
     expect(failure).toBeInstanceOf(PeerFenceReadError);
     expect((failure as PeerFenceReadError).reason).toBe(reason);
   });
 
-  /** The transport the read really uses, answered by a stand-in for the network. */
   const answeringWith = (status: number, contentType: string, body: string) =>
-    transports.peers.set(
-      PROD_CONSOLE,
-      createPeerConsoleTransport(PROD_CONSOLE, () =>
-        Promise.resolve(new Response(body, { status, headers: { 'content-type': contentType } }))
-      )
-    );
+    answerWith(() => new HttpResponse(body, { status, headers: { 'content-type': contentType } }));
 
   test.each([
     [503, 'text/html', '<html>Service Unavailable</html>'],
@@ -469,7 +416,7 @@ describe('readPeerClusterFence', () => {
     'reads a gateway’s own %s %s answer as a failed read, not as an answer from the Console',
     async (status, type, body) => {
       answeringWith(status, type, body);
-      const failure = await readPeerClusterFence(PROD_CONSOLE).catch((error: unknown) => error);
+      const failure = await peerReadFailure(PROD_CONSOLE);
       expect((failure as PeerFenceReadError).reason).toBe('error');
     }
   );
@@ -491,33 +438,21 @@ describe('readPeerClusterFence', () => {
   });
 
   test('gives up on a Console that doesn’t answer in time', async () => {
-    transports.peers.set(
-      PROD_CONSOLE,
-      createRouterTransport(({ rpc }) => {
-        rpc(
-          getClusterFenceStatus,
-          (_request, context) =>
-            new Promise((_resolve, reject) => {
-              context.signal.addEventListener('abort', () => reject(context.signal.reason));
-            })
-        );
-      })
-    );
-    const failure = await readPeerClusterFence(PROD_CONSOLE, undefined, 5).catch((error: unknown) => error);
+    answerWith(() => delay('infinite'));
+    const failure = await peerReadFailure(PROD_CONSOLE, undefined, 5);
     expect((failure as PeerFenceReadError).reason).toBe('timeout');
   });
 
   test('passes a cancelled read’s error through rather than reading it as a fence', async () => {
-    failingWith(Code.Unimplemented);
+    peerConsole(refuseWith(Code.Unimplemented));
     const controller = new AbortController();
     controller.abort();
-    const failure = await readPeerClusterFence(PROD_CONSOLE, controller.signal).catch((error: unknown) => error);
+    const failure = await peerReadFailure(PROD_CONSOLE, controller.signal);
     expect(failure).toBeInstanceOf(ConnectError);
     expect(failure).not.toBeInstanceOf(PeerFenceReadError);
   });
 
   test('has nothing to read without a Console URL', async () => {
     expect(await readPeerClusterFence(undefined)).toEqual({ status: 'unavailable', reason: 'unsupported' });
-    expect(transports.peerCalls).toEqual([]);
   });
 });

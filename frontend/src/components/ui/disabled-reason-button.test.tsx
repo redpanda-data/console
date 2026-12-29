@@ -42,7 +42,6 @@ describe('DisabledReasonButton', () => {
 
     await user.hover(screen.getByTestId('edit'));
 
-    // role=tooltip is what the E2E assertions rely on; Base UI's popup does not set it itself.
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('No committed offset'));
   });
 

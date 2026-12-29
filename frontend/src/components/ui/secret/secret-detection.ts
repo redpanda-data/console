@@ -9,6 +9,8 @@
  * by the Apache License, Version 2.0
  */
 
+import { compareCodeUnits } from 'utils/string';
+
 export type SecretReference = {
   secretName: string;
   nestedKey?: string;
@@ -24,10 +26,9 @@ export type SecretReference = {
  * - ${secrets.SECRET_NAME.nested.key}
  * - ${secrets.SECRET_NAME.nested.key:default-value}
  */
-export function extractSecretReferences(yamlContent: string): SecretReference[] {
+export function extractSecretReferences(yamlContent: string) {
   const secretReferences: SecretReference[] = [];
 
-  // Regex to match ${secrets.SOMETHING} patterns
   const secretPattern = /\$\{secrets\.([^}]+)\}/g;
   let match: RegExpExecArray | null = secretPattern.exec(yamlContent);
 
@@ -40,12 +41,10 @@ export function extractSecretReferences(yamlContent: string): SecretReference[] 
       defaultValue = secretPath.substring(idx + 1);
       secretPath = secretPath.substring(0, idx);
     }
-    // Split by dot to get secret name and nested keys
     const pathParts = secretPath.split('.');
     const secretName = pathParts[0];
     const nestedKey = pathParts.slice(1).join('.');
 
-    // Check if we already have this secret reference
     const existing = secretReferences.find((ref) => ref.secretName === secretName && (ref.nestedKey ?? "") === nestedKey);
 
     if (!existing) {
@@ -57,7 +56,6 @@ export function extractSecretReferences(yamlContent: string): SecretReference[] 
       });
     }
 
-    // Get the next match
     match = secretPattern.exec(yamlContent);
   }
 
@@ -67,10 +65,10 @@ export function extractSecretReferences(yamlContent: string): SecretReference[] 
 /**
  * Get unique secret names from secret references
  */
-export function getUniqueSecretNames(references: SecretReference[]): string[] {
+export function getUniqueSecretNames(references: SecretReference[]) {
   const uniqueNames = new Set<string>();
   for (const ref of references) {
     uniqueNames.add(ref.secretName);
   }
-  return Array.from(uniqueNames).sort();
+  return Array.from(uniqueNames).sort(compareCodeUnits);
 }

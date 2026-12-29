@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from '@rstest/core';
+import { afterAll, beforeAll, describe, expect, test } from '@rstest/core';
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,69 +39,58 @@ async function expectCompressedAssetSizes(dataFile: string) {
   });
 }
 
-async function listChunksWithAgent(executable: string, dataFile: string, signal: AbortSignal) {
-  const { stdout } = await execute(executable, ['run', 'analyze:agent', 'chunks', 'list', '--data-file', dataFile], {
-    cwd: frontendDirectory,
-    signal,
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  const analysis: unknown = JSON.parse(stdout);
-  return analysis;
+async function digest(path: string) {
+  return createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex');
 }
 
+const build = (directory: string, { enabled, config = [] }: { enabled: boolean; config?: string[] }) =>
+  execute(process.execPath, [fixture, directory, ...config], {
+    cwd: tmpdir(),
+    env: { ...process.env, RSDOCTOR: enabled ? 'true' : '', RSTEST: undefined },
+    maxBuffer: 10 * 1024 * 1024,
+  });
+
+const analyzed = { directory: '', mainDigest: '', chunks: '' };
+const plain = { directory: '' };
+const mainReport = () => join(analyzed.directory, 'build-stats/rsdoctor/rsdoctor-data.json');
+
+beforeAll(async () => {
+  analyzed.directory = await mkdtemp(join(tmpdir(), 'console-rsdoctor-'));
+  plain.directory = await mkdtemp(join(tmpdir(), 'console-rsdoctor-'));
+  await Promise.all([build(analyzed.directory, { enabled: true }), build(plain.directory, { enabled: false })]);
+  analyzed.mainDigest = await digest(mainReport());
+  await build(analyzed.directory, { enabled: true, config: ['rsbuild.config.react19.ts'] });
+  const { stdout } = await execute(
+    bunExecutable,
+    ['run', 'analyze:agent', 'chunks', 'list', '--data-file', mainReport()],
+    { cwd: frontendDirectory, maxBuffer: 10 * 1024 * 1024 }
+  );
+  analyzed.chunks = stdout;
+});
+
+afterAll(async () => {
+  await Promise.all([analyzed, plain].map(({ directory }) => rm(directory, { recursive: true, force: true })));
+});
+
 describe('console build analysis', () => {
-  let directory: string;
-
-  beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'console-rsdoctor-'));
+  test('preserves separate main-app and React 19 analysis reports', async () => {
+    expect(await digest(mainReport())).toBe(analyzed.mainDigest);
+    expect(existsSync(join(analyzed.directory, 'build-stats/rsdoctor-react19/rsdoctor-data.json'))).toBe(true);
   });
 
-  afterEach(async () => {
-    await rm(directory, { recursive: true, force: true });
+  test('keeps analysis reports out of normal builds', () => {
+    expect(existsSync(join(plain.directory, 'dist/fixture.js'))).toBe(true);
+    expectNoReportsInDist(plain.directory);
+    expect(existsSync(join(plain.directory, 'build-stats/rsdoctor'))).toBe(false);
   });
 
-  const build = (enabled: boolean, signal: AbortSignal, config?: string) =>
-    execute(process.execPath, [fixture, directory, ...(config ? [config] : [])], {
-      cwd: tmpdir(),
-      // Rsdoctor's own test mode overrides disableClientServer.
-      env: { ...process.env, RSDOCTOR: enabled ? 'true' : '', RSTEST: undefined },
-      signal,
-      maxBuffer: 10 * 1024 * 1024,
-    });
-
-  test('preserves separate main-app and React 19 analysis reports', async ({ signal }) => {
-    await build(true, signal);
-    const mainReport = join(directory, 'build-stats/rsdoctor/rsdoctor-data.json');
-    const originalMain = createHash('sha256')
-      .update(await readFile(mainReport))
-      .digest('hex');
-    await build(true, signal, 'rsbuild.config.react19.ts');
-    expect(
-      createHash('sha256')
-        .update(await readFile(mainReport))
-        .digest('hex')
-    ).toBe(originalMain);
-    expect(existsSync(join(directory, 'build-stats/rsdoctor-react19/rsdoctor-data.json'))).toBe(true);
-  });
-
-  // Covers the configuration's opt-in gate, not the plugin's disabled behavior.
-  test('keeps analysis reports out of normal builds', async ({ signal }) => {
-    await build(false, signal);
-    expect(existsSync(join(directory, 'dist/fixture.js'))).toBe(true);
-    expectNoReportsInDist(directory);
-    expect(existsSync(join(directory, 'build-stats/rsdoctor'))).toBe(false);
-  });
-
-  test('emits offline and agent reports with gzip and Brotli sizes', async ({ signal }) => {
-    await build(true, signal);
-    expectNoReportsInDist(directory);
-    const reportDirectory = join(directory, 'build-stats/rsdoctor');
-    expect(existsSync(join(reportDirectory, 'rsdoctor-report.html'))).toBe(true);
-    const dataFile = join(reportDirectory, 'rsdoctor-data.json');
-    await expectCompressedAssetSizes(dataFile);
-
-    const analysis = await listChunksWithAgent(bunExecutable, dataFile, signal);
-    expect(analysis).toMatchObject({
+  test('emits offline and agent reports with gzip and Brotli sizes', async () => {
+    expectNoReportsInDist(analyzed.directory);
+    expect(existsSync(join(analyzed.directory, 'build-stats/rsdoctor/rsdoctor-report.html'))).toBe(true);
+    await expectCompressedAssetSizes(mainReport());
+    expect(JSON.parse(analyzed.chunks)).toMatchObject({
       ok: true,
       data: { total: 1, items: [{ name: 'main', assets: [{ name: 'fixture.js' }] }] },
     });

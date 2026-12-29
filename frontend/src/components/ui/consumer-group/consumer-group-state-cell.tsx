@@ -83,7 +83,7 @@ export const consumerGroupStatesByType: Record<GroupType, StateIconKey[]> = {
   consumer: ['empty', 'assigning', 'reconciling', 'stable', 'dead'],
 };
 
-const normalizeStateKey = (state: string): StateIconKey => {
+const normalizeStateKey = (state: string) => {
   const key = state.toLowerCase().replace(/\s+/g, '') as StateIconKey;
   return key in stateDotVariants ? key : 'unknown';
 };

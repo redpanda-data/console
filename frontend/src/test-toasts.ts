@@ -9,12 +9,18 @@
  * by the Apache License, Version 2.0
  */
 
-import { expect, rs } from '@rstest/core';
+import { expect, onTestFinished, rs } from '@rstest/core';
 import { toast } from 'components/redpanda-ui/components/toast/manager';
 import type { ToastStatus } from 'utils/toast.utils';
 
 /** Spies on the registry toast manager every `showToast` goes through; the toasts still queue as normal. */
-export const spyOnToasts = () => rs.spyOn(toast, 'add');
+export function spyOnToasts() {
+  const spy = rs.spyOn(toast, 'add');
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+  return spy;
+}
 
 /** Matches a `toast.add` call by status and title, plus any other fields given (e.g. `description`). */
 export const aToast = (status: ToastStatus | undefined, title: unknown, rest: Record<string, unknown> = {}) =>

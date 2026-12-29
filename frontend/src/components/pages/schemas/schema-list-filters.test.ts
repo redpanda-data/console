@@ -67,6 +67,15 @@ describe('subjectsMatchingSearch', () => {
     expect(names(subjectsMatchingSearch(SUBJECTS, '^:\\.PROD', undefined))).toEqual([':.prod:cars-value']);
   });
 
+  test('matches an emoji as one character in a subject name regex', () => {
+    const subjects = [
+      { name: 'events-🦊', isSoftDeleted: false },
+      { name: 'events-ab', isSoftDeleted: false },
+    ];
+
+    expect(names(subjectsMatchingSearch(subjects, '^events-.$', undefined))).toEqual(['events-🦊']);
+  });
+
   test('falls back to a substring match when the query is not a valid regex', () => {
     expect(names(subjectsMatchingSearch([{ name: 'a(b', isSoftDeleted: false }], 'a(', undefined))).toEqual(['a(b']);
   });

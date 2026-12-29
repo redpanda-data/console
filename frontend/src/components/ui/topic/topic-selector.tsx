@@ -34,21 +34,16 @@ type TopicSelectorProps = {
 export const TopicSelector = ({ selectedTopics, onTopicsChange, isReadOnly = false }: TopicSelectorProps) => {
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Fetch all topics (hideInternalTopics filters out topic.internal and topics starting with '_')
-  // Disable the query in read-only mode since we don't need to fetch topics when just displaying
   const { data: topicsData, isLoading } = useListTopicsQuery(
     undefined,
     { enabled: !isReadOnly },
     { hideInternalTopics: true }
   );
 
-  // Additional filtering for topics starting with '__redpanda' (double underscore)
-  // Note: Single underscore prefixes (_schemas, _internal, _redpanda) are already filtered by hideInternalTopics
   const allTopics = (topicsData?.topics || [])
     .map((topic) => topic.name)
     .filter((name) => !name.startsWith('__redpanda'));
 
-  // Filter topics based on search term
   const filteredTopics = useMemo(() => {
     if (!searchTerm) {
       return allTopics;
@@ -57,7 +52,6 @@ export const TopicSelector = ({ selectedTopics, onTopicsChange, isReadOnly = fal
     return allTopics.filter((topic) => topic.toLowerCase().includes(lowerSearch));
   }, [allTopics, searchTerm]);
 
-  // Handle selecting items (both from list and custom patterns via Enter key)
   const handleValueChange = (values: string[]) => {
     onTopicsChange(values);
   };

@@ -31,13 +31,14 @@ import { useLogSearch } from '../../../react-query/api/logs';
 import { type Pipeline, Pipeline_State } from '../../../protogen/redpanda/api/dataplane/v1/pipeline_pb';
 import type { TopicMessage } from '../../../state/rest-interfaces';
 import { TimestampDisplay } from '../../../utils/tsx-utils';
+import { compareCodeUnits } from '../../../utils/string';
 import { cullText, prettyBytes } from '../../../utils/utils';
+import { ElementTooltip } from 'components/misc/element-tooltip';
 import { RefreshButton } from 'components/ui/refresh-button';
 import { ArrowDown, ArrowUp, InfoIcon } from 'lucide-react';
 
 const DEFAULT_PAGE_SIZE = 10;
 
-// TanStack default; used to detect "unsized" columns.
 const TANSTACK_DEFAULT_COLUMN_SIZE = 150;
 
 type LogPayload = {
@@ -51,7 +52,7 @@ type LogPayload = {
   [key: string]: unknown;
 };
 
-function getLogPayload(msg: TopicMessage): LogPayload | null {
+function getLogPayload(msg: TopicMessage) {
   const payload = msg.value?.payload;
   if (payload && typeof payload === 'object') {
     return payload as LogPayload;
@@ -59,8 +60,7 @@ function getLogPayload(msg: TopicMessage): LogPayload | null {
   return null;
 }
 
-// Keep head + tail so long component paths stay compact (full path on hover).
-function abbreviateComponentPath(path: string): string {
+function abbreviateComponentPath(path: string) {
   const parts = path.split('.');
   if (parts.length <= 3) {
     return path;
@@ -68,24 +68,17 @@ function abbreviateComponentPath(path: string): string {
   return `${parts[0]}…${parts.slice(-2).join('.')}`;
 }
 
-function logLevelBadgeTone(level: string | undefined): BadgeTone {
-  switch (level?.toUpperCase()) {
-    case 'ERROR':
-      return 'destructive';
-    case 'WARN':
-    case 'WARNING':
-      return 'warning';
-    case 'INFO':
-      return 'informative';
-    default:
-      return 'default';
-  }
-}
+const LEVEL_TONES: Record<string, BadgeTone> = {
+  ERROR: 'destructive',
+  WARN: 'warning',
+  WARNING: 'warning',
+  INFO: 'informative',
+};
 
 function LogLevelBadge({ level }: { level: string | undefined }) {
   const display = level?.toUpperCase() ?? 'UNKNOWN';
   return (
-    <Badge size="sm" tone={logLevelBadgeTone(level)} variant="subtle">
+    <Badge size="sm" tone={LEVEL_TONES[display] ?? 'default'} variant="subtle">
       {display}
     </Badge>
   );
@@ -203,14 +196,14 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
   const [sorting, setSorting] = useState<SortingState>([]);
   const [selectedMessage, setSelectedMessage] = useState<TopicMessage | null>(null);
 
-  // Switching modes swaps the dataset, so reset page + sorting (a stale page index hides new logs).
+  // WARNING: Switching modes swaps the dataset, so a page index left over from the old one would hide new logs.
   const setLiveView = (enabled: boolean) => {
     setLiveViewEnabled(enabled);
     setPageIndex(0);
     setSorting([]);
   };
 
-  // Sync live mode on enableLiveView change, but not on mount — start in history.
+  // WARNING: The mount run is skipped on purpose, so the view starts in history.
   const mountedRef = useRef(false);
   useEffect(() => {
     if (mountedRef.current) {
@@ -239,8 +232,8 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
       if (payload?.path) pathSet.add(payload.path);
     }
 
-    const levelOptions = [...levelSet].sort().map((v) => ({ value: v, label: v }));
-    const pathOptions = [...pathSet].sort().map((v) => ({ value: v, label: v }));
+    const levelOptions = [...levelSet].sort(compareCodeUnits).map((v) => ({ value: v, label: v }));
+    const pathOptions = [...pathSet].sort(compareCodeUnits).map((v) => ({ value: v, label: v }));
 
     return [
       { id: 'level', displayName: 'Log Level', type: 'option' as const, options: levelOptions },
@@ -263,10 +256,12 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
         }) => {
           const d = new Date(timestamp);
           return (
-            <div className="flex flex-col leading-tight" title={d.toLocaleString()}>
-              <span className="text-body-sm text-muted-foreground tabular-nums">{d.toLocaleDateString()}</span>
-              <span className="font-medium text-body tabular-nums">{d.toLocaleTimeString()}</span>
-            </div>
+            <ElementTooltip content={d.toLocaleString()}>
+              <div className="flex flex-col leading-tight">
+                <span className="text-body-sm text-muted-foreground tabular-nums">{d.toLocaleDateString()}</span>
+                <span className="font-medium text-body tabular-nums">{d.toLocaleTimeString()}</span>
+              </div>
+            </ElementTooltip>
           );
         },
         minSize: 120,
@@ -359,7 +354,6 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
   const hasProgress = progress.bytesConsumed > 0 || progress.messagesConsumed > 0;
   const pipelineNotRunning = pipeline.state !== Pipeline_State.RUNNING;
 
-  // Clamp to the first page when filtering leaves the current page out of range.
   useEffect(() => {
     const pageCount = Math.ceil(filteredRowCount / pageSize);
     if (pageCount > 0 && pageIndex > pageCount - 1) {
@@ -396,7 +390,6 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
           </Tooltip>
           <Switch
             checked={liveViewEnabled}
-            // Enlarged for discoverability (user feedback).
             className="h-5 w-9 **:data-[slot=switch-thumb]:size-4.5"
             data-testid="log-live-toggle"
             disabled={!enableLiveView}
@@ -512,7 +505,6 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
               }
               const rows = table.getRowModel().rows;
               const placeholderColumns = table.getVisibleFlatColumns();
-              // Pad partial pages to a constant height (capped at DEFAULT_PAGE_SIZE) so it doesn't jump.
               const placeholderCount = Math.max(0, Math.min(pageSize, DEFAULT_PAGE_SIZE) - rows.length);
               return (
                 <>
@@ -533,7 +525,6 @@ export function LogExplorer({ pipeline, serverless, enableLiveView = false, titl
                     <TableRow aria-hidden className="pointer-events-none" key={`placeholder-${i}`}>
                       {placeholderColumns.map((column, columnIndex) => (
                         <TableCell className="px-3 py-2" key={column.id}>
-                          {/* Mirror the Time cell's two-line height. */}
                           {columnIndex === 0 ? (
                             <div className="flex flex-col leading-tight">
                               <span className="text-body-sm">&nbsp;</span>

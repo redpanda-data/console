@@ -16,29 +16,24 @@ import { uiState } from './ui-state';
 
 type NavigateFn = (to: string, options?: { replace?: boolean }) => void;
 
-// Regex for normalizing paths by removing trailing slashes
-const TRAILING_SLASH_REGEX = /\/+$/;
+const TRAILING_SLASH_REGEX = /\/+$/u;
+
+function normalizePath(path: string | undefined) {
+  if (!path) {
+    return '/';
+  }
+  return path.replace(TRAILING_SLASH_REGEX, '') || '/';
+}
+
+const noopRefresh = () => {};
 
 class AppGlobal {
   private _navigate: NavigateFn | null = null;
   private _location: ParsedLocation | null = null;
   private _router: RegisteredRouter | null = null;
 
-  /**
-   * Normalizes a path by removing trailing slashes for consistent comparison.
-   * This prevents duplicate navigations when paths differ only by trailing slash.
-   */
-  private normalizePath(path: string | undefined): string {
-    if (!path) {
-      return '/';
-    }
-    return path.replace(TRAILING_SLASH_REGEX, '') || '/';
-  }
-
   historyPush(path: string) {
-    // Skip navigation if already at this path to prevent navigation loops
-    // This is critical for embedded mode where shell and console routers can conflict
-    if (this.normalizePath(this._location?.pathname) === this.normalizePath(path)) {
+    if (normalizePath(this._location?.pathname) === normalizePath(path)) {
       return;
     }
     uiState.pathName = path;
@@ -47,8 +42,7 @@ class AppGlobal {
   }
 
   historyReplace(path: string) {
-    // Skip navigation if already at this path to prevent navigation loops
-    if (this.normalizePath(this._location?.pathname) === this.normalizePath(path)) {
+    if (normalizePath(this._location?.pathname) === normalizePath(path)) {
       return;
     }
     uiState.pathName = path;
@@ -81,24 +75,25 @@ class AppGlobal {
     this._location = location;
   }
 
-  get location(): ParsedLocation {
+  get location() {
     if (!this._location) {
       throw new Error('Location is not initialized. Make sure RouterSync is mounted.');
     }
     return this._location;
   }
 
-  get router(): RegisteredRouter {
+  get router() {
     if (!this._router) {
       throw new Error('Router is not initialized. Make sure RouterSync is mounted.');
     }
     return this._router;
   }
 
-  onRefresh: () => void = () => {
-    // intended for pages to set
-  };
+  onRefresh: () => void = noopRefresh;
 
   searchMessagesFunc?: (source: 'auto' | 'manual') => void;
 }
+/**
+ * Normalizes trailing slashes before navigation so the embedded and host routers cannot loop between equivalent paths.
+ */
 export const appGlobal = new AppGlobal();

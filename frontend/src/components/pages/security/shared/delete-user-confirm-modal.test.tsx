@@ -4,6 +4,16 @@ import userEvent from '@testing-library/user-event';
 
 import { DeleteUserConfirmModal } from './delete-user-confirm-modal';
 
+function pendingDeletion() {
+  const deletion = Promise.withResolvers<void>();
+  const confirmations: Promise<void>[] = [];
+  const onConfirm = () => {
+    confirmations.push(deletion.promise);
+    return deletion.promise;
+  };
+  return { deletion, confirmations, onConfirm };
+}
+
 async function renderConfirmedModal(onConfirm: () => Promise<void>) {
   const user = userEvent.setup();
   const onOpenChange = rs.fn();
@@ -15,12 +25,11 @@ async function renderConfirmedModal(onConfirm: () => Promise<void>) {
 
 describe('the DeleteUserConfirmModal', () => {
   test('ignores repeat confirms while the deletion is pending, then closes', async () => {
-    const deletion = Promise.withResolvers<void>();
-    const onConfirm = rs.fn(() => deletion.promise);
+    const { deletion, confirmations, onConfirm } = pendingDeletion();
     const { user, onOpenChange } = await renderConfirmedModal(onConfirm);
 
     await user.dblClick(screen.getByTestId('test-delete-item'));
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(confirmations).toHaveLength(1);
     expect(screen.getByTestId('test-delete-item')).toBeDisabled();
 
     deletion.resolve();
@@ -28,15 +37,14 @@ describe('the DeleteUserConfirmModal', () => {
   });
 
   test('shows a delayed failure, stays open, and allows another attempt', async () => {
-    const deletion = Promise.withResolvers<void>();
-    const onConfirm = rs.fn(() => deletion.promise);
+    const { deletion, confirmations, onConfirm } = pendingDeletion();
     const { user, onOpenChange } = await renderConfirmedModal(onConfirm);
 
     await user.dblClick(screen.getByTestId('test-delete-item'));
     deletion.reject(new Error('user is still referenced'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('user is still referenced');
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(confirmations).toHaveLength(1);
     expect(screen.getByTestId('test-delete-item')).toBeEnabled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });

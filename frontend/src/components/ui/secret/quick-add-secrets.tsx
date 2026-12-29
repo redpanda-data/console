@@ -31,6 +31,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useCreateSecretMutation } from 'react-query/api/secret';
 import { ALPHANUMERIC_WITH_HYPHENS } from 'utils/regex';
+import { compareCodeUnits } from 'utils/string';
 import { failureSummary, formatToastErrorMessageGRPC, showToast } from 'utils/toast.utils';
 import { base64ToUInt8Array, encodeBase64 } from 'utils/utils';
 import { z } from 'zod';
@@ -43,9 +44,7 @@ type QuickAddSecretsProps = {
   enableNewSecrets?: boolean;
   onError?: (errors: string[]) => void;
   onUpdateEditorContent?: (oldName: string, newName: string) => void;
-  // Seeds the editable "Secret name" input; the user can still override it.
   defaultNewSecretName?: string;
-  // Renders the form(s) bare (no Card chrome) for use inside a host surface.
   inline?: boolean;
 };
 
@@ -86,19 +85,16 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
   const { mutateAsync: createSecret } = useCreateSecretMutation();
   const [createdSecrets, setCreatedSecrets] = useState<string[]>([]);
   const [newlyCreatedSecrets, setNewlyCreatedSecrets] = useState<string[]>([]);
-  // Custom-secret form starts collapsed when required secrets exist so the
-  // dialog focuses on the missing-secrets task.
   const [showAddAnotherForm, setShowAddAnotherForm] = useState(requiredSecrets.length === 0);
 
-  // Secrets are always stored uppercase; invalid characters become underscores.
-  const normalizeSecretName = (name: string): string =>
+  const normalizeSecretName = (name: string) =>
     name.toUpperCase().replace(ALPHANUMERIC_WITH_HYPHENS, '_');
 
   const existingSecretsSet = new Set(existingSecrets.map(normalizeSecretName));
   const createdSecretsSet = new Set(createdSecrets.map(normalizeSecretName));
 
   const missingSecretsMap = useMemo(() => {
-    const map = new Map<string, string>(); // normalized -> original
+    const map = new Map<string, string>();
     for (const secret of requiredSecrets) {
       const normalized = normalizeSecretName(secret);
       if (!existingSecretsSet.has(normalized) && !createdSecretsSet.has(normalized)) {
@@ -110,8 +106,7 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
 
   const missingSecrets = Array.from(missingSecretsMap.keys());
 
-  // Remounts the form (resetting its state) whenever the missing-secret set changes.
-  const formKey = useMemo(() => missingSecrets.sort().join(','), [missingSecrets]);
+  const formKey = useMemo(() => missingSecrets.sort(compareCodeUnits).join(','), [missingSecrets]);
 
   const form = useForm<SecretFormData>({
     resolver: zodResolver(SecretFormSchema),
@@ -155,7 +150,6 @@ export const QuickAddSecrets: React.FC<QuickAddSecretsProps> = ({
             onSuccess: () => {
               successfulSecrets.push(normalizedSecretName);
 
-              // Update editor content if the original name had incorrect casing
               const originalName = missingSecretsMap.get(normalizedSecretName);
               if (originalName && originalName !== normalizedSecretName && onUpdateEditorContent) {
                 onUpdateEditorContent(originalName, normalizedSecretName);

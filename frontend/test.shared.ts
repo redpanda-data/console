@@ -12,6 +12,16 @@ export const sharedAliases = {
   'monaco-editor$': 'monaco-editor/esm/vs/editor/editor.api.js',
 };
 
+const RAW_QUERY = /raw/u;
+
+/** Serves `file?raw` imports as text, ahead of the YAML loader. */
+export const bundleRawSources = (({ module }) => {
+  if (module.rules.has('yaml')) {
+    module.rule('yaml').resourceQuery({ not: [RAW_QUERY] });
+  }
+  module.rule('raw-source').resourceQuery(RAW_QUERY).type('asset/source');
+}) satisfies NonNullable<RstestConfig['tools']>['bundlerChain'];
+
 export const sharedCoverage = {
   provider: 'v8',
   reporters: ['text-summary', 'html', 'lcov', 'json-summary', 'json'],

@@ -1,6 +1,6 @@
 // Copyright 2026 Redpanda Data, Inc.
 
-import { expect, test } from '@rstest/core';
+import { afterAll, beforeAll, expect, test } from '@rstest/core';
 
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -15,32 +15,37 @@ if (!bunExecutable) {
   throw new Error('Run build command tests through bun run');
 }
 
-test('local E2E builds compile the app once with fixture metadata and no release-only checks', async ({ signal }) => {
+const fixture = { directory: '', commands: [] as unknown[] };
+
+beforeAll(async () => {
   const { directory, log } = await createCommandFixture();
-  try {
-    await execute(bunExecutable, ['run', 'build-local-test'], {
-      cwd: directory,
-      env: { ...process.env, COMMAND_LOG: log },
-      signal,
-    });
-    const commands: unknown[] = (await readFile(log, 'utf8'))
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line));
-    expect(commands).toEqual([
-      {
-        tool: 'rsbuild',
-        args: ['build'],
-        business: 'true',
-        gitSha: 'abc123',
-        gitRef: 'local',
-        buildTimestamp: '32503680000',
-        devHint: 'true',
-      },
-    ]);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  fixture.directory = directory;
+  await execute(bunExecutable, ['run', 'build-local-test'], {
+    cwd: directory,
+    env: { ...process.env, COMMAND_LOG: log },
+  });
+  fixture.commands = (await readFile(log, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+});
+
+afterAll(async () => {
+  await rm(fixture.directory, { recursive: true, force: true });
+});
+
+test('local E2E builds compile the app once with fixture metadata and no release-only checks', () => {
+  expect(fixture.commands).toEqual([
+    {
+      tool: 'rsbuild',
+      args: ['build'],
+      business: 'true',
+      gitSha: 'abc123',
+      gitRef: 'local',
+      buildTimestamp: '32503680000',
+      devHint: 'true',
+    },
+  ]);
 });
 
 async function createCommandFixture() {

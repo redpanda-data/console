@@ -29,6 +29,8 @@ import type { FC } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useLegacyListTopicsQuery } from 'react-query/api/topic';
 import { columnMeta, readColumnMeta } from 'utils/data-table-column-meta';
+import { logError } from 'utils/log-error';
+import { compileSearchPattern } from 'utils/search-pattern';
 import { showToast } from 'utils/toast.utils';
 
 import { CreateTopicDialog } from './create-topic-dialog';
@@ -61,7 +63,7 @@ const nameFilterFn = (row: DataTableRow<Topic>, columnId: string, filterValue: s
     return true;
   }
   try {
-    return new RegExp(filterValue, 'i').test(String(row.getValue(columnId)));
+    return compileSearchPattern(filterValue).test(String(row.getValue(columnId)));
   } catch {
     return String(row.getValue(columnId)).toLowerCase().includes(filterValue.toLowerCase());
   }
@@ -69,7 +71,6 @@ const nameFilterFn = (row: DataTableRow<Topic>, columnId: string, filterValue: s
 
 type SetPageIndex = (pageIndex: number) => unknown;
 
-// Registers the page header and the global refresh handler for the topic list.
 function useTopicListPage(refetchTopics: () => unknown) {
   useLayoutEffect(() => {
     setPageHeader('Topics', [{ title: 'Topics', linkTo: '/topics' }]);
@@ -77,7 +78,7 @@ function useTopicListPage(refetchTopics: () => unknown) {
 
   const refreshData = useCallback(() => {
     api.refreshClusterOverview();
-    api.refreshClusterHealth().catch(() => {});
+    api.refreshClusterHealth().catch(logError);
     refetchTopics();
   }, [refetchTopics]);
 
@@ -226,7 +227,7 @@ function useTopicNameFilter(setPageIndex: SetPageIndex) {
   return { columnFilters, handleColumnFiltersChange };
 }
 
-function buildTopicColumns(onDeleteTopic: (topic: Topic) => void): DataTableColumnDef<Topic>[] {
+function buildTopicColumns(onDeleteTopic: (topic: Topic) => void) {
   return [
     {
       accessorKey: 'topicName',
@@ -311,7 +312,7 @@ function buildTopicColumns(onDeleteTopic: (topic: Topic) => void): DataTableColu
         </DropdownMenu>
       ),
     },
-  ];
+  ] satisfies DataTableColumnDef<Topic>[];
 }
 
 function useTopicListTable({
@@ -510,7 +511,6 @@ const TopicList: FC = () => {
           }
         >
           <div className="relative">
-            {/* The slots stay mounted so the input's padding follows them: an empty slot measures 0. */}
             <ListLayoutSearchInput
               data-testid="search-field-input"
               onChange={(e) => table.getColumn('topicName')?.setFilterValue(e.target.value || undefined)}
@@ -637,7 +637,6 @@ const iconClosedEye = (
   </span>
 );
 
-// Edit and delete actions are left out so a read-only principal doesn't flag every topic.
 const viewTopicActions: TopicAction[] = [
   'seeTopic',
   'viewPartitions',
@@ -647,7 +646,7 @@ const viewTopicActions: TopicAction[] = [
   'viewConfig',
 ];
 
-function countMissingViewActions(actions: TopicAction[]): number {
+function countMissingViewActions(actions: TopicAction[]) {
   let missing = 0;
   for (const a of viewTopicActions) {
     if (!actions.includes(a)) {
@@ -702,7 +701,7 @@ const TopicName = ({ topic }: { topic: Topic }) => {
 };
 
 function hasDeletePrivilege() {
-  // TODO - we will provide ACL for this
+  // WARNING: This placeholder does not prove delete authorization; keep access enforcement at the request boundary.
   return true;
 }
 

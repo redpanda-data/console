@@ -32,9 +32,8 @@ type DisabledReasonTooltipProps = {
 export const hoverableWhenDisabled = (
   reason: string | undefined,
   control: ReactElement,
-  /** Layout the control has in its row, such as `ml-auto`, which the span then has to carry. */
   className?: string
-): ReactElement =>
+) =>
   reason ? (
     <span
       className={cn(

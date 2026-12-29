@@ -33,6 +33,7 @@ import type { FC } from 'react';
 import { useState } from 'react';
 import { columnMeta } from 'utils/data-table-column-meta';
 import { docsLinks } from 'utils/docs-links';
+import { compileSearchPattern } from 'utils/search-pattern';
 
 import ErrorResult from '../../../../components/misc/error-result';
 import { useDeleteRoleMutation } from '../../../../react-query/api/security';
@@ -59,7 +60,7 @@ const nameFilterFn = (row: DataTableRow<RoleEntry>, columnId: string, filterValu
     return true;
   }
   try {
-    return new RegExp(filterValue, 'i').test(String(row.getValue(columnId)));
+    return compileSearchPattern(filterValue).test(String(row.getValue(columnId)));
   } catch {
     return String(row.getValue(columnId)).toLowerCase().includes(filterValue.toLowerCase());
   }

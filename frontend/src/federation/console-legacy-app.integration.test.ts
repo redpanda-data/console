@@ -9,58 +9,38 @@
  * by the Apache License, Version 2.0
  */
 
-import { beforeEach, describe, expect, rs, test } from '@rstest/core';
-
-import type { ConsoleAppProps } from './types';
-
-const { mockCreateRoot, mockRender, mockUnmount } = rs.hoisted(() => {
-  const render = rs.fn();
-  const unmount = rs.fn();
-  return {
-    mockCreateRoot: rs.fn(() => ({
-      render,
-      unmount,
-    })),
-    mockRender: render,
-    mockUnmount: unmount,
-  };
-});
-
-rs.mock('react-dom/client', () => ({
-  createRoot: mockCreateRoot,
-}));
-
-rs.mock('./console-app', () => ({
-  default: 'MockConsoleApp',
-  ConsoleApp: 'MockConsoleApp',
-}));
+import { describe, expect, onTestFinished, test } from '@rstest/core';
+import { waitFor } from '@testing-library/react';
+import { config } from 'config';
+import { overrideForTest } from 'scoped-override.test-utils';
+import { useClusterFenceStore } from 'stores/cluster-fence-store';
 
 import createConsoleCompatElement from './console-legacy-app';
+import type { ConsoleAppProps } from './types';
 
-interface LegacyReactElement {
-  $$typeof: symbol;
-  props: { style: { height: string; width: string } };
-  ref: (node: HTMLDivElement | null) => void;
-  type: string;
+function signedOutHost() {
+  overrideForTest(config, config);
+  const before = useClusterFenceStore.getState();
+  onTestFinished(() => useClusterFenceStore.setState(before, true));
+  return (props: Partial<ConsoleAppProps> = {}) =>
+    createConsoleCompatElement({
+      clusterId: 'cluster-1',
+      config: {},
+      getAccessToken: () => Promise.reject(new Error('host signed out')),
+      ...props,
+    });
 }
 
-const baseProps: ConsoleAppProps = {
-  getAccessToken: () => Promise.resolve('token'),
-  clusterId: 'cluster-1',
-  config: {},
-};
-
-function legacyElement(overrides: Partial<ConsoleAppProps> = {}): LegacyReactElement {
-  return createConsoleCompatElement({ ...baseProps, ...overrides });
+async function mountedIn({ ref }: ReturnType<typeof createConsoleCompatElement>) {
+  const dom = document.createElement('div');
+  ref(dom);
+  await waitFor(() => expect(dom).toHaveTextContent('Failed to initialize Console: host signed out'));
+  return dom;
 }
 
 describe('the Console legacy Module Federation app expose', () => {
-  beforeEach(() => {
-    rs.clearAllMocks();
-  });
-
   test('returns a React 18 element shape without calling React hooks', () => {
-    const element = legacyElement();
+    const element = signedOutHost()();
 
     expect(element.$$typeof).toBe(Symbol.for('react.element'));
     expect(element.type).toBe('div');
@@ -68,49 +48,26 @@ describe('the Console legacy Module Federation app expose', () => {
     expect(typeof element.ref).toBe('function');
   });
 
-  test('mounts the React 19 app through a ref callback for old React 18 hosts', () => {
-    const element = legacyElement({ initialPath: '/connect' });
-    const dom = document.createElement('div');
+  test('keeps the mounted app through React ref churn on a host re-render, and applies the new props', async () => {
+    const element = signedOutHost();
+    const openCluster = () => undefined;
+    const first = element();
+    const dom = await mountedIn(first);
+    const mounted = dom.firstElementChild;
 
-    element.ref(dom);
-
-    expect(mockCreateRoot).toHaveBeenCalledWith(dom);
-    expect(mockRender).toHaveBeenCalledWith(
-      expect.objectContaining({
-        props: expect.objectContaining({ initialPath: '/connect' }),
-        type: 'MockConsoleApp',
-      })
-    );
-  });
-
-  test('does not unmount during React ref churn on host re-render', async () => {
-    const first = legacyElement({ navigateTo: '/topics' });
-    const second = legacyElement({ navigateTo: '/topics/create' });
-    const dom = document.createElement('div');
-
-    first.ref(dom);
     first.ref(null);
-    second.ref(dom);
-    await Promise.resolve();
+    element({ onOpenCluster: openCluster }).ref(dom);
 
-    expect(mockCreateRoot).toHaveBeenCalledTimes(1);
-    expect(mockUnmount).not.toHaveBeenCalled();
-    expect(mockRender).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        props: expect.objectContaining({ navigateTo: '/topics/create' }),
-        type: 'MockConsoleApp',
-      })
-    );
+    await waitFor(() => expect(useClusterFenceStore.getState().openCluster).toBe(openCluster));
+    expect(dom.firstElementChild).toBe(mounted);
   });
 
   test('unmounts when the legacy host removes the container', async () => {
-    const element = legacyElement();
-    const dom = document.createElement('div');
+    const element = signedOutHost()();
+    const dom = await mountedIn(element);
 
-    element.ref(dom);
     element.ref(null);
-    await Promise.resolve();
 
-    expect(mockUnmount).toHaveBeenCalled();
+    await waitFor(() => expect(dom).toBeEmptyDOMElement());
   });
 });

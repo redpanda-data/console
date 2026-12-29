@@ -9,66 +9,21 @@
  * by the Apache License, Version 2.0
  */
 
-import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
-import { waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
+import { restUrl, setupRestServer } from 'backend.test-utils';
+import { HttpResponse, http } from 'msw';
 import { type ComponentProps, useState } from 'react';
-import { act, screen } from 'test-utils';
-
-const { refreshConsumerGroupMock, refreshConsumerGroupAclsMock } = rs.hoisted(() => ({
-  refreshConsumerGroupMock: rs.fn(),
-  refreshConsumerGroupAclsMock: rs.fn(),
-}));
-
-rs.mock('state/ui-state', () => ({
-  setPageHeader: rs.fn(),
-  uiState: {
-    pageTitle: '',
-    pageBreadcrumbs: [],
-  },
-}));
-
-rs.mock('state/app-global', () => ({
-  appGlobal: {
-    onRefresh: null,
-    historyPush: rs.fn(),
-  },
-}));
-
-rs.mock('state/backend-api', () => {
-  const actual = rs.requireActual<typeof import('state/backend-api')>('state/backend-api');
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      refreshConsumerGroup: refreshConsumerGroupMock,
-      refreshConsumerGroupAcls: refreshConsumerGroupAclsMock,
-      refreshPartitionsForTopic: rs.fn(),
-    },
-  };
-});
-
-rs.mock('config', () => {
-  const actual = rs.requireActual<typeof import('config')>('config');
-  return {
-    ...actual,
-    config: { jwt: '' },
-    isFeatureFlagEnabled: rs.fn(() => false),
-  };
-});
-
 import { useApiStore } from 'state/backend-api';
-import type { GroupDescription } from 'state/rest-interfaces';
+import type { GetAclOverviewResponse, GroupDescription } from 'state/rest-interfaces';
 import { useSupportedFeaturesStore } from 'state/supported-features';
-import { renderWithFileRoutes } from 'test-utils';
+import { renderWithFileRoutes, screen, waitFor, within } from 'test-utils';
 
 import GroupDetails from './group-details';
 
 const TOPIC = 'test-topic';
 const GROUP_ID = 'test-group';
 
-// Backend now returns all partitions in partitionOffsets.
-// Partition 0: committed offset 5. Partitions 1 and 2: no committed offset (groupOffset: null).
 const mockGroup: GroupDescription = {
   groupId: GROUP_ID,
   groupType: 'classic',
@@ -97,6 +52,16 @@ const mockGroup: GroupDescription = {
   noDeletePerms: false,
 };
 
+const server = setupRestServer(
+  http.get(restUrl('/acls'), () =>
+    HttpResponse.json({ isAuthorizerEnabled: true, aclResources: [] } satisfies GetAclOverviewResponse)
+  ),
+  http.get(restUrl(`/topics/${TOPIC}/partitions`), () => HttpResponse.json({ topicName: TOPIC, partitions: [] }))
+);
+
+const serveGroup = (group: GroupDescription) =>
+  server.use(http.get(restUrl(`/consumer-groups/${GROUP_ID}`), () => HttpResponse.json({ consumerGroup: group })));
+
 const renderGroupDetails = (search: { tab?: 'topics' | 'members' | 'acl' } = {}) =>
   renderWithFileRoutes(
     <GroupDetails groupId={GROUP_ID} matchedPath={`/groups/${GROUP_ID}`} onSearchChange={() => {}} search={search} />
@@ -104,7 +69,6 @@ const renderGroupDetails = (search: { tab?: 'topics' | 'members' | 'acl' } = {})
 
 type GroupSearch = ComponentProps<typeof GroupDetails>['search'];
 
-/** Holds the search params in state, as the route does, so a tab switch really changes the tab. */
 const StatefulGroupDetails = () => {
   const [search, setSearch] = useState<GroupSearch>({ tab: 'topics' });
   return (
@@ -141,7 +105,6 @@ const partitionOffset = (partitionId: number, groupOffset: number) => ({
   lag: 0,
 });
 
-/** A KIP-848 group with two members, one of which has not yet reached the group epoch. */
 const mockConsumerGroup: GroupDescription = {
   ...mockGroup,
   groupType: 'consumer',
@@ -187,36 +150,21 @@ const mockConsumerGroup: GroupDescription = {
   isInUse: true,
 };
 
+afterEach(() => {
+  useApiStore.setState({ consumerGroups: new Map(), consumerGroupAcls: new Map() });
+});
+
 describe('the GroupDetails - unconsumed partitions', () => {
   beforeEach(() => {
-    useApiStore.setState({
-      consumerGroups: new Map([[GROUP_ID, mockGroup]]),
-      consumerGroupAcls: new Map(),
-    });
+    serveGroup(mockGroup);
     useSupportedFeaturesStore.setState({ patchGroup: true, deleteGroup: true, deleteGroupOffsets: true });
-  });
-
-  afterEach(() => {
-    // This afterEach runs before the harness's RTL cleanup() (test hooks are
-    // LIFO), so the GroupDetails tree is still mounted and its PageComponent
-    // store subscription fires forceUpdate() on this reset. Wrap the store
-    // mutation in act() so that re-render is flushed inside act().
-    act(() => {
-      useApiStore.setState({ consumerGroups: new Map(), consumerGroupAcls: new Map() });
-    });
   });
 
   test('edit button is enabled for consumed partition and disabled for unconsumed partitions', async () => {
     renderGroupDetails();
 
-    // findBy* polls inside act(), flushing the class component's async
-    // refreshData updates and the GroupState Popover's deferred effects.
-    expect(await screen.findByTestId('partition-edit-0')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('partition-edit-0').tagName).toBe('BUTTON'));
 
-    // Partition 0 has a committed offset → edit button renders as <button>
-    expect(screen.getByTestId('partition-edit-0').tagName).toBe('BUTTON');
-
-    // Partitions 1 and 2 have no committed offset → edit button renders as disabled <span>
     expect(screen.getByTestId('partition-edit-1').tagName).toBe('SPAN');
     expect(screen.getByTestId('partition-edit-2').tagName).toBe('SPAN');
   });
@@ -224,25 +172,13 @@ describe('the GroupDetails - unconsumed partitions', () => {
   test('unconsumed partitions render "—" for group offset and lag', async () => {
     renderGroupDetails();
 
-    // findBy* polls inside act(), flushing the class component's async
-    // refreshData updates and the GroupState Popover's deferred effects.
-    expect(await screen.findByTestId('partition-edit-1')).toBeInTheDocument();
-
-    // Each unconsumed partition (1 and 2) shows "—" for both group offset and lag = 4 dashes minimum
-    const dashes = screen.getAllByText('—');
-    expect(dashes.length).toBeGreaterThanOrEqual(4);
+    await waitFor(() => expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(4));
   });
 });
 
 describe('the GroupDetails - consumer (KIP-848) group', () => {
-  afterEach(() => {
-    act(() => {
-      useApiStore.setState({ consumerGroups: new Map(), consumerGroupAcls: new Map() });
-    });
-  });
-
   test('the stat card shows the type, the assignor and both epochs in place of the protocol type', async () => {
-    useApiStore.setState({ consumerGroups: new Map([[GROUP_ID, mockConsumerGroup]]), consumerGroupAcls: new Map() });
+    serveGroup(mockConsumerGroup);
     renderGroupDetails();
 
     expect(await screen.findByText('Assignor')).toBeInTheDocument();
@@ -256,7 +192,7 @@ describe('the GroupDetails - consumer (KIP-848) group', () => {
   });
 
   test('the Members tab lists each member with its epoch and highlights the one behind the group epoch', async () => {
-    useApiStore.setState({ consumerGroups: new Map([[GROUP_ID, mockConsumerGroup]]), consumerGroupAcls: new Map() });
+    serveGroup(mockConsumerGroup);
     renderGroupDetails({ tab: 'members' });
 
     expect(await screen.findByTestId('group-members-summary')).toHaveTextContent('2 members, 1 behind the group epoch');
@@ -268,7 +204,7 @@ describe('the GroupDetails - consumer (KIP-848) group', () => {
   });
 
   test('the Members tab shows a no-match state when the filter hides every member', async () => {
-    useApiStore.setState({ consumerGroups: new Map([[GROUP_ID, mockConsumerGroup]]), consumerGroupAcls: new Map() });
+    serveGroup(mockConsumerGroup);
     const user = userEvent.setup();
     renderGroupDetails({ tab: 'members' });
     expect(await screen.findByTestId('group-member-member-a')).toBeInTheDocument();
@@ -296,7 +232,7 @@ describe('the GroupDetails - consumer (KIP-848) group', () => {
         },
       ],
     };
-    useApiStore.setState({ consumerGroups: new Map([[GROUP_ID, classicGroup]]), consumerGroupAcls: new Map() });
+    serveGroup(classicGroup);
     renderGroupDetails({ tab: 'members' });
 
     expect(await screen.findByTestId('group-members-summary')).toHaveTextContent('1 member');
@@ -307,16 +243,17 @@ describe('the GroupDetails - consumer (KIP-848) group', () => {
 
   test('a consumer group the broker could not describe shows a notice', async () => {
     const listedOnly: GroupDescription = { ...mockGroup, groupType: 'consumer', state: 'Stable', isInUse: true };
-    useApiStore.setState({ consumerGroups: new Map([[GROUP_ID, listedOnly]]), consumerGroupAcls: new Map() });
+    serveGroup(listedOnly);
     renderGroupDetails();
 
     expect(await screen.findByTestId('group-details-unavailable')).toBeInTheDocument();
   });
+
   test('the partition sort survives a switch to the Members tab and back', async () => {
-    useApiStore.setState({ consumerGroups: new Map([[GROUP_ID, mockGroup]]), consumerGroupAcls: new Map() });
+    serveGroup(mockGroup);
     const user = userEvent.setup();
     renderWithFileRoutes(<StatefulGroupDetails />);
-    expect(await screen.findByTestId('partition-edit-0')).toBeInTheDocument();
+    await waitFor(() => expect(partitionTable()).toBeVisible());
 
     await sortPartitionsDescending(user);
     expect(firstRowPartitionCell(partitionTable())).toHaveTextContent('2');

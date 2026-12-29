@@ -10,14 +10,15 @@
  */
 
 import { describe, expect, rs, test } from '@rstest/core';
-import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-
-const guard = rs.hoisted(() => ({ fencedRead: false }));
-
-rs.mock('components/cluster-fence/use-cluster-fence-guard', () => ({
-  useClusterFenceGuard: () => ({ reasonFor: () => undefined, isFencedRead: () => guard.fencedRead }),
-}));
+import {
+  enableFenceFixtures,
+  fenceStatus,
+  renderWithFenceStatus,
+  serveFenceStatus,
+} from 'components/cluster-fence/cluster-fence.test-utils';
+import { ClusterFenceState } from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
+import { render, screen } from 'test-utils';
 
 import { MessagesTable, type MessagesTableProps } from './messages-table';
 import { CompressionType, type TopicMessage } from '../../../../../state/rest-interfaces';
@@ -62,15 +63,12 @@ describe('the MessagesTable — error state', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  test('a read the fence rejected is explained, with the raw error kept', () => {
-    guard.fencedRead = true;
-    try {
-      render(<MessagesTable {...baseProps} error="[POLICY_VIOLATION] fetch rejected" />);
-      expect(screen.getByText('Reading is blocked while this cluster is fenced')).toBeInTheDocument();
-      expect(screen.getByTestId('messages-error-detail')).toHaveTextContent('[POLICY_VIOLATION] fetch rejected');
-    } finally {
-      guard.fencedRead = false;
-    }
+  test('a read the fence rejected is explained, with the raw error kept', async () => {
+    enableFenceFixtures();
+    const { transport } = serveFenceStatus(fenceStatus(ClusterFenceState.FENCED));
+    await renderWithFenceStatus(<MessagesTable {...baseProps} error="[POLICY_VIOLATION] fetch rejected" />, transport);
+    expect(screen.getByText('Reading is blocked while this cluster is fenced')).toBeInTheDocument();
+    expect(screen.getByTestId('messages-error-detail')).toHaveTextContent('[POLICY_VIOLATION] fetch rejected');
   });
 
   test('no error falls back to the normal empty state (regression guard)', () => {
@@ -102,20 +100,21 @@ describe('the MessagesTable — column sorting is keyboard-accessible', () => {
   });
 });
 
-const message = (offset: number): TopicMessage => ({
-  partitionID: 0,
-  offset,
-  timestamp: offset,
-  compression: CompressionType.Uncompressed,
-  isTransactional: false,
-  headers: [],
-  key: { payload: `key-${offset}`, isPayloadNull: false, encoding: 'text', schemaId: 0, size: 5 },
-  value: { payload: `value-${offset}`, isPayloadNull: false, encoding: 'text', schemaId: 0, size: 7 },
-  keyJson: `key-${offset}`,
-  valueJson: `value-${offset}`,
-  keyBinHexPreview: '',
-  valueBinHexPreview: '',
-});
+const message = (offset: number) =>
+  ({
+    partitionID: 0,
+    offset,
+    timestamp: offset,
+    compression: CompressionType.Uncompressed,
+    isTransactional: false,
+    headers: [],
+    key: { payload: `key-${offset}`, isPayloadNull: false, encoding: 'text', schemaId: 0, size: 5 },
+    value: { payload: `value-${offset}`, isPayloadNull: false, encoding: 'text', schemaId: 0, size: 7 },
+    keyJson: `key-${offset}`,
+    valueJson: `value-${offset}`,
+    keyBinHexPreview: '',
+    valueBinHexPreview: '',
+  }) satisfies TopicMessage;
 
 describe('messagesTable — new rows and the corner actions', () => {
   test('a freshly arrived row flashes in every cell; an older row does not', () => {
@@ -135,7 +134,6 @@ describe('messagesTable — new rows and the corner actions', () => {
   });
 });
 
-// Checks prop-to-preset wiring, not computed pixels.
 test.each([
   ['compact', 'h-14'],
   ['detailed', 'h-16'],

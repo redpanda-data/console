@@ -30,6 +30,11 @@ describe('filterByName', () => {
     expect(result.map((i) => i.name)).toEqual(['Bob']);
   });
 
+  test('supports escapes that Unicode mode rejects', () => {
+    const result = filterByName(items, String.raw`alice\-`, getName);
+    expect(result.map((i) => i.name)).toEqual(['ALICE-admin']);
+  });
+
   test('falls back to substring match on invalid regex', () => {
     const result = filterByName(items, '[invalid(', getName);
     expect(result).toEqual([]);
@@ -37,7 +42,6 @@ describe('filterByName', () => {
 
   test('substring fallback is case-insensitive', () => {
     const result = filterByName(items, '[invalid(', getName);
-    // Invalid regex, falls back to substring — no items contain "[invalid("
     expect(result).toHaveLength(0);
   });
 

@@ -1,52 +1,32 @@
-import { afterEach, rs } from '@rstest/core';
-import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {
+  enableFenceFixtures,
+  fenceStatus,
+  renderWithFenceStatus,
+  serveFenceStatus,
+} from 'components/cluster-fence/cluster-fence.test-utils';
+import { ClusterFenceState } from 'protogen/redpanda/api/dataplane/v1/cluster_fence_pb';
+import { renderOnRoute, screen, within } from 'test-utils';
 
 import ConfigurationEditor from './topic-configuration';
-
-const PRECISE_VALUE_LABEL = /Precise value:/;
-
-rs.mock('@tanstack/react-router', () => {
-  const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
-  return {
-    ...actual,
-    useSearch: () => ({}),
-    useNavigate: () => rs.fn(),
-  };
-});
-
-rs.mock('../../../config', () => {
-  const actual = rs.requireActual<typeof import('../../../config')>('../../../config');
-  return {
-    ...actual,
-    isServerless: () => false,
-  };
-});
-
-const guard = rs.hoisted(() => ({ reason: undefined as string | undefined }));
-
-rs.mock('components/cluster-fence/use-cluster-fence-guard', () => ({
-  // Which topics the fence covers is the guard's rule, tested there; this only checks the editor passes its topic.
-  useClusterFenceGuard: () => ({
-    reasonFor: (_action: string, topic?: string) => (topic === '_schemas' ? undefined : guard.reason),
-  }),
-}));
-
 import type { ConfigEntryExtended } from '../../../state/rest-interfaces';
 
-const makeEntry = (overrides: Partial<ConfigEntryExtended> & { category: string }): ConfigEntryExtended => ({
-  name: 'test.option',
-  value: '',
-  source: '',
-  type: 'STRING',
-  isExplicitlySet: false,
-  isDefaultValue: false,
-  isReadOnly: false,
-  isSensitive: false,
-  synonyms: [],
-  currentValue: '',
-  ...overrides,
-});
+const PRECISE_VALUE_LABEL = /Precise value:/u;
+
+const makeEntry = (overrides: Partial<ConfigEntryExtended> & { category: string }) =>
+  ({
+    name: 'test.option',
+    value: '',
+    source: '',
+    type: 'STRING',
+    isExplicitlySet: false,
+    isDefaultValue: false,
+    isReadOnly: false,
+    isSensitive: false,
+    synonyms: [],
+    currentValue: '',
+    ...overrides,
+  }) satisfies ConfigEntryExtended;
 
 const entries: ConfigEntryExtended[] = [
   makeEntry({ name: 'retention.ms', category: 'Retention', isExplicitlySet: true }),
@@ -55,45 +35,34 @@ const entries: ConfigEntryExtended[] = [
   makeEntry({ name: 'some.unknown.option', category: 'Totally Unknown' }),
 ];
 
-function renderEditor(targetTopic = 'my-topic') {
-  return render(
-    <ConfigurationEditor
-      entries={entries}
-      onForceRefresh={() => {
-        // no op - test callback
-      }}
-      targetTopic={targetTopic}
-    />
-  );
-}
+const editor = (targetTopic = 'my-topic') => (
+  <ConfigurationEditor entries={entries} onForceRefresh={() => {}} targetTopic={targetTopic} />
+);
+
+const renderEditor = () => renderOnRoute(editor(), '/topics/my-topic');
 
 function getSection(name: string) {
   return screen.getByRole('heading', { name }).closest('section') as HTMLElement;
 }
 
 describe('the TopicConfiguration', () => {
-  afterEach(() => {
-    guard.reason = undefined;
-  });
-
   test.each([
     ['a user topic opens no editor', 'my-topic', 0],
     ['an internal topic stays editable, since the fence only covers user topics', '_schemas', 1],
   ])('while the cluster is fenced, %s', async (_case, topic, dialogs) => {
-    guard.reason = 'You can’t change topic configuration while this cluster is fenced. Unfence it first.';
+    enableFenceFixtures();
     const user = userEvent.setup();
-    renderEditor(topic);
+    const { transport } = serveFenceStatus(fenceStatus(ClusterFenceState.FENCED));
+    await renderWithFenceStatus(editor(topic), transport, `/topics/${topic}`);
 
     await user.click(within(getSection('Retention')).getByRole('button'));
     expect(screen.queryAllByRole('dialog')).toHaveLength(dialogs);
   });
 
   describe('grouped layout', () => {
-    test('renders a sidebar preserving backend categories and collapsing only unmapped ones into Other', () => {
-      renderEditor();
+    test('renders a sidebar preserving backend categories and collapsing only unmapped ones into Other', async () => {
+      await renderEditor();
 
-      // Sidebar lists each visible category; known backend categories like 'Iceberg' are
-      // preserved, and only genuinely unmapped categories collapse into 'Other'.
       const nav = screen.getByRole('navigation', { name: 'Configuration categories' });
       expect(within(nav).getByText('Retention')).toBeVisible();
       expect(within(nav).getByText('Compaction')).toBeVisible();
@@ -101,15 +70,12 @@ describe('the TopicConfiguration', () => {
       expect(within(nav).getByText('Other')).toBeVisible();
     });
 
-    test('renders titled sections that badge only modified rows', () => {
-      renderEditor();
+    test('renders titled sections that badge only modified rows', async () => {
+      await renderEditor();
 
-      // Each visible category renders as a titled section.
       const retentionSection = getSection('Retention');
       expect(retentionSection).toBeVisible();
 
-      // Only modified rows get a badge; the explicitly-set retention.ms row shows 'Modified',
-      // and the default cleanup.policy row shows no badge.
       expect(within(retentionSection).getByText('Modified')).toBeVisible();
       const compactionSection = getSection('Compaction');
       expect(within(compactionSection).queryByText('Modified')).not.toBeInTheDocument();
@@ -120,7 +86,7 @@ describe('the TopicConfiguration', () => {
   describe('edit dialog', () => {
     test('names the value type group and labels the custom value control', async () => {
       const user = userEvent.setup();
-      renderEditor();
+      await renderEditor();
 
       await user.click(within(getSection('Retention')).getByRole('button'));
 
@@ -133,7 +99,7 @@ describe('the TopicConfiguration', () => {
 
     test('labels the ratio slider and the precise value input', async () => {
       const user = userEvent.setup();
-      render(
+      await renderOnRoute(
         <ConfigurationEditor
           entries={[
             makeEntry({
@@ -144,11 +110,10 @@ describe('the TopicConfiguration', () => {
               value: '0.5',
             }),
           ]}
-          onForceRefresh={() => {
-            // no op - test callback
-          }}
+          onForceRefresh={() => {}}
           targetTopic="my-topic"
-        />
+        />,
+        '/topics/my-topic'
       );
 
       await user.click(within(getSection('Compaction')).getByRole('button'));

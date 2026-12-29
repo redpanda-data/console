@@ -9,57 +9,56 @@
  * by the Apache License, Version 2.0
  */
 
-import { ConnectError } from '@connectrpc/connect';
-import { describe, expect, rs, test } from '@rstest/core';
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
+import { beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from 'components/redpanda-ui/components/tooltip';
+import type { UpdateRoleMembershipRequest } from 'protogen/redpanda/api/dataplane/v1/security_pb';
+import {
+  listRoles,
+  updateRoleMembership,
+} from 'protogen/redpanda/api/dataplane/v1/security-SecurityService_connectquery';
+import { useSupportedFeaturesStore } from 'state/supported-features';
 import { anyToast, spyOnToasts } from 'test-toasts';
 import { render, screen, waitFor } from 'test-utils';
 
 import { ChangeRolesModal } from './user-edit-modals';
 
-const updateRoleMembershipMock = rs.fn();
-
-rs.mock('../../../../react-query/api/security', () => ({
-  useListRolesQuery: () => ({ data: { roles: [{ name: 'readers' }] }, isLoading: false }),
-  useUpdateRoleMembershipMutation: () => ({ mutateAsync: updateRoleMembershipMock, isPending: false }),
-}));
-
-rs.mock('../../../../state/backend-api', () => ({
-  rolesApi: {
-    refreshRoles: rs.fn().mockResolvedValue(undefined),
-    refreshRoleMembers: rs.fn().mockResolvedValue(undefined),
-  },
-}));
-
-rs.mock('../../../../state/supported-features', () => ({
-  ...rs.requireActual<typeof import('../../../../state/supported-features')>('../../../../state/supported-features'),
-  useSupportedFeaturesStore: <T,>(selector: (state: { rolesApi: boolean }) => T) => selector({ rolesApi: true }),
-}));
-
 function renderModal() {
+  const updates: UpdateRoleMembershipRequest[] = [];
   const setIsOpen = rs.fn();
+  const transport = createRouterTransport(({ rpc }) => {
+    rpc(listRoles, () => ({ roles: [{ name: 'readers' }] }));
+    rpc(updateRoleMembership, (request) => {
+      updates.push(request);
+      throw new ConnectError('permission denied', Code.PermissionDenied);
+    });
+  });
   render(
     <TooltipProvider>
       <ChangeRolesModal isOpen setIsOpen={setIsOpen} userName="alice" />
-    </TooltipProvider>
+    </TooltipProvider>,
+    { transport }
   );
-  return setIsOpen;
+  return { setIsOpen, updates };
 }
 
 describe('the ChangeRolesModal', () => {
+  beforeEach(() => {
+    useSupportedFeaturesStore.setState({ rolesApi: true });
+  });
+
   test('stays open without a success toast when a membership update fails', async () => {
     const toasts = spyOnToasts();
     const user = userEvent.setup();
-    updateRoleMembershipMock.mockRejectedValue(new ConnectError('permission denied', 7));
-    const setIsOpen = renderModal();
+    const { setIsOpen, updates } = renderModal();
 
     await user.click(await screen.findByRole('button', { name: 'Remove readers' }));
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    await waitFor(() => expect(updateRoleMembershipMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toasts).toHaveBeenCalledWith(anyToast('error')));
+    expect(updates).toMatchObject([{ roleName: 'readers', remove: [{ principal: 'alice' }] }]);
     expect(toasts).not.toHaveBeenCalledWith(anyToast('success'));
     expect(setIsOpen).not.toHaveBeenCalled();
-    toasts.mockRestore();
   });
 });

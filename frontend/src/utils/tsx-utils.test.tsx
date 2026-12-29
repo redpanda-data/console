@@ -1,8 +1,9 @@
-import { describe, expect, test } from '@rstest/core';
+import { afterEach, beforeEach, describe, expect, rs, test } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from 'test-utils';
+import { Toaster } from 'components/redpanda-ui/components/toast';
+import { act, cleanup, render, screen } from 'test-utils';
 
-import { Label, OptionGroup } from './tsx-utils';
+import { Label, OptionGroup, StatusIndicator } from './tsx-utils';
 
 describe('label', () => {
   test('associates the caption with its child control when no htmlFor is given', () => {
@@ -50,9 +51,7 @@ describe('optionGroup', () => {
     render(
       <OptionGroup<'single' | 'wrap'>
         label="Line mode"
-        onChange={() => {
-          // no op - test callback
-        }}
+        onChange={() => {}}
         options={{ Single: 'single', Wrap: 'wrap' }}
         value="single"
       />
@@ -61,5 +60,43 @@ describe('optionGroup', () => {
     const group = screen.getByRole('group', { name: 'Line mode' });
     expect(group).toBeVisible();
     expect(group).toHaveAttribute('aria-labelledby', screen.getByText('Line mode').id);
+  });
+});
+
+const indicator = (progressText: string) => (
+  <>
+    <Toaster />
+    <StatusIndicator
+      fillFactor={0.5}
+      identityKey="search"
+      progressText={progressText}
+      statusText="Consuming messages"
+    />
+  </>
+);
+const advance = (ms: number) => act(() => rs.advanceTimersByTimeAsync(ms));
+
+describe('statusIndicator', () => {
+  beforeEach(() => {
+    rs.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    rs.useRealTimers();
+  });
+
+  test('says it is waiting once a search stalls, until the next progress', async () => {
+    const { rerender } = render(indicator('1 / 10'));
+    await advance(3000);
+    expect(screen.getByText('Consuming messages')).toBeInTheDocument();
+
+    await advance(600);
+    expect(screen.getByText('Redpanda Console is waiting for new messages...')).toBeInTheDocument();
+
+    rerender(indicator('2 / 10'));
+    await advance(0);
+    expect(screen.getByText('2 / 10')).toBeInTheDocument();
+    expect(screen.queryByText(/waiting for new messages/u)).not.toBeInTheDocument();
   });
 });

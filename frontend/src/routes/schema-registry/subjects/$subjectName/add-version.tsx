@@ -11,7 +11,7 @@
 
 import { createFileRoute, useParams } from '@tanstack/react-router';
 
-import { SchemaAddVersionPage } from '../../../../components/pages/schemas/schema-create';
+import { SchemaAddVersionPage } from '../../../../components/pages/schemas/schema-add-version';
 
 export const Route = createFileRoute('/schema-registry/subjects/$subjectName/add-version')({
   staticData: {

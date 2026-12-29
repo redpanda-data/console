@@ -77,7 +77,7 @@ export const SecretCreatePage = () => {
     try {
       await createSecret({ request });
       showToast({ status: 'success', title: 'Secret created' });
-      // Handled here so a navigation failure is not reported as a failed create.
+      // WARNING: Handle navigation failures here so they are not reported as a failed create.
       navigate({ to: '/secrets' }).catch((navigationError: unknown) => {
         showToast({ status: 'error', title: 'Failed to navigate', description: String(navigationError) });
       });
@@ -92,7 +92,6 @@ export const SecretCreatePage = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Header */}
       <header className="flex flex-col gap-2">
         <div className="text-body text-muted-foreground">
           Create a new secret that can be securely accessed by your services.

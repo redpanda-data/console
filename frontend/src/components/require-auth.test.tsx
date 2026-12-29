@@ -9,12 +9,14 @@
  * by the Apache License, Version 2.0
  */
 
-import { Code, ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
 import { afterEach, beforeEach, describe, expect, test } from '@rstest/core';
 import { act, screen } from '@testing-library/react';
 
 import RequireAuth from './require-auth';
 import { config as appConfig } from '../config';
+import { AuthenticationService } from '../protogen/redpanda/api/console/v1alpha1/authentication_pb';
+import { overrideForTest } from '../scoped-override.test-utils';
 import { useApiStore } from '../state/backend-api';
 import { render } from '../test-utils';
 import { AppFeatures } from '../utils/env';
@@ -25,17 +27,14 @@ function setPath(path: string) {
   window.history.pushState({}, '', path);
 }
 
-describe('the RequireAuth', () => {
-  const initialSingleSignOn = AppFeatures.SINGLE_SIGN_ON;
-  const initialAuthClient = appConfig.authenticationClient;
+const identityPendingTransport = createRouterTransport(({ rpc }) => {
+  rpc(AuthenticationService.method.getIdentity, () => Promise.withResolvers<never>().promise);
+});
 
+describe('the RequireAuth', () => {
   beforeEach(() => {
-    AppFeatures.SINGLE_SIGN_ON = true;
-    // getIdentity() never settles - tests drive userData/userDataError directly
-    // instead of racing a real fetch.
-    appConfig.authenticationClient = {
-      getIdentity: () => new Promise(() => {}),
-    } as unknown as typeof appConfig.authenticationClient;
+    overrideForTest(AppFeatures, { SINGLE_SIGN_ON: true });
+    overrideForTest(appConfig, { authenticationClient: createClient(AuthenticationService, identityPendingTransport) });
     act(() => {
       useApiStore.setState({ userData: undefined, userDataError: null, isUserDataFetchInProgress: false });
     });
@@ -43,11 +42,6 @@ describe('the RequireAuth', () => {
   });
 
   afterEach(() => {
-    AppFeatures.SINGLE_SIGN_ON = initialSingleSignOn;
-    appConfig.authenticationClient = initialAuthClient;
-    // The previous test's tree is unmounted by the global `cleanup()` afterEach,
-    // which runs after this one - the component may still be mounted here, so
-    // this reset must be wrapped in act() too.
     act(() => {
       useApiStore.setState({ userData: undefined, userDataError: null, isUserDataFetchInProgress: false });
     });
@@ -65,7 +59,7 @@ describe('the RequireAuth', () => {
     );
 
     expect(screen.getByTestId('trial-expired-content')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again/iu })).not.toBeInTheDocument();
   });
 
   test('renders /upload-license under the same conditions', () => {
@@ -92,7 +86,7 @@ describe('the RequireAuth', () => {
     );
 
     expect(screen.queryByTestId('topics-content')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/iu })).toBeInTheDocument();
   });
 
   test('recovers once userDataError is set after mount, instead of staying on the blank placeholder forever', () => {
@@ -105,19 +99,13 @@ describe('the RequireAuth', () => {
       </RequireAuth>
     );
 
-    // Neither the gated content nor an error UI has shown up yet - the
-    // (fetch never resolves) placeholder is up.
     expect(screen.queryByTestId('topics-content')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again/iu })).not.toBeInTheDocument();
 
-    // Simulates refreshUserData()'s catch branch: userData stays undefined,
-    // only userDataError changes. Before the fix, RequireAuth only
-    // subscribed to `userData`, so this update never re-rendered the
-    // component and it stayed on the blank placeholder forever.
     act(() => {
       useApiStore.setState({ userDataError: LICENSE_EXPIRED_ERROR });
     });
 
-    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/iu })).toBeInTheDocument();
   });
 });

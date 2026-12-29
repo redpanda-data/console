@@ -20,7 +20,6 @@ import { useControlplaneTransport } from 'hooks/use-controlplane-transport';
 import { useMemo } from 'react';
 import { useInfiniteQueryWithAllPages } from 'react-query/use-infinite-query-with-all-pages';
 
-/** The API's largest page. */
 const PAGE_SIZE = 100;
 
 /**
@@ -48,7 +47,7 @@ export const useControlplaneListServerlessEgressGatewaysQuery = (opts?: { enable
     getNextPageParam: (lastPage) => lastPage.nextPageToken || undefined,
   });
 
-  // Memoized: a new array each render would re-run every effect that depends on it.
+  // WARNING: Memoize; a new array each render would re-run every effect that depends on it.
   const gateways: ServerlessEgressGateway[] | undefined = useMemo(
     () => (result.isLoading ? undefined : result.data?.pages.flatMap((page) => page.serverlessEgressGateways)),
     [result.isLoading, result.data]

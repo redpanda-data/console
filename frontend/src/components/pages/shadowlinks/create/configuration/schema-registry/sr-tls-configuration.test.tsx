@@ -10,28 +10,18 @@
  */
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { rs } from '@rstest/core';
 import userEvent from '@testing-library/user-event';
 import { Form } from 'components/redpanda-ui/components/form';
-import { isEmbedded } from 'config';
 import { useForm } from 'react-hook-form';
 import { render, screen, waitFor, within } from 'test-utils';
 
+import { serveSecretNames, setSchemaRegistryHost } from './schema-registry-host.test-utils';
 import { SrTlsConfiguration } from './sr-tls-configuration';
 import { FormSchema, type FormValues, initialValues, SCHEMA_REGISTRY_MODE } from '../../model';
 
-rs.mock('config', () => ({
-  isEmbedded: rs.fn(() => false),
-  isFeatureFlagEnabled: rs.fn(() => false),
-}));
+beforeEach(() => setSchemaRegistryHost(undefined));
 
-let mockSecretsData: { secrets: { id: string }[] } | undefined;
-rs.mock('react-query/api/secret', () => ({
-  useCreateSecretMutation: () => ({ mutateAsync: rs.fn(), isPending: false }),
-  useListSecretsQuery: () => ({ data: mockSecretsData }),
-}));
-
-const apiModeValues = (schemaRegistry: Partial<FormValues['schemaRegistry']> = {}): FormValues => ({
+const apiModeValues = (schemaRegistry: Partial<FormValues['schemaRegistry']> = {}) => ({
   ...structuredClone(initialValues),
   schemaRegistry: {
     ...structuredClone(initialValues.schemaRegistry),
@@ -68,7 +58,6 @@ const TestWrapper = ({
   );
 };
 
-/** Picks `file` in the dropzone whose upload action has `testId`, and returns the dropzone. */
 const uploadInto = async (user: ReturnType<typeof userEvent.setup>, testId: string, file: File) => {
   const dropzone = screen.getByTestId(testId).closest<HTMLElement>('[data-slot="dropzone"]');
   const input = dropzone?.querySelector<HTMLInputElement>('input[type="file"]');
@@ -131,7 +120,6 @@ describe('the SrTlsConfiguration', () => {
 
     const dropzone = await uploadInto(user, 'sr-ca-status', new File(['not a certificate'], 'notes.txt'));
 
-    // The rejection leaves the configured certificate in place.
     await waitFor(() => {
       expect(within(dropzone).getByRole('alert')).toHaveTextContent('notes.txt');
     });
@@ -164,7 +152,6 @@ describe('the SrTlsConfiguration', () => {
       />
     );
 
-    // Hydrated pair opens the mTLS disclosure and shows the configured badge.
     expect(screen.getByTestId('sr-clientKey-existing-status')).toBeInTheDocument();
     expect(screen.getByTestId('sr-existing-key-fingerprint')).toHaveTextContent('SHA-256: abc123=');
 
@@ -173,10 +160,8 @@ describe('the SrTlsConfiguration', () => {
     await waitFor(() => {
       expect(formValues?.schemaRegistry.mtls.existingKeyConfigured).toBe(false);
     });
-    // The dropzone replaces the configured row so a new key can be uploaded.
     expect(screen.queryByTestId('sr-clientKey-existing-status')).not.toBeInTheDocument();
     expect(screen.getByTestId('add-sr-clientKey-button')).toBeInTheDocument();
-    // With the cert still present, the pair rule now demands a new key.
     await waitFor(() => {
       expect(screen.getByTestId('sr-mtls-client-key-error')).toHaveTextContent(
         'Client private key is required when client certificate is provided'
@@ -209,7 +194,6 @@ describe('the SrTlsConfiguration', () => {
     expect(screen.getByTestId('sr-clientKey-status')).toBeInTheDocument();
     expect(screen.getByText('client.key')).toBeInTheDocument();
 
-    // Removing the upload falls back to the kept server-side key.
     await user.click(screen.getByTestId('remove-sr-clientKey-button'));
 
     await waitFor(() => {
@@ -220,14 +204,10 @@ describe('the SrTlsConfiguration', () => {
 
   describe('client key in embedded mode (Cloud)', () => {
     beforeEach(() => {
-      rs.mocked(isEmbedded).mockReturnValue(true);
-      mockSecretsData = { secrets: [{ id: 'SR_MTLS_CLIENT_KEY' }] };
+      setSchemaRegistryHost('embedded-test-token');
     });
 
-    afterEach(() => {
-      rs.mocked(isEmbedded).mockReturnValue(false);
-      mockSecretsData = undefined;
-    });
+    const transport = serveSecretNames('SR_MTLS_CLIENT_KEY');
 
     test('replaces the key dropzone with a secret selector and stores a secret reference', async () => {
       const user = userEvent.setup();
@@ -239,7 +219,8 @@ describe('the SrTlsConfiguration', () => {
           onFormChange={(values) => {
             formValues = values;
           }}
-        />
+        />,
+        { transport }
       );
 
       await user.click(screen.getByTestId('sr-tls-mtls-disclosure-trigger'));
@@ -248,11 +229,9 @@ describe('the SrTlsConfiguration', () => {
         expect(screen.getByText('Client private key secret')).toBeInTheDocument();
       });
       expect(screen.queryByTestId('add-sr-clientKey-button')).not.toBeInTheDocument();
-      // The client certificate stays a PEM upload; only the key is a secret.
       expect(screen.getByTestId('add-sr-clientCert-button')).toBeInTheDocument();
 
-      // Queried by accessible name: form wiring must reach the trigger.
-      await user.click(screen.getByRole('combobox', { name: /client private key secret/i }));
+      await user.click(screen.getByRole('combobox', { name: /client private key secret/iu }));
       await user.click(await screen.findByRole('option', { name: 'SR_MTLS_CLIENT_KEY' }));
 
       await waitFor(() => {
@@ -276,7 +255,8 @@ describe('the SrTlsConfiguration', () => {
               existingKeyFingerprint: 'abc123=',
             },
           })}
-        />
+        />,
+        { transport }
       );
 
       expect(screen.getByTestId('sr-clientKey-existing-status')).toBeInTheDocument();

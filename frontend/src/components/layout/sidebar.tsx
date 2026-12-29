@@ -38,6 +38,7 @@ import {
 import { ChevronsLeft, ChevronsRight, ChevronUp, LogOut } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { logError } from 'utils/log-error';
 import { createGroupedSidebarItems, type SidebarGroupedItems } from 'utils/route-utils';
 
 import { AuthenticationMethod } from '../../protogen/redpanda/api/console/v1alpha1/authentication_pb';
@@ -189,7 +190,7 @@ function SidebarNavItem({ item, isActive, onNavClick }: NavItemProps) {
 const SidebarNavigation = () => {
   const location = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
-  useSupportedFeaturesStore((s) => s.endpointCompatibility); // re-render when endpoint compatibility loads
+  useSupportedFeaturesStore((s) => s.endpointCompatibility);
   const groupedItems = createGroupedSidebarItems();
 
   const handleNavClick = () => {
@@ -262,9 +263,8 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
 function useAuthenticatedUser() {
   const user = useApiStoreHook((state) => state.userData);
   useEffect(function loadUserProfile() {
-    api.refreshUserData().catch(() => {
-      // The API layer records authentication failures in its error state.
-    });
+    // WARNING: The API layer records authentication failures in its error state; don't surface a second error here.
+    api.refreshUserData().catch(logError);
   }, []);
   return AppFeatures.SINGLE_SIGN_ON && user && user.authenticationMethod !== AuthenticationMethod.NONE ? user : null;
 }

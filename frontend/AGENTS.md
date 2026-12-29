@@ -35,7 +35,7 @@ Always use `bun run <script>` for project tools. Never use `bunx`, `npx`, or run
 
 - Biome owns general linting and formatting, including promise checks. `bun run lint` /
   `lint:fix` also run the [Oxlint checks](lint-rules/README.md), aligned with ADP UI: Console
-  policy, recommended Oxc rules and type-aware rules via `tsrs-lint`. `lint:oxlint` is
+  policy, the Ultracite Landmines preset, recommended Oxc rules and type-aware rules via `tsrs-lint`. `lint:oxlint` is
   read-only; compiler checks remain separate.
 - Name every sort's order. Use `compareCodeUnits` from `utils/string` for the default string order.
 - Suppress Oxlint with `oxlint-disable*`; Oxlint ignores `eslint-*` directives and the lint rejects them.
@@ -54,7 +54,12 @@ Always use `bun run <script>` for project tools. Never use `bunx`, `npx`, or run
 
 After changes: `bun run type:check && bun run lint && bun run test`
 
-Classify tests by behavior before choosing filenames. See [test guide](tests/README.md) for full-stack variants, fixtures, coverage and CI.
+Browser component suites are separate. If a change affects them, run `bun run install:chromium` once,
+then `bun run test:browser:components`.
+
+Classify tests by behavior before choosing filenames. Use `.browser.test.tsx` beside a component,
+`.browser.test.ts` under `tests/`, and `.e2e.test.ts` for running-app variants; none run under Bun.
+Serve APIs and drive real stores instead of mocking modules. See [test guide](tests/README.md).
 
 ## Directory Structure
 

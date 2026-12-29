@@ -1,11 +1,20 @@
 import { type ReactNode, Suspense, ViewTransition } from 'react';
 import './loading-boundary.css';
 
-/** Reveal lazy content without animating its initial fallback or cached content. */
+/**
+ * Fades the fallback out when lazy content arrives. The transition wraps only the fallback, because one around the
+ * content also runs on every deferred update inside it, and React ignores clicks while it captures the old frame.
+ */
 export function LoadingBoundary({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
   return (
-    <ViewTransition default="none" update="console-content-reveal">
-      <Suspense fallback={fallback}>{children}</Suspense>
-    </ViewTransition>
+    <Suspense
+      fallback={
+        <ViewTransition default="none" exit="console-content-reveal">
+          {fallback}
+        </ViewTransition>
+      }
+    >
+      {children}
+    </Suspense>
   );
 }

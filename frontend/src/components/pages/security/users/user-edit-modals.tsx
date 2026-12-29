@@ -44,7 +44,7 @@ export const ChangePasswordModal = ({ userName, isOpen, setIsOpen }: ChangePassw
   const { mutate: updateUser, isPending: isUpdateUserPending } = useUpdateUserMutationWithToast();
 
   const onSavePassword = () => {
-    // useUpdateUserMutationWithToast reports a failure.
+    // WARNING: useUpdateUserMutationWithToast reports this failure.
     updateUser(
       create(UpdateUserRequestSchema, {
         user: { name: userName, mechanism: mechanism ? getSASLMechanism(mechanism) : undefined, password },
@@ -167,7 +167,6 @@ const getRoleChanges = (originalRoles: string[], selectedRoles: string[]) => ({
   removedRoles: originalRoles.except(selectedRoles),
 });
 
-// Removals first, then additions.
 const toMembershipUpdates = (userName: string, addedRoles: string[], removedRoles: string[]) => [
   ...removedRoles.map((r) =>
     create(UpdateRoleMembershipRequestSchema, { roleName: r, remove: [{ principal: userName }] })
@@ -175,10 +174,9 @@ const toMembershipUpdates = (userName: string, addedRoles: string[], removedRole
   ...addedRoles.map((r) => create(UpdateRoleMembershipRequestSchema, { roleName: r, add: [{ principal: userName }] })),
 ];
 
-/** Waits for every update, then refreshes the legacy roles store; true when all of them succeeded. */
 const settleMembershipUpdates = async (updates: Promise<unknown>[]) => {
   const results = await Promise.allSettled(updates);
-  // TODO: Until we haven't migrated everything from mobx is better to not remove this
+  // WARNING: Keep legacy role readers refreshed until the older store's consumers have migrated.
   await Promise.all([rolesApi.refreshRoles(), rolesApi.refreshRoleMembers()]);
   return results.every((result) => result.status === 'fulfilled');
 };
@@ -207,7 +205,7 @@ export const ChangeRolesModal = ({ userName, isOpen, setIsOpen }: ChangeRolesMod
     );
 
     try {
-      // useUpdateRoleMembershipMutation reports each failed update; the dialog stays open to retry them.
+      // WARNING: useUpdateRoleMembershipMutation reports each failed update; keep the dialog open to retry them.
       if (!(await settleMembershipUpdates(updates))) {
         return;
       }

@@ -9,32 +9,14 @@
  * by the Apache License, Version 2.0
  */
 
-import { describe, expect, rs, test } from '@rstest/core';
-import { render, screen } from '@testing-library/react';
-
-rs.mock('../../../../react-query/api/acl', () => ({
-  useCreateACLMutation: () => ({ mutateAsync: rs.fn(), isPending: false }),
-  useDeleteAclMutation: () => ({ mutateAsync: rs.fn(), isPending: false }),
-}));
-
-rs.mock('../../../../state/supported-features', () => ({
-  useSupportedFeaturesStore: <T,>(selector: (s: Record<string, boolean>) => T) =>
-    selector({ schemaRegistryACLApi: false }),
-}));
-
-rs.mock('components/cluster-fence/use-cluster-fence-guard', () => ({
-  useClusterFenceGuard: () => ({ reasonFor: () => undefined }),
-}));
-
-rs.mock('../users/add-acl-dialog', () => ({
-  AddAclDialog: MockAddAclDialog,
-}));
+import { describe, expect, test } from '@rstest/core';
+import { renderWithFileRoutes, screen } from 'test-utils';
 
 import type { AclDetail } from './acl-model';
 import { AclsCard } from './acls-card';
 
-const PREFIXED_ROW = /ship Prefixed Describe Allow/;
-const LITERAL_ROW = /shipping Literal Delete Deny/;
+const PREFIXED_ROW = /ship Prefixed Describe Allow/u;
+const LITERAL_ROW = /shipping Literal Delete Deny/u;
 
 const acls: AclDetail[] = [
   {
@@ -62,14 +44,10 @@ const acls: AclDetail[] = [
 
 describe('the AclsCard', () => {
   test('shows the resource pattern type of each ACL', () => {
-    render(<AclsCard acls={acls} principal="User:ops" />);
+    renderWithFileRoutes(<AclsCard acls={acls} principal="User:ops" />);
 
     expect(screen.getByRole('columnheader', { name: 'Pattern' })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: PREFIXED_ROW })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: LITERAL_ROW })).toBeInTheDocument();
   });
 });
-
-function MockAddAclDialog() {
-  return null;
-}

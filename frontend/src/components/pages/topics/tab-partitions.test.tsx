@@ -10,37 +10,33 @@
  */
 
 import { create } from '@bufbuild/protobuf';
-import { beforeEach, describe, expect, rs, test } from '@rstest/core';
-import { act, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, test } from '@rstest/core';
+import { restUrl, setupRestServer } from 'backend.test-utils';
+import { HttpResponse, http } from 'msw';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
-
-rs.mock('@tanstack/react-router', () => {
-  const actual = rs.requireActual<typeof import('@tanstack/react-router')>('@tanstack/react-router');
-  return { ...actual, useLocation: () => ({ searchStr: '' }) };
-});
-
-rs.mock('state/backend-api', () => {
-  const actual = rs.requireActual<typeof import('state/backend-api')>('state/backend-api');
-  return {
-    ...actual,
-    api: { ...actual.api, refreshCluster: rs.fn() },
-  };
-});
-
 import {
   GetClusterHealthResponseSchema,
   TopicPartitionsSchema,
 } from 'protogen/redpanda/api/console/v1alpha1/debug_bundle_pb';
 import { useApiStore } from 'state/backend-api';
-import type { Partition, Topic } from 'state/rest-interfaces';
+import type { ClusterInfoResponse, Topic } from 'state/rest-interfaces';
+import { act, renderWithFileRoutes, screen } from 'test-utils';
 
 import { TopicPartitions } from './tab-partitions';
+
+setupRestServer(
+  http.get(restUrl('/cluster'), () =>
+    HttpResponse.json({
+      clusterInfo: { brokers: [], controllerId: 0, kafkaVersion: '3.0' },
+    } satisfies ClusterInfoResponse)
+  )
+);
 
 const TOPIC_NAME = 'test-topic';
 
 const topic = { topicName: TOPIC_NAME, cleanupPolicy: 'delete' } as Topic;
 
-const makePartition = (id: number): Partition => ({
+const makePartition = (id: number) => ({
   id,
   partitionError: null,
   replicas: [0],
@@ -57,7 +53,7 @@ const makePartition = (id: number): Partition => ({
 });
 
 const renderPartitions = () =>
-  render(
+  renderWithFileRoutes(
     <NuqsTestingAdapter>
       <TopicPartitions topic={topic} />
     </NuqsTestingAdapter>

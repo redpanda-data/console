@@ -1,64 +1,44 @@
 import { create } from '@bufbuild/protobuf';
-import { afterEach, expect, rs, test } from '@rstest/core';
-import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { serveConsole } from 'backend.test-utils';
 
 import TransformDetails from './transform-details';
+import { ListMessagesResponseSchema } from '../../../protogen/redpanda/api/console/v1alpha1/list_messages_pb';
 import {
   PartitionTransformStatus_PartitionStatus,
   TransformMetadataSchema,
 } from '../../../protogen/redpanda/api/dataplane/v1/transform_pb';
-import { appGlobal } from '../../../state/app-global';
-import { type MessageSearchRequest, useTransformsStore } from '../../../state/backend-api';
-import type { TopicMessage } from '../../../state/rest-interfaces';
+import { useTransformsStore } from '../../../state/backend-api';
 
-/** Every log search the page started, in order; each stays open until stopped, like the real stream. */
-const { logSearches } = rs.hoisted(() => ({ logSearches: [] as FakeLogSearch[] }));
+const logSearches: { filter: string; signal: AbortSignal }[] = [];
 
-rs.mock('../../../state/backend-api', () => ({
-  ...rs.requireActual<typeof import('../../../state/backend-api')>('../../../state/backend-api'),
-  createMessageSearch: createFakeLogSearch,
-}));
+const waitForAbort = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    signal.addEventListener('abort', () => resolve(), { once: true });
+  });
 
-type FakeLogSearch = ReturnType<typeof createFakeLogSearch>;
+beforeEach(() => {
+  logSearches.length = 0;
+  serveConsole({
+    async *listMessages({ filterInterpreterCode }, { signal }) {
+      logSearches.push({ filter: atob(filterInterpreterCode), signal });
+      await waitForAbort(signal);
+      yield create(ListMessagesResponseSchema, { controlMessage: { case: 'done', value: {} } });
+    },
+  });
+});
 
-function createFakeLogSearch() {
-  const search = {
-    messages: [] as TopicMessage[],
-    searchRequest: null as MessageSearchRequest | null,
-    startSearch: rs.fn((request: MessageSearchRequest) => {
-      search.searchRequest = request;
-      return new Promise<TopicMessage[]>(() => {
-        // stays open until stopped
-      });
-    }),
-    stopSearch: rs.fn(),
-  };
-  logSearches.push(search);
-  return search;
-}
-
-/** The decoded backend filter of the most recent log search. */
-function lastLogFilter() {
-  const request = logSearches.at(-1)?.searchRequest;
-  if (!request) {
-    throw new Error('No log search was started');
-  }
-  return atob(request.filterInterpreterCode);
-}
+const expectLatestLogFilter = (filter: string) => waitFor(() => expect(logSearches.at(-1)?.filter).toBe(filter));
 
 const initialState = useTransformsStore.getState();
-const initialRefresh = appGlobal.onRefresh;
 afterEach(() => {
-  // The page is still mounted and subscribed when this runs.
   act(() => {
     useTransformsStore.setState(initialState, true);
   });
-  appGlobal.onRefresh = initialRefresh;
-  logSearches.length = 0;
 });
 
-// Two running partitions whose lag order is the reverse of their id order.
 function renderTransformWithPartitionLags() {
   const transform = create(TransformMetadataSchema, {
     name: 'example',
@@ -102,7 +82,6 @@ test('sorts transform partitions by lag in both directions', async () => {
 const transformNamed = (name: string) =>
   create(TransformMetadataSchema, { name, inputTopicName: 'input', outputTopicNames: ['output'] });
 
-/** Opens the Logs tab of `example`, with `other` also deployed. */
 async function openExampleLogs(user: ReturnType<typeof userEvent.setup>) {
   const transforms = [transformNamed('example'), transformNamed('other')];
   useTransformsStore.setState({
@@ -112,7 +91,7 @@ async function openExampleLogs(user: ReturnType<typeof userEvent.setup>) {
   });
   const view = render(<TransformDetails matchedPath="/transforms/example" transformName="example" />);
   await user.click(screen.getByRole('tab', { name: 'Logs' }));
-  expect(lastLogFilter()).toBe('return key == "example";');
+  await expectLatestLogFilter('return key == "example";');
   return view;
 }
 
@@ -123,8 +102,8 @@ test('restarts the log search for the transform the page now shows', async () =>
 
   rerender(<TransformDetails matchedPath="/transforms/other" transformName="other" />);
 
-  expect(lastLogFilter()).toBe('return key == "other";');
-  expect(exampleSearch?.stopSearch).toHaveBeenCalled();
+  await expectLatestLogFilter('return key == "other";');
+  expect(exampleSearch?.signal.aborted).toBe(true);
 });
 
 test('refreshing the logs stops the running search and starts a new one', async () => {
@@ -134,7 +113,7 @@ test('refreshing the logs stops the running search and starts a new one', async 
 
   await user.click(screen.getByRole('button', { name: 'Refresh logs' }));
 
-  expect(logSearches.at(-1)).not.toBe(firstSearch);
-  expect(firstSearch?.stopSearch).toHaveBeenCalled();
-  expect(lastLogFilter()).toBe('return key == "example";');
+  await waitFor(() => expect(logSearches).toHaveLength(2));
+  expect(firstSearch?.signal.aborted).toBe(true);
+  expect(logSearches.at(-1)?.filter).toBe('return key == "example";');
 });

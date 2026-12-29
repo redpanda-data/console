@@ -9,7 +9,7 @@ type BadgeGroupItemSource<T> = {
   content: (value: T) => ReactNode;
 };
 
-export function toBadgeGroupItems<T>(values: readonly T[], source: BadgeGroupItemSource<T>): BadgeGroupItem[] {
+export function toBadgeGroupItems<T>(values: readonly T[], source: BadgeGroupItemSource<T>) {
   const used = new Set<string>();
   return values.map((value) => {
     const base = source.id(value).trim() || source.text(value).trim() || '-';
@@ -18,6 +18,10 @@ export function toBadgeGroupItems<T>(values: readonly T[], source: BadgeGroupIte
       id = `${base}#${n}`;
     }
     used.add(id);
-    return { id, textValue: source.text(value).trim() || id, content: source.content(value) };
+    return {
+      id,
+      textValue: source.text(value).trim() || id,
+      content: source.content(value),
+    } satisfies BadgeGroupItem;
   });
 }

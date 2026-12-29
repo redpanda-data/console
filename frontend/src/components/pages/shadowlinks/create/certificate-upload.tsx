@@ -41,8 +41,7 @@ type CertificateUploadRowProps = {
 
 /** A PEM upload target laid out as a single row: the upload prompt, or the uploaded file's name. */
 export const CertificateUploadRow = ({ action, fileName, onDrop, onError, testId }: CertificateUploadRowProps) => {
-  // Dropzone keeps a rejected drop until the next accepted one. Remount it when the file is removed, so the
-  // rejection doesn't outlive the file it would have replaced.
+  // WARNING: Remount Dropzone when the file is removed; it keeps a rejected drop until the next accepted one.
   const [removals, setRemovals] = useState(0);
   const [shownFileName, setShownFileName] = useState(fileName);
   if (shownFileName !== fileName) {
@@ -53,8 +52,7 @@ export const CertificateUploadRow = ({ action, fileName, onDrop, onError, testId
   }
 
   return (
-    // Dropzone's wrapper is `contents`, so its upload button and rejection message are items of this grid. `action`
-    // shares the button's cell, which keeps it centred on the button while a rejection shows below.
+    // WARNING: Dropzone's wrapper is `contents`, so its button and rejection message are items of this grid.
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <Dropzone
         accept={CERTIFICATE_ACCEPT}
@@ -63,8 +61,7 @@ export const CertificateUploadRow = ({ action, fileName, onDrop, onError, testId
         maxFiles={1}
         onDrop={onDrop}
         onError={onError}
-        // Dropzone picks empty or filled rendering from src. A placeholder File is enough for
-        // DropzoneContent to render — the real PEM bytes live in form state.
+        // WARNING: Pass a placeholder File; Dropzone picks empty or filled rendering from `src`, and the PEM bytes live in form state.
         src={fileName ? [new File([], fileName)] : undefined}
         testId={testId}
         variant={fileName ? 'primary-outline' : 'outline'}

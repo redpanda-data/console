@@ -15,24 +15,16 @@ import { render, screen } from 'test-utils';
 
 import { SqlWizard, type SqlWizardProps, type WizardTopic } from './sql-wizard';
 
-function MockSimpleCodeBlock({ code }: { code: string }) {
-  return <div data-testid="sql-preview">{code}</div>;
-}
-
-rs.mock('components/redpanda-ui/components/code-block', () => ({
-  SimpleCodeBlock: MockSimpleCodeBlock,
-}));
-
 const TOPICS: WizardTopic[] = [
   { name: 'orders', partitions: 12, format: 'AVRO' },
   { name: 'cars-telemetry.v1', partitions: 3, iceberg: true },
 ];
-const ORDERS_RE = /orders/;
-const CARS_TELEMETRY_RE = /cars-telemetry/;
-const CREATE_TABLE_RE = /Create table/;
-const TABLE_NAME_ERROR_RE = /Use lowercase letters, numbers and underscores/;
-const QUERIES_ARE_RE = /Queries are/;
-const BRIDGED_RE = /bridged/;
+const ORDERS_RE = /orders/u;
+const CARS_TELEMETRY_RE = /cars-telemetry/u;
+const CREATE_TABLE_RE = /Create table/u;
+const TABLE_NAME_ERROR_RE = /Use lowercase letters, numbers and underscores/u;
+const QUERIES_ARE_RE = /Queries are/u;
+const BRIDGED_RE = /bridged/u;
 
 const renderWizard = (overrides: Partial<SqlWizardProps> = {}) => {
   const props: SqlWizardProps = {
@@ -46,7 +38,7 @@ const renderWizard = (overrides: Partial<SqlWizardProps> = {}) => {
 };
 
 const pickTopicAndContinue = async (topicName: string) => {
-  await userEvent.click(screen.getByRole('radio', { name: new RegExp(topicName) }));
+  await userEvent.click(screen.getByRole('radio', { name: new RegExp(topicName, 'u') }));
   await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
 };
 
@@ -88,7 +80,7 @@ describe('the SqlWizard', () => {
     await pickTopicAndContinue('cars-telemetry');
 
     expect(screen.getByLabelText('Table name')).toHaveValue('cars_telemetry_v1');
-    expect(screen.getByTestId('sql-preview')).toHaveTextContent(
+    expect(screen.getByRole('figure', { name: 'This will run' })).toHaveTextContent(
       "CREATE TABLE default_redpanda_catalog=>cars_telemetry_v1 WITH (topic='cars-telemetry.v1');"
     );
   });
@@ -100,7 +92,7 @@ describe('the SqlWizard', () => {
 
     expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Catalog', 'Source topic']);
     expect(screen.getAllByRole('definition')[1]).toHaveTextContent('orders');
-    expect(screen.getByRole('figure', { name: 'This will run' })).toContainElement(screen.getByTestId('sql-preview'));
+    expect(screen.getByRole('figure', { name: 'This will run' })).toHaveTextContent('CREATE TABLE');
   });
 
   test('rejects an invalid table name and does not create', async () => {

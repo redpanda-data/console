@@ -2,115 +2,97 @@ import { expect, step, test } from '../../shared/e2e';
 import { createClientIdQuota, createUserQuota, deleteClientIdQuota, deleteUserQuota } from '../../shared/quota.utils';
 import { QuotaPage } from '../utils/quota-page';
 
+const suffix = crypto.randomUUID();
+const QUOTAS = {
+  allRates: `display-all-rates-${suffix}`,
+  producerOnly: `producer-only-${suffix}`,
+  consumerOnly: `consumer-only-${suffix}`,
+  largeValues: `large-values-${suffix}`,
+  reload: `reload-test-${suffix}`,
+  mixedClient: `multi-type-client-${suffix}`,
+};
+const MIXED_USER = `multi-type-user-${suffix}`;
+
 test.describe('quotas - Display and Data Verification', () => {
+  test.beforeAll(async () => {
+    await Promise.all([
+      createClientIdQuota({
+        clientId: QUOTAS.allRates,
+        producerByteRate: 10_485_760,
+        consumerByteRate: 5_242_880,
+        controllerMutationRate: 100,
+      }),
+      createClientIdQuota({ clientId: QUOTAS.producerOnly, producerByteRate: 20_971_520 }),
+      createClientIdQuota({ clientId: QUOTAS.consumerOnly, consumerByteRate: 15_728_640 }),
+      createClientIdQuota({
+        clientId: QUOTAS.largeValues,
+        producerByteRate: 1_073_741_824,
+        consumerByteRate: 2_147_483_648,
+      }),
+      createClientIdQuota({ clientId: QUOTAS.reload, producerByteRate: 8_388_608 }),
+      createClientIdQuota({ clientId: QUOTAS.mixedClient, producerByteRate: 4_194_304 }),
+      createUserQuota({ user: MIXED_USER, consumerByteRate: 6_291_456 }),
+    ]);
+  });
+
+  test.afterAll(async () => {
+    await Promise.all([
+      ...Object.values(QUOTAS).map((clientId) => deleteClientIdQuota(clientId)),
+      deleteUserQuota(MIXED_USER),
+    ]);
+  });
+
   test('should display quota with all rate types configured', async ({ page }) => {
     const quotaPage = new QuotaPage(page);
-    const suffix = crypto.randomUUID();
-    const quotaClientId = `display-all-rates-${suffix}`;
-
-    await step('Create quota with all rate types', async () => {
-      await createClientIdQuota({
-        clientId: quotaClientId,
-        producerByteRate: 10_485_760, // 10 MiB
-        consumerByteRate: 5_242_880, // 5 MiB
-        controllerMutationRate: 100,
-      });
-    });
 
     await step('Navigate to quotas page', async () => {
       await quotaPage.goToQuotasList();
     });
 
     await step('Verify all rate values are displayed correctly', async () => {
-      await quotaPage.verifyQuotaExists(quotaClientId);
-      await quotaPage.verifyQuotaInTable(quotaClientId, 'client-id');
+      await quotaPage.verifyQuotaExists(QUOTAS.allRates);
+      await quotaPage.verifyQuotaInTable(QUOTAS.allRates, 'client-id');
 
-      // Verify all three rate types are visible in the same row
-      const row = page.locator('tr').filter({ hasText: quotaClientId });
+      const row = page.locator('tr').filter({ hasText: QUOTAS.allRates });
       await expect(row.locator('td').filter({ hasText: '10 MiB' })).toBeVisible();
       await expect(row.locator('td').filter({ hasText: '5 MiB' })).toBeVisible();
-      await expect(row.locator('td').filter({ hasText: /^100$/ })).toBeVisible();
-    });
-
-    await step('Cleanup', async () => {
-      await deleteClientIdQuota(quotaClientId);
+      await expect(row.locator('td').filter({ hasText: /^100$/u })).toBeVisible();
     });
   });
 
   test('should display quota with only producer rate configured', async ({ page }) => {
     const quotaPage = new QuotaPage(page);
-    const suffix = crypto.randomUUID();
-    const quotaClientId = `producer-only-${suffix}`;
-
-    await step('Create quota with only producer rate', async () => {
-      await createClientIdQuota({
-        clientId: quotaClientId,
-        producerByteRate: 20_971_520, // 20 MiB
-      });
-    });
 
     await step('Navigate and verify', async () => {
       await quotaPage.goToQuotasList();
-      await quotaPage.verifyQuotaExists(quotaClientId);
-      await quotaPage.verifyProducerRate('20 MiB', quotaClientId);
+      await quotaPage.verifyQuotaExists(QUOTAS.producerOnly);
+      await quotaPage.verifyProducerRate('20 MiB', QUOTAS.producerOnly);
 
-      // Verify consumer and controller rates show skip icon (not configured)
-      const row = page.locator('tr').filter({ hasText: quotaClientId });
-      await expect(row.getByRole('cell').nth(2)).toContainText('20 MiB'); // Producer rate column
-    });
-
-    await step('Cleanup', async () => {
-      await deleteClientIdQuota(quotaClientId);
+      const row = page.locator('tr').filter({ hasText: QUOTAS.producerOnly });
+      await expect(row.getByRole('cell').nth(2)).toContainText('20 MiB');
     });
   });
 
   test('should display quota with only consumer rate configured', async ({ page }) => {
     const quotaPage = new QuotaPage(page);
-    const suffix = crypto.randomUUID();
-    const quotaClientId = `consumer-only-${suffix}`;
-
-    await step('Create quota with only consumer rate', async () => {
-      await createClientIdQuota({
-        clientId: quotaClientId,
-        consumerByteRate: 15_728_640, // 15 MiB
-      });
-    });
 
     await step('Navigate and verify', async () => {
       await quotaPage.goToQuotasList();
-      await quotaPage.verifyQuotaExists(quotaClientId);
-      await quotaPage.verifyConsumerRate('15 MiB', quotaClientId);
-    });
-
-    await step('Cleanup', async () => {
-      await deleteClientIdQuota(quotaClientId);
+      await quotaPage.verifyQuotaExists(QUOTAS.consumerOnly);
+      await quotaPage.verifyConsumerRate('15 MiB', QUOTAS.consumerOnly);
     });
   });
 
   test('should handle quotas with large byte values correctly', async ({ page }) => {
     const quotaPage = new QuotaPage(page);
-    const suffix = crypto.randomUUID();
-    const quotaClientId = `large-values-${suffix}`;
-
-    await step('Create quota with large byte values', async () => {
-      await createClientIdQuota({
-        clientId: quotaClientId,
-        producerByteRate: 1_073_741_824, // 1 GiB
-        consumerByteRate: 2_147_483_648, // 2 GiB
-      });
-    });
 
     await step('Navigate and verify formatting', async () => {
       await quotaPage.goToQuotasList();
-      await quotaPage.verifyQuotaExists(quotaClientId);
+      await quotaPage.verifyQuotaExists(QUOTAS.largeValues);
 
-      const row = page.locator('tr').filter({ hasText: quotaClientId });
+      const row = page.locator('tr').filter({ hasText: QUOTAS.largeValues });
       await expect(row.locator('td').filter({ hasText: '1 GiB' })).toBeVisible();
       await expect(row.locator('td').filter({ hasText: '2 GiB' })).toBeVisible();
-    });
-
-    await step('Cleanup', async () => {
-      await deleteClientIdQuota(quotaClientId);
     });
   });
 
@@ -132,61 +114,28 @@ test.describe('quotas - Display and Data Verification', () => {
 
   test('should reload page and maintain quota visibility', async ({ page }) => {
     const quotaPage = new QuotaPage(page);
-    const suffix = crypto.randomUUID();
-    const quotaClientId = `reload-test-${suffix}`;
-
-    await step('Create quota', async () => {
-      await createClientIdQuota({
-        clientId: quotaClientId,
-        producerByteRate: 8_388_608, // 8 MiB
-      });
-    });
 
     await step('Initial page load and verification', async () => {
       await quotaPage.goToQuotasList();
-      await quotaPage.verifyQuotaExists(quotaClientId);
-      await quotaPage.verifyProducerRate('8 MiB', quotaClientId);
+      await quotaPage.verifyQuotaExists(QUOTAS.reload);
+      await quotaPage.verifyProducerRate('8 MiB', QUOTAS.reload);
     });
 
     await step('Reload page and verify quota still visible', async () => {
       await quotaPage.reloadPage();
-      await quotaPage.verifyQuotaExists(quotaClientId);
-      await quotaPage.verifyProducerRate('8 MiB', quotaClientId);
-    });
-
-    await step('Cleanup', async () => {
-      await deleteClientIdQuota(quotaClientId);
+      await quotaPage.verifyQuotaExists(QUOTAS.reload);
+      await quotaPage.verifyProducerRate('8 MiB', QUOTAS.reload);
     });
   });
 
   test('should display multiple quotas with different entity types', async ({ page }) => {
     const quotaPage = new QuotaPage(page);
-    const suffix = crypto.randomUUID();
-    const clientQuota = `multi-type-client-${suffix}`;
-    const userQuota = `multi-type-user-${suffix}`;
-
-    await step('Create quotas with different entity types', async () => {
-      await createClientIdQuota({
-        clientId: clientQuota,
-        producerByteRate: 4_194_304, // 4 MiB
-      });
-
-      await createUserQuota({
-        user: userQuota,
-        consumerByteRate: 6_291_456, // 6 MiB
-      });
-    });
 
     await step('Navigate and verify client-id quota', async () => {
       await quotaPage.goToQuotasList();
-      await quotaPage.verifyQuotaExists(clientQuota);
-      await quotaPage.verifyQuotaInTable(clientQuota, 'client-id');
-      await quotaPage.verifyProducerRate('4 MiB', clientQuota);
-    });
-
-    await step('Cleanup', async () => {
-      await deleteClientIdQuota(clientQuota);
-      await deleteUserQuota(userQuota);
+      await quotaPage.verifyQuotaExists(QUOTAS.mixedClient);
+      await quotaPage.verifyQuotaInTable(QUOTAS.mixedClient, 'client-id');
+      await quotaPage.verifyProducerRate('4 MiB', QUOTAS.mixedClient);
     });
   });
 
@@ -198,10 +147,8 @@ test.describe('quotas - Display and Data Verification', () => {
     });
 
     await step('Verify page loads without errors even if no quotas exist', async () => {
-      // Page should load successfully
       await expect(page.getByRole('heading', { name: 'Quotas' })).toBeVisible();
 
-      // Table headers should still be visible
       await expect(page.getByRole('columnheader', { name: 'Type' })).toBeVisible();
     });
   });

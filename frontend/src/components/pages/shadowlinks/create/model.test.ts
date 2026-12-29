@@ -12,7 +12,6 @@
 import { AUTH_METHOD, FormSchema, initialValues, SCHEMA_REGISTRY_MODE, SR_AUTH_METHOD, TLS_MODE } from './model';
 import { describe, expect, test } from 'bun:test';
 
-// Helper to create valid base form values
 const createValidFormValues = () => ({
   ...initialValues,
   name: 'test-shadow-link',
@@ -20,6 +19,13 @@ const createValidFormValues = () => ({
   authMethod: AUTH_METHOD.NONE,
   useTls: true,
 });
+
+const rejectionMessages = (result: ReturnType<typeof FormSchema.safeParse>) => {
+  if (result.success) {
+    throw new Error('Expected the form values to be rejected');
+  }
+  return result.error.issues.map((issue) => issue.message);
+};
 
 describe('the Shadow Link Form Validation', () => {
   describe('certificate validation', () => {
@@ -110,11 +116,8 @@ describe('the Shadow Link Form Validation', () => {
       };
 
       const result = FormSchema.safeParse(values);
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const errorMessages = result.error.issues.map((issue) => issue.message);
-        expect(errorMessages).toContain('Client certificate is required when client private key is provided');
-      }
+      const errorMessages = rejectionMessages(result);
+      expect(errorMessages).toContain('Client certificate is required when client private key is provided');
     });
 
     test('should fail validation when client cert is provided without key in FILE_PATH mode', () => {
@@ -133,11 +136,8 @@ describe('the Shadow Link Form Validation', () => {
       };
 
       const result = FormSchema.safeParse(values);
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const errorMessages = result.error.issues.map((issue) => issue.message);
-        expect(errorMessages).toContain('Client private key is required when client certificate is provided');
-      }
+      const errorMessages = rejectionMessages(result);
+      expect(errorMessages).toContain('Client private key is required when client certificate is provided');
     });
 
     test('should fail validation when client key is provided without cert in PEM mode', () => {
@@ -158,11 +158,8 @@ describe('the Shadow Link Form Validation', () => {
       };
 
       const result = FormSchema.safeParse(values);
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const errorMessages = result.error.issues.map((issue) => issue.message);
-        expect(errorMessages).toContain('Client certificate is required when client private key is provided');
-      }
+      const errorMessages = rejectionMessages(result);
+      expect(errorMessages).toContain('Client certificate is required when client private key is provided');
     });
 
     test('should fail validation when client cert is provided without key in PEM mode', () => {
@@ -183,11 +180,8 @@ describe('the Shadow Link Form Validation', () => {
       };
 
       const result = FormSchema.safeParse(values);
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const errorMessages = result.error.issues.map((issue) => issue.message);
-        expect(errorMessages).toContain('Client private key is required when client certificate is provided');
-      }
+      const errorMessages = rejectionMessages(result);
+      expect(errorMessages).toContain('Client private key is required when client certificate is provided');
     });
 
     test('should ignore empty strings and treat them as not provided in FILE_PATH mode', () => {
@@ -268,12 +262,9 @@ describe('the Shadow Link Form Validation', () => {
           mechanism: initialValues.scramCredentials?.mechanism ?? 1,
         },
       });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const messages = result.error.issues.map((issue) => issue.message);
-        expect(messages).toContain('Username is required when SCRAM is enabled');
-        expect(messages).toContain('Password is required when SCRAM is enabled');
-      }
+      const messages = rejectionMessages(result);
+      expect(messages).toContain('Username is required when SCRAM is enabled');
+      expect(messages).toContain('Password is required when SCRAM is enabled');
     });
 
     test('passes when PLAIN credentials are complete', () => {
@@ -291,12 +282,9 @@ describe('the Shadow Link Form Validation', () => {
         authMethod: AUTH_METHOD.PLAIN,
         plainCredentials: { username: '   ', password: '' },
       });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const messages = result.error.issues.map((issue) => issue.message);
-        expect(messages).toContain('Username is required when PLAIN is enabled');
-        expect(messages).toContain('Password is required when PLAIN is enabled');
-      }
+      const messages = rejectionMessages(result);
+      expect(messages).toContain('Username is required when PLAIN is enabled');
+      expect(messages).toContain('Password is required when PLAIN is enabled');
     });
   });
 
@@ -311,7 +299,7 @@ describe('the Shadow Link Form Validation', () => {
       },
     });
 
-    const issueMessages = (result: ReturnType<typeof FormSchema.safeParse>): string[] =>
+    const issueMessages = (result: ReturnType<typeof FormSchema.safeParse>) =>
       result.success ? [] : result.error.issues.map((issue) => issue.message);
 
     describe('modes and source URL', () => {
@@ -424,8 +412,6 @@ describe('the Shadow Link Form Validation', () => {
       });
 
       test('requires a new key when replacing the certificate over a kept key', () => {
-        // A freshly uploaded cert (fileName set) cannot pair with the key
-        // stored server-side.
         const result = FormSchema.safeParse(
           createApiModeValues({
             mtls: {
@@ -484,7 +470,6 @@ describe('the Shadow Link Form Validation', () => {
       test('ignores leftover mtls uploads while TLS is off', () => {
         const result = FormSchema.safeParse(
           createApiModeValues({
-            // http to stay consistent with TLS being off (https + no TLS is rejected)
             sourceUrl: 'http://schema-registry.example.com:8081',
             useTls: false,
             mtls: {

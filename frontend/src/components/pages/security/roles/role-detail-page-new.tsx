@@ -143,7 +143,7 @@ const RolePrincipalsSection = ({ roleName }: { roleName: string }) => {
       );
       showToast({ status: 'success', title: `User "${userName}" added to role successfully` });
     } catch {
-      // Error handled by onError in mutation
+      // WARNING: The mutation's onError reports this failure.
     }
   };
 
@@ -160,7 +160,6 @@ const RolePrincipalsSection = ({ roleName }: { roleName: string }) => {
       );
       showToast({ status: 'success', title: `User "${parsePrincipal(memberPrincipal).name}" removed from role` });
     } catch {
-      // Error handled by onError in mutation
     } finally {
       setDeletingPrincipal(null);
     }
@@ -230,7 +229,6 @@ export const RoleDetailPageNew = () => {
   return (
     <div className="flex flex-col gap-6 pt-4">
       <AclsCard acls={aclData} isLoading={isAclsLoading} principal={`RedpandaRole:${roleName}`} />
-      {/* Principals */}
       <RolePrincipalsSection roleName={roleName} />
     </div>
   );

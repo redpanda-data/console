@@ -29,7 +29,7 @@ const reportFailure = async (action: () => Promise<void>, onError: (err: unknown
  */
 export function usePrincipalDeletion(onError: (err: unknown) => void) {
   const { mutateAsync: deleteACLMutation } = useDeleteAclMutation();
-  // Failures go to `onError`, which shows them.
+  // WARNING: Failures go to `onError`, which shows them.
   const { mutateAsync: deleteUserMutation } = useDeleteUserMutation({ toastErrors: false });
   const invalidateUsersCache = useInvalidateUsersCache();
 

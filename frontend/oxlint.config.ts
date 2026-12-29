@@ -1,4 +1,5 @@
 import { defineConfig } from 'oxlint';
+import landmines from 'ultracite/oxlint/landmines';
 
 export default defineConfig({
   plugins: ['oxc', 'typescript', 'unicorn'],
@@ -11,9 +12,11 @@ export default defineConfig({
   categories: {
     correctness: 'off',
   },
-  jsPlugins: ['./lint-rules/index.ts'],
+  jsPlugins: ['./lint-rules/index.ts', { name: 'landmines', specifier: './lint-rules/landmines.ts' }],
   rules: {
-    // Shared with ADP UI (cloudv2 apps/adp-ui/oxlint.config.ts).
+    ...landmines.rules,
+
+    // WARNING: Keep in step with ADP UI (cloudv2 apps/adp-ui/oxlint.config.ts).
     'oxc/bad-array-method-on-arguments': 'error',
     'oxc/bad-char-at-comparison': 'error',
     'oxc/bad-comparison-sequence': 'error',
@@ -45,21 +48,19 @@ export default defineConfig({
     'typescript/no-unsafe-unary-minus': 'error',
     'typescript/require-await': 'error',
 
-    // Console policy (lint-rules/README.md).
     'console/no-hookless-use-function': 'error',
     'console/no-real-time-wait-in-tests': 'error',
     'console/no-polling-loop-in-tests': 'error',
     'console/no-wall-clock-in-tests': 'error',
     'console/no-test-timeout-or-unreasoned-skip': 'error',
     'console/require-suppression-reason': 'error',
-    // Oxlint ignores eslint-* directives (respectEslintDisableDirectives), so they would only mislead.
+    // WARNING: Oxlint ignores eslint-* directives here (respectEslintDisableDirectives), so they would only mislead.
     'eslint/no-warning-comments': [
       'error',
       { terms: ['eslint-disable', 'eslint-enable'], location: 'start', decoration: ['*'] },
     ],
     'console/no-native-title-tooltip': 'error',
 
-    // Console additions beyond ADP UI.
     'eslint/no-unmodified-loop-condition': 'error',
     'eslint/no-unreachable-loop': 'error',
     'typescript/no-misused-promises': ['error', { checksVoidReturn: false }],
@@ -81,9 +82,6 @@ export default defineConfig({
     '**/.rstest/**',
     '**/.cache/**',
     'src/components/redpanda-ui/**',
-    'src/components/ui/**',
-    'tests/console/**',
-    'tests/console-enterprise/**',
   ],
   overrides: [
     {

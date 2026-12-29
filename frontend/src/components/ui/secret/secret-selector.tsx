@@ -53,7 +53,6 @@ import { base64ToUInt8Array, encodeBase64 } from "utils/utils";
 import { z } from "zod";
 import { extractSecretName } from "./secret-utils";
 
-// Generic validation that accepts any non-empty string
 export const GENERIC_SECRET_VALUE_PATTERN = {
 	regex: /.+/,
 	message: "Secret value is required",
@@ -122,8 +121,6 @@ export const SecretSelector: React.FC<SecretSelectorProps> = ({
 	scopes,
 	customText,
 	minValueLength = 20,
-	// Anything else (id, aria-*) comes from form wiring such as FormControl and
-	// must reach the combobox trigger so labels announce it.
 	...triggerProps
 }) => {
 	const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -140,7 +137,7 @@ export const SecretSelector: React.FC<SecretSelectorProps> = ({
 			name: "",
 			value: "",
 		},
-		mode: "onChange", // Validate on change to show errors immediately
+		mode: "onChange",
 	});
 
 	const handleCreateSecret = async (data: NewSecretFormData) => {
@@ -160,13 +157,10 @@ export const SecretSelector: React.FC<SecretSelectorProps> = ({
 
 			showToast({ status: 'success', title: `Secret "${data.name}" created` });
 
-			// Select the newly created secret
 			onChange(data.name);
 
-			// Call callback if provided
 			onSecretCreated?.(data.name);
 
-			// Close dialog and reset form
 			setIsCreateDialogOpen(false);
 			form.reset();
 		} catch (error) {
@@ -182,7 +176,6 @@ export const SecretSelector: React.FC<SecretSelectorProps> = ({
 	return (
 		<>
 			{availableSecrets.length === 0 ? (
-				// No secrets available - show empty state
 				<div className="flex flex-col items-center justify-center rounded-lg border-2 border-muted border-dashed bg-muted/10 py-12">
 					<KeyRound className="mb-4 h-12 w-12 text-muted-foreground opacity-50" />
 					<div className="text-body mb-2 font-medium">No secrets available</div>
@@ -201,7 +194,6 @@ export const SecretSelector: React.FC<SecretSelectorProps> = ({
 					</Button>
 				</div>
 			) : (
-				// Secrets available - show combobox with create button
 				<div className="flex items-center gap-2">
 					<Select
 						items={availableSecrets.map((secret) => ({

@@ -24,7 +24,7 @@ export type HighlightedInputProps = Omit<React.ComponentProps<'input'>, 'classNa
     overlayTestId?: string;
   };
 
-// One instance, so the segments memo holds when no ranges are passed.
+// WARNING: Share one instance so the segments memo holds when no ranges are passed.
 const NO_HIGHLIGHTS: readonly HighlightRange[] = [];
 
 const buildSegments = (text: string, ranges: readonly HighlightRange[]) => {

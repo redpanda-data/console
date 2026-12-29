@@ -5,8 +5,9 @@ import { useReducer } from 'react';
 
 import { PropertyComponent } from './property-component';
 import type { Property } from '../../../../state/connect/state';
+import { PropertyImportance, PropertyWidth } from '../../../../state/rest-interfaces';
 
-const makeProperty = (type: 'DOUBLE' | 'FLOAT' | 'PASSWORD', crud: 'create' | 'update' = 'create'): Property => ({
+const makeProperty = (type: 'DOUBLE' | 'FLOAT' | 'PASSWORD', crud: 'create' | 'update' = 'create') => ({
   name: 'example',
   entry: {
     definition: {
@@ -14,9 +15,9 @@ const makeProperty = (type: 'DOUBLE' | 'FLOAT' | 'PASSWORD', crud: 'create' | 'u
       type,
       required: false,
       default_value: null,
-      importance: 'HIGH',
+      importance: PropertyImportance.High,
       documentation: 'Example configuration',
-      width: 'MEDIUM',
+      width: PropertyWidth.Medium,
       display_name: 'Example',
       dependents: [],
       order: 0,
@@ -62,7 +63,7 @@ async function typeReplacementThenUndo(user: User) {
 }
 
 describe('connector property controls', () => {
-  // Stepper arithmetic is native stepUp/stepDown, which Happy DOM bases on 0 instead of the value attribute.
+  // WARNING: Type decimals here; Happy DOM bases native stepUp/stepDown on 0 instead of the input value.
   test.each(['DOUBLE', 'FLOAT'] as const)('%s inputs preserve fractional configuration values', async (type) => {
     const user = userEvent.setup();
     const property = makeProperty(type);
