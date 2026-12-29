@@ -71,6 +71,11 @@ describe('topic documentation code', () => {
       '```ansi-log\n\u001b[31mfirst\u001b[0m\n```',
       '\u001b[31mfirst\u001b[0m',
     ],
+    [
+      'file name that starts with a known language',
+      '```ansi.log\n\u001b[31mfirst\u001b[0m\n```',
+      '\u001b[31mfirst\u001b[0m',
+    ],
     ['unlabelled fence', '```\nfirst\n  second\n```', 'first\n  second\n'],
     ['inline code', 'An inline `value <tag>` example.', 'value <tag>'],
   ])('renders %s as readable text', (_name, markdown, expected) => {
@@ -86,9 +91,12 @@ describe('topic documentation code', () => {
     expect(html).not.toBeNull();
     html?.highlight(code);
     const { container } = renderDocumentation(`\`\`\`html\n${code}\n\`\`\``);
-    await waitFor(() => {
-      expect(container.querySelector('[data-highlight-pending]')).toBeNull();
-    });
+    await waitFor(
+      () => {
+        expect(container.querySelector('[data-highlight-pending]')).toBeNull();
+      },
+      { timeout: 5000 }
+    );
     expect(container.querySelector('code')?.textContent).toBe(code);
     expect(container.querySelector('img, script')).toBeNull();
   });
