@@ -15,6 +15,7 @@ import { moduleFederationConfig } from './module-federation.config';
 import { HEAP_APP_ID } from './src/heap/heap.helper';
 import { HUBSPOT_PORTAL_ID } from './src/hubspot/hubspot.helper';
 import { TANSTACK_CHUNK_PATTERN, tanstackRouterConfig } from './tanstack-router.config';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const { publicVars, rawPublicVars } = loadEnv({ prefixes: ['REACT_APP_'] });
@@ -177,6 +178,11 @@ export function consoleTools({ federationOnly = false } = {}): NonNullable<Rsbui
       appendPlugins(createConsolePlugins(federationOnly));
     },
     bundlerChain: (chain) => {
+      // Monaco copies DOMPurify into its source, where package overrides cannot reach it.
+      chain.resolve.alias.set(
+        createRequire(import.meta.url).resolve('monaco-editor/esm/vs/base/browser/dompurify/dompurify.js'),
+        'dompurify'
+      );
       // pluginYaml parses `.yaml` into a JS object; exclude `?raw` imports and load
       // them as source strings so templates keep comments and ${...} tokens verbatim.
       if (chain.module.rules.has('yaml')) {

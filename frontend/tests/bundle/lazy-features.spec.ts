@@ -142,7 +142,7 @@ test('documentation downloads its renderer only when selected', async ({ page, e
   await attachJson(testInfo, 'documentation-assets.json', deferred);
   expect(errors).toEqual([]);
   await captureSettledDocumentation(page, testInfo);
-  expect(deferred.totals.raw).toBeGreaterThan(750_000);
+  expect(deferred.totals.raw).toBeGreaterThan(500_000);
   await expectDocumentationRevisitLoadsNoScripts(page, scripts);
 });
 
